@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import html
+import re
 from typing import Any
 
 from investigation_engine import (
@@ -99,6 +100,79 @@ def _join_list(values: Any) -> str:
     if isinstance(values, (list, tuple)):
         return "، ".join(str(v) for v in values if str(v).strip())
     return str(values or "")
+
+
+SAHER_STATUS_NONE = "لا يوجد رصد آلي (ساهر) في موقع الحادث"
+SAHER_STATUS_FIXED = "يوجد رصد آلي (ساهر) ثابت في موقع الحادث"
+SAHER_STATUS_MOBILE = "يوجد رصد آلي (ساهر) متحرك في موقع الحادث"
+SAHER_STATUS_CAMERAS = "موقع الحادث مغطى بكاميرات مراقبة مرورية"
+SAHER_STATUS_OPTIONS = (
+    SAHER_STATUS_NONE,
+    SAHER_STATUS_FIXED,
+    SAHER_STATUS_MOBILE,
+    SAHER_STATUS_CAMERAS,
+)
+SAHER_NOTES_DEFAULTS = {
+    SAHER_STATUS_NONE: "لم يُرصد وجود جهاز رصد آلي (ساهر) في موقع الحادث أثناء المعاينة الميدانية.",
+    SAHER_STATUS_FIXED: "يوجد جهاز رصد آلي (ساهر) ثابت في موقع الحادث، ولم تُدوَّن ملاحظات إضافية حول رقم الكاميرا أو السرعة المرصودة.",
+    SAHER_STATUS_MOBILE: "يوجد رصد آلي (ساهر) متحرك في موقع الحادث، ولم تُدوَّن ملاحظات إضافية حول بيانات الرصد.",
+    SAHER_STATUS_CAMERAS: "موقع الحادث مغطى بكاميرات مراقبة مرورية، ولم تُدوَّن ملاحظات إضافية حول التسجيلات.",
+}
+
+
+def unique_place(*parts: Any) -> str:
+    """يعرض اسم الموقع أو الطريق مرة واحدة إذا تطابقت الحقول."""
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for part in parts:
+        text = prose_piece(part)
+        key = text.replace(" ", "")
+        if not text or key in seen:
+            continue
+        seen.add(key)
+        ordered.append(text)
+    return " / ".join(ordered)
+
+
+def dedupe_prose(value: Any) -> str:
+    """يحذف الجمل أو المقاطع المكررة دون قص أي كلمة."""
+    text = prose_piece(value)
+    if not text:
+        return ""
+    chunks = [chunk.strip() for chunk in re.split(r"(?<=[\.\!\?؟])\s+|،\s+", text) if chunk.strip()]
+    if not chunks:
+        return text
+    seen: set[str] = set()
+    kept: list[str] = []
+    for chunk in chunks:
+        key = re.sub(r"\s+", "", chunk)
+        if key in seen:
+            continue
+        seen.add(key)
+        kept.append(chunk)
+    if not kept:
+        return text
+    merged = kept[0]
+    for chunk in kept[1:]:
+        if merged[-1] in "،,.;:؛.!?؟":
+            merged = f"{merged} {chunk}"
+        else:
+            merged = f"{merged}، {chunk}"
+    return merged
+
+
+def saher_status_text(report: dict[str, Any]) -> str:
+    status = prose_piece(report.get("saher_status") or "")
+    if status in SAHER_STATUS_OPTIONS:
+        return status
+    return SAHER_STATUS_NONE
+
+
+def saher_notes_text(report: dict[str, Any]) -> str:
+    notes = dedupe_prose(report.get("saher_notes") or "")
+    if notes:
+        return notes
+    return SAHER_NOTES_DEFAULTS.get(saher_status_text(report), SAHER_NOTES_DEFAULTS[SAHER_STATUS_NONE])
 
 
 def statement_opening(
@@ -284,6 +358,27 @@ def _css() -> str:
         word-break: normal !important;
         overflow-wrap: break-word !important;
         white-space: normal !important;
+    }
+    .section-head, .closing-line {
+        display: block !important;
+        width: 100% !important;
+        height: var(--line-h);
+        line-height: var(--line-h) !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        direction: rtl !important;
+        text-align: right !important;
+        color: #000000 !important;
+        font-weight: 800;
+        white-space: nowrap !important;
+    }
+    .closing-line { font-weight: 700; }
+    .lined-page-body[data-flow="inspection"] .continuous-prose,
+    .lined-page-body[data-flow="inspection"] .section-head,
+    .lined-page-body[data-flow="inspection"] .closing-line,
+    .lined-page-body[data-flow="inspection"] .lined-title {
+        font-size: 15px;
+        line-height: var(--line-h) !important;
     }
     .page-foot { display: none; }
     .lined-page-body .auth-wrap { width: 100%; margin-top: 0; }
@@ -579,7 +674,7 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
             f"الساعة {ltr(report.get('report_time') or time)} ومصدره {report.get('report_source') or 'مباشرة ميدانية'}"
         ),
         (
-            f"وموقع الحادث {report.get('city') or ''} / {report.get('road_name') or report.get('location') or ''} "
+            f"وموقع الحادث {unique_place(report.get('city'), report.get('road_name'), report.get('location'))} "
             f"وتاريخ الوقوع {ltr(report.get('accident_date') or '')} الساعة {ltr(report.get('accident_time') or '')} "
             f"والتصنيف {report.get('accident_class') or ''}"
         ),
@@ -589,11 +684,20 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
     )
 
 
-def _inspection_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
+def _inspection_section_html(title: str, body: str, force_page4: bool = False) -> str:
+    force = ' data-force-page="4"' if force_page4 else ""
+    return (
+        f'<div class="section-head"{force}><b>{esc(title)}</b></div>'
+        f'<div class="continuous-prose"{force}>{esc(body)}</div>'
+    )
+
+
+def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
     report = case.get("report") or {}
     parties = case.get("parties") or []
     vehicles = case.get("vehicles") or []
     opinion = case.get("technical_opinion") or {}
+    sketch = case.get("sketch") or {}
     party_bits = [
         (
             f"السائق/الطرف ({to_arabic_digits(index)}) {party.get('role') or ''} / {party.get('name') or ''} "
@@ -613,32 +717,74 @@ def _inspection_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
         liability_bits.append(
             f"{item.get('party_name') or ''} بنسبة {to_arabic_digits(item.get('percent') or 0)}٪ {item.get('reasons') or ''}"
         )
-    return join_prose(
-        officer_opening(case, settings, "البلاغ والانتقال والمعاينة"),
-        (
-            f"البلاغ تاريخ ورود البلاغ {ltr(report.get('report_date') or '')} "
-            f"الساعة {ltr(report.get('report_time') or '')} والمصدر {report.get('report_source') or ''}"
-        ),
-        (
-            f"والانتقال وقت الانتقال للموقع {ltr(report.get('accident_time') or report.get('report_time') or '')} "
-            f"ومباشرته والموقع الجغرافي {report.get('location') or ''} / {report.get('road_name') or ''}"
-        ),
-        (
-            f"وحالة الطقس {_join_list(report.get('weather'))} والإضاءة {_join_list(report.get('lighting'))} "
-            f"وطبيعة الطريق {_join_list(report.get('road_condition')) or report.get('road_surface') or ''} "
-            f"وسرعة الطريق المحددة {ltr(report.get('road_speed') or (case.get('sketch') or {}).get('road_speed') or '......')} كم/س"
-        ),
-        f"والمعاينة الميدانية للموقع والمركبات {report.get('inspection_notes') or report.get('narrative') or ''}",
+    inspection_notes = dedupe_prose(report.get("inspection_notes") or "")
+    if not inspection_notes:
+        inspection_notes = "تمت معاينة موقع الحادث والمركبات ميدانياً وإثبات الآثار والتلفيات الظاهرة."
+    narrative = dedupe_prose(report.get("narrative") or "")
+    if narrative and narrative == inspection_notes:
+        narrative = ""
+    causes = dedupe_prose(opinion.get("causes") or report.get("cause") or "")
+    how_occurred = dedupe_prose(opinion.get("how_occurred") or "")
+    if how_occurred and how_occurred in {causes, inspection_notes, narrative}:
+        how_occurred = ""
+    results_text = dedupe_prose(report.get("results_text") or "")
+    place = unique_place(report.get("location"), report.get("road_name"), sketch.get("road_name"))
+    road_speed = ltr(report.get("road_speed") or sketch.get("road_speed") or "......")
+    weather = _join_list(report.get("weather")) or "صحو"
+    lighting = _join_list(report.get("lighting"))
+    road_nature = _join_list(report.get("road_condition")) or report.get("road_surface") or ""
+    report_body = join_prose(
+        f"ورد البلاغ بتاريخ {ltr(report.get('report_date') or '')} الساعة {ltr(report.get('report_time') or '')}",
+        f"ومصدر البلاغ {report.get('report_source') or 'مباشرة ميدانية'}",
+        f"وموجز البلاغ {narrative}" if narrative else "",
+    )
+    dispatch_body = join_prose(
+        f"تم الانتقال إلى موقع الحادث الساعة {ltr(report.get('accident_time') or report.get('report_time') or '')}",
+        f"والموقع الجغرافي {place}" if place else "",
+        "وباشر ضابط الخفر إجراءات السلامة والمعاينة في الموقع",
+    )
+    inspection_body = join_prose(
+        inspection_notes,
+        f"والإضاءة {lighting}" if lighting else "",
+        f"وطبيعة الطريق {road_nature}" if road_nature else "",
         "والأطراف " + "، ".join(party_bits) if party_bits else "",
         "والمركبات والتلفيات " + "، ".join(vehicle_bits) if vehicle_bits else "",
-        f"وأسباب الحادث {opinion.get('causes') or ''} والمسؤولية " + "، ".join(liability_bits),
-        (
-            f"ونتائج الحادث الإصابات {to_arabic_digits(report.get('injuries_count') or 0)} "
-            f"والوفيات {to_arabic_digits(report.get('deaths_count') or 0)} "
-            f"والتلفيات المادية وفق معاينة المركبات والموقع"
-        ),
-        "وحفظاً للواقع تم إعداد هذا المحضر وعليه جرى التوقيع ،،،",
     )
+    causes_body = join_prose(
+        causes or "تُحدد أسباب الحادث وفق المعاينة وأقوال الأطراف.",
+        f"وكيفية الوقوع {how_occurred}" if how_occurred else "",
+        "والمسؤولية " + "، ".join(liability_bits) if liability_bits else "",
+    )
+    results_body = join_prose(
+        f"الإصابات {to_arabic_digits(report.get('injuries_count') or 0)}",
+        f"والوفيات {to_arabic_digits(report.get('deaths_count') or 0)}",
+        results_text,
+        "والتلفيات المادية وفق معاينة المركبات والموقع" if not results_text else "",
+    )
+    speed_body = join_prose(
+        f"سرعة الطريق المحددة في موقع الحادث {road_speed} كم/س",
+    )
+    weather_body = join_prose(
+        f"حالة الطقس وقت الحادث والمعاينة {weather}",
+    )
+    saher_body = join_prose(
+        saher_status_text(report),
+        saher_notes_text(report),
+    )
+    parts = [
+        '<div class="lined-title">محضر البلاغ والانتقال والمعاينة والأسباب والنتائج</div>',
+        f'<div class="continuous-prose">{esc(officer_opening(case, settings, "البلاغ والانتقال والمعاينة"))}</div>',
+        _inspection_section_html("البلاغ :", report_body),
+        _inspection_section_html("الانتقال :", dispatch_body),
+        _inspection_section_html("المعاينة :", inspection_body),
+        _inspection_section_html("أسباب الحادث :", causes_body),
+        _inspection_section_html("نتائج الحادث :", results_body, force_page4=True),
+        _inspection_section_html("سرعة الطريق :", speed_body, force_page4=True),
+        _inspection_section_html("حالة الطقس :", weather_body, force_page4=True),
+        _inspection_section_html("الرصد (ساهر) :", saher_body, force_page4=True),
+        '<div class="closing-line" data-force-page="4">وحفظاً للواقع تم إعداد هذا المحضر وعليه جرى التوقيع ،،،</div>',
+    ]
+    return "".join(parts)
 
 
 def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
@@ -831,20 +977,18 @@ def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[st
     pages_html.append(_sketch_page_html(case, settings))
 
     pages_html.append(
-        face_prose(
+        face_lined_shell(
             3,
             "inspection",
-            "محضر البلاغ والانتقال والمعاينة والأسباب والنتائج",
-            _inspection_prose(case, settings),
+            "source",
+            _inspection_source_html(case, settings),
         )
     )
     pages_html.append(
-        face_prose(
+        face_lined_shell(
             4,
             "inspection",
-            "",
-            "",
-            role="continue",
+            "continue",
             signatures_html=_signer_cells(settings, case.get("closing") or {}),
         )
     )
@@ -923,6 +1067,7 @@ def _document(title: str, body: str, page_css_name: str) -> str:
           ids[body.getAttribute("data-flow")] = true;
         }});
         Object.keys(ids).forEach(function (flowId) {{
+          if (flowId === "inspection") return;
           var bodies = Array.prototype.slice.call(document.querySelectorAll('[data-flow="' + flowId + '"]'));
           bodies.sort(function (a, b) {{
             return Number(a.getAttribute("data-flow-order") || 0) - Number(b.getAttribute("data-flow-order") || 0);
@@ -994,6 +1139,150 @@ def _document(title: str, body: str, page_css_name: str) -> str:
           }}
         }});
       }}
+      function inspectionBodies() {{
+        var bodies = Array.prototype.slice.call(document.querySelectorAll('[data-flow="inspection"]'));
+        bodies.sort(function (a, b) {{
+          return Number(a.getAttribute("data-flow-order") || 0) - Number(b.getAttribute("data-flow-order") || 0);
+        }});
+        return bodies;
+      }}
+      function saveInspectionOriginals(bodies) {{
+        bodies.forEach(function (body) {{
+          if (!body.getAttribute("data-original-html")) {{
+            body.setAttribute("data-original-html", body.innerHTML);
+          }}
+        }});
+      }}
+      function restoreInspectionOriginals(bodies) {{
+        bodies.forEach(function (body) {{
+          body.innerHTML = body.getAttribute("data-original-html") || "";
+          body.style.overflow = "hidden";
+          var frame = body.closest(".lined-frame");
+          if (frame) frame.style.overflow = "hidden";
+        }});
+      }}
+      function applyInspectionFont(bodies, sizePx) {{
+        bodies.forEach(function (body) {{
+          body.style.fontSize = sizePx + "px";
+          Array.prototype.forEach.call(
+            body.querySelectorAll(".continuous-prose, .section-head, .closing-line, .lined-title"),
+            function (node) {{
+              node.style.fontSize = sizePx + "px";
+              node.style.lineHeight = "var(--line-h)";
+            }}
+          );
+        }});
+      }}
+      function fitsBody(body) {{
+        return body.scrollHeight <= body.clientHeight + 2;
+      }}
+      function splitProseToFit(body, node) {{
+        var original = String(node.textContent || "").replace(/\\s+/g, " ").trim();
+        var words = original.split(" ");
+        var lo = 0;
+        var hi = words.length;
+        while (lo < hi) {{
+          var mid = Math.ceil((lo + hi) / 2);
+          node.textContent = words.slice(0, mid).join(" ");
+          if (fitsBody(body)) lo = mid;
+          else hi = mid - 1;
+        }}
+        if (lo === 0) {{
+          node.textContent = original;
+          if (body.children.length <= 1) {{
+            return null;
+          }}
+          body.removeChild(node);
+          return node;
+        }}
+        node.textContent = words.slice(0, lo).join(" ");
+        var rest = words.slice(lo).join(" ");
+        if (!rest) return null;
+        var clone = node.cloneNode(false);
+        clone.textContent = rest;
+        return clone;
+      }}
+      function fillInspectionPage(body, queue) {{
+        while (queue.length) {{
+          var node = queue[0];
+          var next = queue[1];
+          var pairHead = node.classList && node.classList.contains("section-head") && next && next.classList && next.classList.contains("continuous-prose");
+          if (pairHead) {{
+            body.appendChild(node);
+            body.appendChild(next);
+            if (fitsBody(body)) {{
+              queue.shift();
+              queue.shift();
+              continue;
+            }}
+            body.removeChild(next);
+            if (fitsBody(body)) {{
+              queue.shift();
+              body.appendChild(next);
+              if (fitsBody(body)) {{
+                queue.shift();
+                continue;
+              }}
+              var restPair = splitProseToFit(body, next);
+              queue.shift();
+              if (restPair) queue.unshift(restPair);
+              return;
+            }}
+            body.removeChild(node);
+            return;
+          }}
+          body.appendChild(node);
+          if (fitsBody(body)) {{
+            queue.shift();
+            continue;
+          }}
+          var isProse = node.classList && node.classList.contains("continuous-prose");
+          if (isProse && String(node.textContent || "").trim()) {{
+            var rest = splitProseToFit(body, node);
+            queue.shift();
+            if (rest) queue.unshift(rest);
+            return;
+          }}
+          body.removeChild(node);
+          return;
+        }}
+      }}
+      function flowInspectionOnce(bodies) {{
+        var page3 = bodies[0];
+        var page4 = bodies[1];
+        var page3Queue = [];
+        var page4Queue = [];
+        bodies.forEach(function (body) {{
+          Array.prototype.forEach.call(body.children, function (node) {{
+            if (node.getAttribute("data-force-page") === "4") page4Queue.push(node);
+            else page3Queue.push(node);
+          }});
+          body.innerHTML = "";
+        }});
+        fillInspectionPage(page3, page3Queue);
+        while (page3Queue.length) page4Queue.unshift(page3Queue.pop());
+        fillInspectionPage(page4, page4Queue);
+        return page4Queue.length === 0 && fitsBody(page3) && fitsBody(page4);
+      }}
+      function fitInspectionPages() {{
+        var bodies = inspectionBodies();
+        if (bodies.length < 2) return;
+        saveInspectionOriginals(bodies);
+        var size = 15;
+        var fitted = false;
+        while (size >= 6) {{
+          restoreInspectionOriginals(bodies);
+          applyInspectionFont(bodies, size);
+          fitted = flowInspectionOnce(bodies);
+          if (fitted) break;
+          size = Math.round((size - 0.5) * 10) / 10;
+        }}
+        if (!fitted) {{
+          restoreInspectionOriginals(bodies);
+          applyInspectionFont(bodies, 6);
+          flowInspectionOnce(bodies);
+        }}
+      }}
       function fitPreview() {{
         document.body.style.zoom = "1";
         var sheet = document.querySelector(".sheet-a4, .sheet-a3");
@@ -1003,11 +1292,13 @@ def _document(title: str, body: str, page_css_name: str) -> str:
         document.body.style.zoom = String(scale);
       }}
       function bootPrint() {{
+        document.body.style.zoom = "1";
         flowLinedPages();
+        fitInspectionPages();
         fitPreview();
       }}
       window.addEventListener("resize", fitPreview);
-      window.addEventListener("beforeprint", function () {{ document.body.style.zoom = "1"; flowLinedPages(); }});
+      window.addEventListener("beforeprint", function () {{ document.body.style.zoom = "1"; flowLinedPages(); fitInspectionPages(); }});
       window.addEventListener("afterprint", fitPreview);
       window.addEventListener("load", bootPrint);
       if (document.readyState === "loading") {{

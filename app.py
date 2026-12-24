@@ -126,6 +126,15 @@ html body [data-testid="stNumberInput"] input {
     color: #000000 !important;
     -webkit-text-fill-color: #000000 !important;
 }
+html body .st-key-p1_saher_status [data-baseweb="select"],
+html body .st-key-p1_saher_status [data-baseweb="select"] *,
+html body .st-key-p1_saher_notes input,
+html body .st-key-p1_saher_notes [data-testid="stTextInput"] input {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
 html body [data-baseweb="popover"],
 html body [data-baseweb="popover"] li,
 html body [data-baseweb="menu"],
@@ -2641,6 +2650,8 @@ PAGE1_EXTRA_SYNC_KEYS = (
     "p1_report_source",
     "p1_inspection_notes",
     "p1_road_speed",
+    "p1_saher_status",
+    "p1_saher_notes",
     DELETED_VEHICLE_LABELS_KEY,
 )
 _PARTY_LABELS = {
@@ -4348,6 +4359,8 @@ def reset_page1_payload():
         "_vehicles_eligible_sig",
         "_rendered_vehicle_labels",
         "p1_acc_type_choice",
+        "p1_saher_status",
+        "p1_saher_notes",
         "hijri_month_label",
         "hijri_year_label",
         "hijri_date_manual_in",
@@ -8493,6 +8506,8 @@ def _seed_araq_accident_memory() -> None:
         "p1_acc_type_choice": "تصادم مركبتين",
         "p1_acc_weather": "صحو",
         "p1_acc_weather_choice": "صحو",
+        "p1_saher_status": "لا يوجد رصد آلي (ساهر) في موقع الحادث",
+        "p1_saher_notes": "",
         "p1_acc_time": acc_time,
         "p1_acc_time_manual": acc_time,
         "p1_acc_time_h": "08",
@@ -10857,6 +10872,7 @@ _BAYYINAH_JSON_DATA_WHITELIST = frozenset({
     "p1_acc_number", "p1_acc_location", "p1_acc_cause",
     "hijri_date", "p1_acc_date", "p1_acc_time", "hijri_manual_date",
     "p1_acc_type", "p1_acc_weather", "p1_acc_injuries", "p1_acc_deaths",
+    "p1_inspection_notes", "p1_saher_status", "p1_saher_notes",
     "p1_parties_records", "p1_vehicles_records", "parties", "vehicles",
     DELETED_VEHICLE_LABELS_KEY,
     "selected_articles", "accident_results", "technical_description",
@@ -14519,6 +14535,31 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[1]:
         step=1,
         key="p1_road_speed",
     )
+    _saher_status_options = [
+        "لا يوجد رصد آلي (ساهر) في موقع الحادث",
+        "يوجد رصد آلي (ساهر) ثابت في موقع الحادث",
+        "يوجد رصد آلي (ساهر) متحرك في موقع الحادث",
+        "موقع الحادث مغطى بكاميرات مراقبة مرورية",
+    ]
+    if st.session_state.get("p1_saher_status") not in _saher_status_options:
+        st.session_state.p1_saher_status = _saher_status_options[0]
+    if "p1_saher_notes" not in st.session_state:
+        st.session_state.p1_saher_notes = ""
+    saher_c1, saher_c2 = st.columns(2, gap="medium")
+    with saher_c1:
+        st.selectbox(
+            "الرصد الآلي (ساهر)",
+            _saher_status_options,
+            key="p1_saher_status",
+            persist_state="session",
+        )
+    with saher_c2:
+        st.text_input(
+            "تفاصيل وملاحظات الرصد (ساهر)",
+            key="p1_saher_notes",
+            placeholder="رقم الكاميرا أو السرعة المرصودة أو ملاحظة المعاينة حول الرصد",
+            persist_state="session",
+        )
     render_compact_sketch_legends(key_prefix="legend_key_")
     legend_keys = [str(st.session_state.get(f"legend_key_{index}") or "") for index in range(1, 11)]
 

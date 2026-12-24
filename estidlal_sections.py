@@ -249,6 +249,12 @@ def apply_saved_case(payload: dict) -> None:
         st.session_state.p1_acc_number = (payload.get("cover") or {}).get("accident_number") or report.get("accident_number")
     if report.get("location"):
         st.session_state.p1_acc_location = report.get("location")
+    if report.get("inspection_notes"):
+        st.session_state.p1_inspection_notes = report.get("inspection_notes")
+    if report.get("saher_status"):
+        st.session_state.p1_saher_status = report.get("saher_status")
+    if "saher_notes" in report:
+        st.session_state.p1_saher_notes = report.get("saher_notes") or ""
     parties = []
     for party in payload.get("parties") or []:
         parties.append(
