@@ -183,6 +183,86 @@ html body [data-testid="stFileUploaderDropzone"] button * {
     color: #ffffff !important;
     -webkit-text-fill-color: #ffffff !important;
 }
+/* القوائم المنسدلة والنوافذ المنبثقة في جذر الصفحة */
+div[data-baseweb="popover"],
+div[data-baseweb="menu"],
+ul[data-testid="stSelectboxVirtualDropdown"],
+ul[role="listbox"] {
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+}
+/* جميع الخيارات داخل القائمة المنسدلة باللون الأسود الصريح */
+div[data-baseweb="popover"] li,
+div[data-baseweb="popover"] [role="option"],
+div[data-baseweb="popover"] [role="option"] *,
+ul[data-testid="stSelectboxVirtualDropdown"] li,
+ul[data-testid="stSelectboxVirtualDropdown"] li *,
+div[data-baseweb="menu"] li,
+div[data-baseweb="menu"] li * {
+    color: #000000 !important;
+    background-color: #FFFFFF !important;
+    font-weight: 600 !important;
+    opacity: 1 !important;
+}
+/* عند التمرير أو التحديد: خلفية سماوية فاتحة مع بقاء النص أسود صريحاً */
+div[data-baseweb="popover"] [role="option"]:hover,
+div[data-baseweb="popover"] [role="option"]:hover *,
+div[data-baseweb="popover"] [role="option"][aria-selected="true"],
+div[data-baseweb="popover"] [role="option"][aria-selected="true"] *,
+ul[data-testid="stSelectboxVirtualDropdown"] li:hover,
+ul[data-testid="stSelectboxVirtualDropdown"] li:hover * {
+    background-color: #DBEAFE !important;
+    color: #000000 !important;
+}
+/* النصوص والحقول داخل نوافذ التاريخ الهجري والوقت المنبثقة */
+div[data-testid="stPopoverBody"],
+div[data-testid="stPopoverBody"] label,
+div[data-testid="stPopoverBody"] p,
+div[data-testid="stPopoverBody"] span {
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+}
+div[data-testid="stPopoverBody"] .stButton > button,
+div[data-testid="stPopoverBody"] .stButton > button * {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+div[data-testid="stSelectboxVirtualDropdown"],
+div[data-testid="stMultiSelectVirtualDropdown"],
+div[data-testid="stSelectboxVirtualDropdown"] [role="listbox"],
+div[data-testid="stMultiSelectVirtualDropdown"] [role="listbox"],
+div[role="listbox"] {
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+}
+div[data-testid="stSelectboxVirtualDropdown"] [role="option"],
+div[data-testid="stSelectboxVirtualDropdown"] [role="option"] *,
+div[data-testid="stMultiSelectVirtualDropdown"] [role="option"],
+div[data-testid="stMultiSelectVirtualDropdown"] [role="option"] *,
+div[role="listbox"] [role="option"],
+div[role="listbox"] [role="option"] * {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    background-color: #FFFFFF !important;
+    font-weight: 600 !important;
+    opacity: 1 !important;
+}
+div[data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover,
+div[data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover *,
+div[data-testid="stSelectboxVirtualDropdown"] [role="option"][aria-selected="true"],
+div[data-testid="stSelectboxVirtualDropdown"] [role="option"][aria-selected="true"] *,
+div[data-testid="stMultiSelectVirtualDropdown"] [role="option"]:hover,
+div[data-testid="stMultiSelectVirtualDropdown"] [role="option"]:hover *,
+div[data-testid="stMultiSelectVirtualDropdown"] [role="option"][aria-selected="true"],
+div[data-testid="stMultiSelectVirtualDropdown"] [role="option"][aria-selected="true"] *,
+div[role="listbox"] [role="option"]:hover,
+div[role="listbox"] [role="option"]:hover *,
+div[role="listbox"] [role="option"][aria-selected="true"],
+div[role="listbox"] [role="option"][aria-selected="true"] * {
+    background-color: #DBEAFE !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
 </style>
 """
 st.markdown(_ESTIDLAL_BLACK_TEXT_CSS, unsafe_allow_html=True)
@@ -502,14 +582,22 @@ def _luxury_hijri_css_markup() -> str:
         }
         /* تصميم النافذة المنبثقة الزجاجية الفاخرة */
         html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) {
-            background: linear-gradient(160deg, #071324 0%, #0d223d 100%) !important;
-            border: 1.5px solid rgba(56, 189, 248, 0.45) !important;
+            background: #FFFFFF !important;
+            background-color: #FFFFFF !important;
+            color: #000000 !important;
+            border: 1.5px solid #94A3B8 !important;
             border-radius: 16px !important;
-            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.7), 0 0 25px rgba(14, 165, 233, 0.2) !important;
+            box-shadow: 0 12px 28px rgba(15, 37, 55, 0.16) !important;
             padding: 12px 14px !important;
             width: 380px !important;
             max-width: 94vw !important;
             direction: rtl !important;
+        }
+        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) label,
+        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) p,
+        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) span {
+            color: #000000 !important;
+            -webkit-text-fill-color: #000000 !important;
         }
         html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) [data-testid="stVerticalBlock"] {
             gap: 0.42rem !important;
@@ -519,8 +607,8 @@ def _luxury_hijri_css_markup() -> str:
         }
         /* أزرار الأيام والأزرار السريعة: خلفية كحلية مؤطرة وأرقام بيضاء ناصعة وعريضة */
         html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button:not([kind="primary"]) {
-            background: rgba(18, 48, 86, 0.95) !important;
-            border: 1px solid rgba(56, 189, 248, 0.45) !important;
+            background: #FFFFFF !important;
+            border: 1px solid #94A3B8 !important;
             border-radius: 9px !important;
             height: 38px !important;
             min-height: 38px !important;
@@ -533,8 +621,8 @@ def _luxury_hijri_css_markup() -> str:
         }
         html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button:not([kind="primary"]),
         html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button:not([kind="primary"]) * {
-            color: #ffffff !important;
-            -webkit-text-fill-color: #ffffff !important;
+            color: #000000 !important;
+            -webkit-text-fill-color: #000000 !important;
             font-size: 15px !important;
             font-weight: 800 !important;
             line-height: 1 !important;
@@ -542,18 +630,18 @@ def _luxury_hijri_css_markup() -> str:
             margin: 0 !important;
             padding: 0 !important;
             opacity: 1 !important;
-            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65) !important;
+            text-shadow: none !important;
         }
         html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button:not([kind="primary"]):hover {
-            background: rgba(14, 116, 174, 0.95) !important;
-            border-color: #7dd3fc !important;
-            box-shadow: 0 0 12px rgba(56, 189, 248, 0.45) !important;
-            transform: translateY(-1px) !important;
+            background: #DBEAFE !important;
+            border-color: #94A3B8 !important;
+            box-shadow: none !important;
+            transform: none !important;
         }
         /* زر اليوم المختار فعلياً: خلفية سماوية مضيئة ورقم كحلي داكن واضح */
         html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button[kind="primary"] {
-            background: linear-gradient(135deg, #38bdf8 0%, #00e5ff 100%) !important;
-            border: 1.5px solid #ffffff !important;
+            background: #DBEAFE !important;
+            border: 1.5px solid #0F2537 !important;
             border-radius: 9px !important;
             height: 38px !important;
             min-height: 38px !important;
@@ -562,8 +650,8 @@ def _luxury_hijri_css_markup() -> str:
         }
         html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button[kind="primary"],
         html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button[kind="primary"] * {
-            color: #020c1b !important;
-            -webkit-text-fill-color: #020c1b !important;
+            color: #000000 !important;
+            -webkit-text-fill-color: #000000 !important;
             font-size: 16px !important;
             font-weight: 900 !important;
             line-height: 1 !important;
@@ -625,7 +713,7 @@ def render_luxury_hijri_picker(state_key: str = "hijri_date", label: str = "تا
         btn_label = "📅  اختر التاريخ الهجري..."
     safe_label = html.escape(str(label or ""))
     st.markdown(
-        f"<div id='hijri-lux-trigger' style='font-size:13.5px; font-weight:600; color:#bae6fd; margin-bottom:4px; text-align:right;'>{safe_label}</div>",
+        f"<div id='hijri-lux-trigger' style='font-size:13.5px; font-weight:600; color:#000000; margin-bottom:4px; text-align:right;'>{safe_label}</div>",
         unsafe_allow_html=True,
     )
     with st.popover(btn_label, use_container_width=True):
@@ -654,10 +742,10 @@ def render_luxury_hijri_picker(state_key: str = "hijri_date", label: str = "تا
                         border-radius:11px; padding:8px 12px; margin-bottom:4px;
                         display:flex; justify-content:space-between; align-items:center;">
                 <div>
-                    <div style="font-size:11px; color:#7dd3fc;">التاريخ الهجري المعتمد</div>
-                    <div style="font-size:16px; font-weight:800; color:#f8fafc; letter-spacing:0.6px;">{preview_txt}</div>
+                    <div style="font-size:11px; color:#000000;">التاريخ الهجري المعتمد</div>
+                    <div style="font-size:16px; font-weight:800; color:#000000; letter-spacing:0.6px;">{preview_txt}</div>
                 </div>
-                <div style="font-size:12px; font-weight:600; color:#38bdf8; background:rgba(56,189,248,0.12);
+                <div style="font-size:12px; font-weight:600; color:#000000; background:#DBEAFE;
                             padding:4px 9px; border-radius:7px;">
                     {sub_txt}
                 </div>
@@ -1199,7 +1287,7 @@ def render_smart_time_picker(state_key: str = "p1_acc_time", label: str = "ال�
     btn_text = f"🕒  {current_val}" if current_val else "🕒  حدد وقت الحادث..."
     safe_label = html.escape(str(label or ""))
     st.markdown(
-        f"<div id='hijri-lux-trigger' style='font-size:13.5px; font-weight:600; color:#bae6fd; margin-bottom:4px; text-align:right;'>{safe_label}</div>",
+        f"<div id='hijri-lux-trigger' style='font-size:13.5px; font-weight:600; color:#000000; margin-bottom:4px; text-align:right;'>{safe_label}</div>",
         unsafe_allow_html=True,
     )
     with st.popover(btn_text, use_container_width=True):
