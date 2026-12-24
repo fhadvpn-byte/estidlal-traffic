@@ -3,13 +3,16 @@ base = "light"
 primaryColor = "#0F2537"
 backgroundColor = "#F1F5F9"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#0F172A"
+textColor = "#000000"
 linkColor = "#1B3B5A"
 borderColor = "#94A3B8"
+dataframeHeaderTextColor = "#000000"
+dataframeHeaderBackgroundColor = "#E2E8F0"
+dataframeBorderColor = "#94A3B8"
 showWidgetBorder = true
 showSidebarBorder = true
 baseFontSize = 16
-baseFontWeight = 500
+baseFontWeight = 600
 
 [theme.sidebar]
 backgroundColor = "#0F2537"

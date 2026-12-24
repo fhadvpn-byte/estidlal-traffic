@@ -1090,11 +1090,11 @@ ESTIDLAL_THEME_CSS = """
 html, body, [data-testid="stAppViewContainer"], [data-testid="stHeader"],
 [data-testid="stMain"], .stApp, .block-container {
     background: #F1F5F9 !important;
-    color: #0F172A !important;
+    color: #000000 !important;
 }
 h1, h2, h3, h4, h5, h6, label, p, span, li, .stMarkdown, [data-testid="stWidgetLabel"] p {
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
 }
 input, textarea, select,
 [data-baseweb="input"] input,
@@ -1106,26 +1106,26 @@ input, textarea, select,
 [data-testid="stSelectbox"] div,
 [data-testid="stMultiSelect"] div,
 [data-testid="stMultiSelect"] span {
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
     background-color: #FFFFFF !important;
-    caret-color: #0F172A !important;
+    caret-color: #000000 !important;
     font-weight: 600 !important;
 }
 [data-baseweb="popover"], [data-baseweb="menu"], ul[role="listbox"],
 [data-baseweb="menu"] li, [role="option"] {
     background: #FFFFFF !important;
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
 }
 div[data-testid="stRadio"] label[data-baseweb="radio"] {
     background: #FFFFFF !important;
     border: 1px solid #64748B !important;
-    color: #0F172A !important;
+    color: #000000 !important;
 }
 div[data-testid="stRadio"] label[data-baseweb="radio"] * {
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
 }
 div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) {
     background: #1B3B5A !important;
@@ -1142,15 +1142,15 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * {
 }
 [data-testid="stDataFrame"], [data-testid="stDataEditor"], [data-testid="stTable"] {
     background: #FFFFFF !important;
-    color: #0F172A !important;
+    color: #000000 !important;
 }
 .bayyinah-login-wrap {
     background: #FFFFFF !important;
     border: 1px solid #64748B !important;
-    color: #0F172A !important;
+    color: #000000 !important;
 }
 .bayyinah-login-wrap h1, .bayyinah-login-wrap p {
-    color: #0F172A !important;
+    color: #000000 !important;
 }
 div[data-testid="stMultiSelect"] div[data-baseweb="select"] > div,
 [data-testid="stMultiSelect"] [data-baseweb="select"] > div,
@@ -1159,12 +1159,12 @@ div[data-testid="stMultiSelect"] span[data-baseweb="tag"],
     background: #FFFFFF !important;
     background-color: #FFFFFF !important;
     border: 1px solid #64748B !important;
-    color: #0F172A !important;
+    color: #000000 !important;
 }
 [data-baseweb="tag"] span,
 div[data-testid="stMultiSelect"] [data-baseweb="tag"] span {
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
 }
 [data-testid="stSidebar"] {
     background: #0F2537 !important;
@@ -1180,8 +1180,8 @@ div[data-testid="stMultiSelect"] [data-baseweb="tag"] span {
 [data-testid="stSidebar"] [data-baseweb="select"] > div,
 [data-testid="stSidebar"] [data-baseweb="select"] span {
     background: #FFFFFF !important;
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
     border: 1px solid #64748B !important;
 }
 .stButton > button, .stDownloadButton > button, button[kind="primary"],
@@ -1197,8 +1197,8 @@ div[data-testid="stMultiSelect"] [data-baseweb="tag"] span {
 [data-testid="stMain"] h1,
 [data-testid="stMain"] h2,
 [data-testid="stMain"] h3 {
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
 }
 [data-testid="stTextInput"] [data-baseweb="input"],
 [data-testid="stNumberInput"] [data-baseweb="input"],
@@ -1217,7 +1217,7 @@ div[data-testid="stMultiSelect"] [data-baseweb="tag"] span {
     background: #FFFFFF !important;
     background-color: #FFFFFF !important;
     background-image: none !important;
-    color: #0F172A !important;
+    color: #000000 !important;
     border: 1px solid #64748B !important;
     box-shadow: none !important;
 }
@@ -1232,19 +1232,19 @@ div[data-testid="stMultiSelect"] [data-baseweb="tag"] span {
 [data-testid="stSelectbox"] .react-aria-ComboBox *,
 [data-testid="stMultiSelect"] .react-aria-ComboBox,
 [data-testid="stMultiSelect"] .react-aria-ComboBox * {
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
-    caret-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    caret-color: #000000 !important;
     background-color: transparent !important;
 }
 [data-testid="stRadioOption"] {
     background: #FFFFFF !important;
     border: 1px solid #64748B !important;
-    color: #0F172A !important;
+    color: #000000 !important;
 }
 [data-testid="stRadioOption"] * {
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
 }
 [data-testid="stRadioOption"][data-selected="true"] {
     background: #1B3B5A !important;
@@ -1314,9 +1314,9 @@ input, textarea,
     background: #FFFFFF !important;
     background-color: #FFFFFF !important;
     background-image: none !important;
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
-    caret-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    caret-color: #000000 !important;
 }
 [data-testid="stSidebar"] input,
 [data-testid="stSidebar"] textarea,
@@ -1324,8 +1324,8 @@ input, textarea,
     background: #FFFFFF !important;
     background-color: #FFFFFF !important;
     background-image: none !important;
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
 }
 .bayyinah-cmd-bar {
     display: flex !important;

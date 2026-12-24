@@ -34,6 +34,159 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+_ESTIDLAL_BLACK_TEXT_CSS = """
+<style id="estidlal-black-text">
+[data-testid="stWidgetLabel"],
+[data-testid="stWidgetLabel"] *,
+[data-testid="stMarkdownContainer"],
+[data-testid="stMarkdownContainer"] *,
+label, p, span, div, h1, h2, h3, h4, h5, h6, li, td, th,
+[data-testid="stTextInput"] input,
+[data-testid="stTextArea"] textarea,
+[data-testid="stNumberInput"] input,
+[data-testid="stSelectbox"] div,
+[data-testid="stSelectbox"] span,
+[data-testid="stMultiSelect"] div,
+[data-testid="stMultiSelect"] span,
+[data-testid="stDataFrame"],
+[data-testid="stDataEditor"],
+[data-testid="stTable"] {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+input::placeholder, textarea::placeholder {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    opacity: 1 !important;
+}
+[data-baseweb="popover"],
+[data-baseweb="popover"] *,
+[data-baseweb="menu"],
+[role="listbox"],
+[role="option"],
+[role="option"] * {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+[data-baseweb="input"],
+[data-baseweb="textarea"],
+[data-baseweb="select"] {
+    background-color: #ffffff !important;
+}
+.stButton > button, .stButton > button *,
+.stDownloadButton > button, .stDownloadButton > button *,
+button[kind="primary"], button[kind="primary"] * {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+}
+[data-testid="stSidebar"] {
+    color: #ffffff !important;
+}
+[data-testid="stSidebar"] input,
+[data-testid="stSidebar"] textarea,
+[data-testid="stSidebar"] [data-baseweb="select"] {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    background-color: #ffffff !important;
+}
+html body [data-testid="stMain"] [data-testid="stWidgetLabel"],
+html body [data-testid="stMain"] [data-testid="stWidgetLabel"] *,
+html body [data-testid="stMain"] label,
+html body [data-testid="stMain"] p,
+html body [data-testid="stMain"] li,
+html body [data-testid="stMain"] td,
+html body [data-testid="stMain"] th,
+html body [data-testid="stSelectbox"] [data-baseweb="select"],
+html body [data-testid="stSelectbox"] [data-baseweb="select"] span,
+html body [data-testid="stSelectbox"] [data-baseweb="select"] div,
+html body [data-testid="stMultiSelect"] [data-baseweb="select"] span,
+html body [data-baseweb="popover"] li,
+html body [data-baseweb="popover"] li *,
+html body [role="option"],
+html body [role="option"] *,
+html body [data-testid="stDataFrame"],
+html body [data-testid="stDataEditor"],
+html body [data-testid="stTable"],
+html body [data-testid="stTextInput"] input,
+html body [data-testid="stTextArea"] textarea,
+html body [data-testid="stNumberInput"] input {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+html body [data-baseweb="popover"],
+html body [data-baseweb="popover"] li,
+html body [data-baseweb="menu"],
+html body ul[role="listbox"],
+html body [role="option"] {
+    background-color: #ffffff !important;
+}
+html body [data-baseweb="tag"],
+html body [data-baseweb="tag"] span,
+html body span[data-baseweb="tag"],
+html body span[data-baseweb="tag"] * {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+html body .stButton > button,
+html body .stButton > button *,
+html body .stDownloadButton > button,
+html body .stDownloadButton > button *,
+html body button[kind="primary"],
+html body button[kind="primary"] *,
+html body [data-testid="stMain"] .estidlal-unified-header,
+html body [data-testid="stMain"] .estidlal-unified-header *,
+html body [data-testid="stMain"] .bayyinah-status-pill,
+html body [data-testid="stMain"] .bayyinah-status-pill *,
+html body [data-testid="stSidebar"],
+html body [data-testid="stSidebar"] h1,
+html body [data-testid="stSidebar"] h2,
+html body [data-testid="stSidebar"] h3,
+html body [data-testid="stSidebar"] p,
+html body [data-testid="stSidebar"] span,
+html body [data-testid="stSidebar"] label,
+html body div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked),
+html body div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+}
+html body div[data-testid="stRadio"] label[data-baseweb="radio"] {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+}
+html body div[data-testid="stRadio"] label[data-baseweb="radio"] * {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+html body div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) {
+    background-color: #0F2537 !important;
+}
+html body [data-testid="stSidebar"] input,
+html body [data-testid="stSidebar"] textarea,
+html body [data-testid="stSidebar"] [data-baseweb="select"],
+html body [data-testid="stSidebar"] [data-baseweb="select"] span,
+html body [data-testid="stSidebar"] [data-baseweb="select"] div {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    background-color: #ffffff !important;
+}
+html body [data-testid="stSegmentedControl"] button,
+html body [data-testid="stSegmentedControl"] button * {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+html body .stTabs [aria-selected="true"],
+html body .stTabs [aria-selected="true"] *,
+html body [data-testid="stFileUploaderDropzone"] button,
+html body [data-testid="stFileUploaderDropzone"] button * {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+}
+</style>
+"""
+st.markdown(_ESTIDLAL_BLACK_TEXT_CSS, unsafe_allow_html=True)
+
 # === DEPARTMENTS_CONFIG (multi-tenant PIN login) ===
 DEPARTMENTS_CONFIG = {
     "ardah": {
@@ -6741,21 +6894,22 @@ def _bayyinah_blue_styles_markup() -> str:
     .stTextInput input,
     .stTextArea textarea,
     .stSelectbox div[role="button"] {
-        background: linear-gradient(135deg, rgba(8, 56, 114, 0.88), rgba(4, 38, 84, 0.92)) !important;
-        color: #ffffff !important;
-        border: 1.5px solid #00d2ff !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
+        border: 1.5px solid #94A3B8 !important;
         border-radius: 10px !important;
-        box-shadow: 0 0 10px rgba(0, 210, 255, 0.2) !important;
+        box-shadow: none !important;
     }
-    /* MultiSelect: كحلي مطفي بدون توهج (لا يشارك الحدود الفسفورية) */
     div[data-testid="stMultiSelect"] div[data-baseweb="select"] > div,
     .stMultiSelect div[role="button"],
     .stMultiSelect div[data-baseweb="select"] > div {
-        background: #0a1929 !important;
-        background-color: #0a1929 !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
         background-image: none !important;
-        color: #f8fafc !important;
-        border: 1px solid #1e4976 !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
+        border: 1px solid #94A3B8 !important;
         border-radius: 10px !important;
         box-shadow: none !important;
     }
@@ -6803,8 +6957,8 @@ def _bayyinah_blue_styles_markup() -> str:
         min-height: 44px !important;
         max-height: 44px !important;
         border-radius: 10px !important;
-        border: 1.4px solid rgba(56, 189, 248, 0.55) !important;
-        background-color: rgba(10, 28, 52, 0.85) !important;
+        border: 1.4px solid #94A3B8 !important;
+        background-color: #ffffff !important;
         box-sizing: border-box !important;
         display: flex !important;
         align-items: center !important;
@@ -10498,8 +10652,8 @@ if not _active_login_dept:
 [data-testid="stTextInput"] input,
 [data-testid="stTextInput"] [data-baseweb="input"] {
     background: #FFFFFF !important;
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
     border: 1.5px solid #94A3B8 !important;
 }
 .stButton > button, .stButton > button * {
@@ -10511,6 +10665,7 @@ if not _active_login_dept:
         """,
         unsafe_allow_html=True,
     )
+    st.markdown(_ESTIDLAL_BLACK_TEXT_CSS, unsafe_allow_html=True)
     notify_bayyinah_ready()
     st.stop()
 configure_department_workspace(_active_login_dept, ensure_browser_cid())
@@ -10727,11 +10882,11 @@ st.markdown("""<style id="tags-contrast-only">
   html body div#root [data-testid="stAppViewContainer"] [data-testid="stMultiSelect"] span[data-baseweb="tag"],
   html body div#root [data-testid="stAppViewContainer"] span[data-baseweb="tag"],
   html body div#root [data-testid="stAppViewContainer"] [data-baseweb="tag"] {
-    background: #102a43 !important;
-    background-color: #102a43 !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
     background-image: none !important;
-    color: #f8fafc !important;
-    border: 1px solid #3b82f6 !important;
+    color: #000000 !important;
+    border: 1px solid #94A3B8 !important;
     box-shadow: none !important;
     text-shadow: none !important;
     font-weight: 700 !important;
@@ -10748,8 +10903,8 @@ st.markdown("""<style id="tags-contrast-only">
   html body div#root [data-testid="stAppViewContainer"] [data-baseweb="tag"] * {
     background: transparent !important;
     background-color: transparent !important;
-    color: #f8fafc !important;
-    -webkit-text-fill-color: #f8fafc !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
     border: none !important;
     box-shadow: none !important;
     text-shadow: none !important;
@@ -11233,30 +11388,29 @@ st.markdown("""
     [data-testid="stNumberInputContainer"],
     [data-testid="stSelectbox"] .react-aria-ComboBox > div,
     [data-testid="stSelectboxVirtualDropdown"] {
-        background: linear-gradient(180deg, #1b6cb8 0%, #14508f 100%) !important;
-        color: #f7fcff !important;
-        border: 1px solid #7ad7ff !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        border: 1px solid #94A3B8 !important;
         border-radius: 10px !important;
-        box-shadow: 0 0 14px rgba(0, 229, 255, 0.34), inset 0 0 10px rgba(0, 242, 254, 0.12) !important;
+        box-shadow: none !important;
     }
-    /* صندوق MultiSelect الخارجي: كحلي مطفي بدون تدرج أو توهج */
     [data-testid="stMultiSelect"] [data-baseweb="select"] > div,
     [data-testid="stMultiSelect"] .react-aria-ComboBox > div,
     [data-testid="stMultiSelectVirtualDropdown"] {
-        background: #0a1929 !important;
-        background-color: #0a1929 !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
         background-image: none !important;
-        color: #f8fafc !important;
-        border: 1px solid #1e4976 !important;
+        color: #000000 !important;
+        border: 1px solid #94A3B8 !important;
         border-radius: 10px !important;
         box-shadow: none !important;
     }
     [data-testid="stRadioOption"] {
-        background: #0f293a !important;
-        border: 1px solid #38bdf8 !important;
+        background: #ffffff !important;
+        border: 1px solid #94A3B8 !important;
         border-radius: 10px !important;
         padding: 6px 12px !important;
-        color: #ffffff !important;
+        color: #000000 !important;
     }
     [data-testid="stTextInput"] input,
     [data-testid="stTextArea"] textarea,
@@ -11266,9 +11420,9 @@ st.markdown("""
     [data-testid="stSelectbox"] input,
     [data-testid="stMultiSelect"] input {
         background: transparent !important;
-        color: #f8fafc !important;
-        -webkit-text-fill-color: #f8fafc !important;
-        caret-color: #93c5fd !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
+        caret-color: #000000 !important;
         border: 0 !important;
         box-shadow: none !important;
     }
@@ -11277,15 +11431,15 @@ st.markdown("""
     [data-testid="stNumberInput"] input::placeholder,
     [data-testid="stSelectbox"] input::placeholder,
     [data-testid="stMultiSelect"] input::placeholder {
-        color: #94a3b8 !important;
-        -webkit-text-fill-color: #94a3b8 !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
         opacity: 1 !important;
     }
     [data-testid="stTextInput"] input:-webkit-autofill,
     [data-testid="stTextArea"] textarea:-webkit-autofill,
     [data-testid="stNumberInput"] input:-webkit-autofill {
-        -webkit-box-shadow: 0 0 0 1000px #14508f inset !important;
-        -webkit-text-fill-color: #f7fcff !important;
+        -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+        -webkit-text-fill-color: #000000 !important;
     }
     [data-testid="stTextInput"] [data-baseweb="input"]:focus-within,
     [data-testid="stNumberInput"] [data-baseweb="input"]:focus-within,
@@ -11301,21 +11455,23 @@ st.markdown("""
     }
     [data-testid="stSelectbox"] [data-baseweb="select"] span,
     [data-testid="stSelectbox"] [data-baseweb="select"] div {
-        color: #f7fcff !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
     }
     [data-testid="stMultiSelect"] [data-baseweb="select"] span,
     [data-testid="stMultiSelect"] [data-baseweb="select"] div {
-        color: #f8fafc !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
     }
     [data-testid="stMultiSelect"] [data-baseweb="tag"],
     [data-testid="stMultiSelect"] span[data-baseweb="tag"],
     span[data-baseweb="tag"],
     [data-baseweb="tag"] {
-        background: #102a43 !important;
-        background-color: #102a43 !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
         background-image: none !important;
-        color: #f8fafc !important;
-        border: 1px solid #3b82f6 !important;
+        color: #000000 !important;
+        border: 1px solid #94A3B8 !important;
         box-shadow: none !important;
         text-shadow: none !important;
         font-weight: 700 !important;
@@ -11334,8 +11490,8 @@ st.markdown("""
     [data-baseweb="tag"] span {
         background: transparent !important;
         background-color: transparent !important;
-        color: #f8fafc !important;
-        -webkit-text-fill-color: #f8fafc !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
         border: none !important;
         box-shadow: none !important;
         text-shadow: none !important;
@@ -11382,55 +11538,55 @@ st.markdown("""
     [data-baseweb="datepicker"],
     ul[role="listbox"],
     [data-baseweb="popover"] ul {
-        background: #0a1929 !important;
-        color: #f8fafc !important;
-        border: 1px solid #1e4976 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        border: 1px solid #94A3B8 !important;
         border-radius: 10px !important;
         box-shadow: none !important;
     }
     [data-baseweb="popover"] li,
     [role="option"],
     li[role="option"] {
-        background: #0a1929 !important;
-        color: #f8fafc !important;
-        -webkit-text-fill-color: #f8fafc !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
     }
     [data-baseweb="popover"] li *,
     [role="option"] *,
     li[role="option"] * {
-        color: #f8fafc !important;
-        -webkit-text-fill-color: #f8fafc !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
     }
     [data-baseweb="popover"] li:hover,
     [role="option"]:hover,
     [role="option"][aria-selected="true"],
     li[role="option"]:hover,
     li[role="option"][aria-selected="true"] {
-        background: #163a5f !important;
-        color: #f8fafc !important;
-        -webkit-text-fill-color: #f8fafc !important;
+        background: #E2E8F0 !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
     }
     [data-baseweb="popover"] li:hover *,
     [role="option"]:hover *,
     [role="option"][aria-selected="true"] *,
     li[role="option"]:hover *,
     li[role="option"][aria-selected="true"] * {
-        color: #f8fafc !important;
-        -webkit-text-fill-color: #f8fafc !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
     }
     [data-testid="stRadioOption"],
     [data-testid="stRadio"] [role="radiogroup"] label,
     [data-testid="stCheckbox"] label {
-        background: #0f293a !important;
-        border: 1px solid #38bdf8 !important;
+        background: #ffffff !important;
+        border: 1px solid #94A3B8 !important;
         border-radius: 10px !important;
         padding: 6px 12px !important;
-        color: #ffffff !important;
+        color: #000000 !important;
     }
     [data-testid="stRadio"] [role="radiogroup"] label *,
     [data-testid="stCheckbox"] label * {
-        color: #ffffff !important;
-        -webkit-text-fill-color: #ffffff !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
     }
     /* الخيار النشط في الراديو/الاختيار */
     [data-testid="stRadioOption"]:has(input:checked),
@@ -11451,15 +11607,16 @@ st.markdown("""
         font-weight: 800 !important;
     }
     [data-testid="stFileUploaderDropzone"] {
-        background: rgba(10, 28, 52, 0.85) !important;
-        border: 1.5px dashed rgba(56, 189, 248, 0.65) !important;
+        background: #ffffff !important;
+        border: 1.5px dashed #94A3B8 !important;
         border-radius: 12px !important;
         padding: 14px 18px !important;
     }
     [data-testid="stFileUploaderDropzone"] span,
     [data-testid="stFileUploaderDropzone"] small,
     [data-testid="stFileUploaderDropzone"] div {
-        color: #e0f2fe !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
     }
     [data-testid="stFileUploaderDropzone"] button {
         background: linear-gradient(135deg, #0f766e 0%, #0369a1 100%) !important;
@@ -11482,18 +11639,18 @@ st.markdown("""
     }
     .stTabs [data-baseweb="tab"],
     .stTabs [data-testid="stTab"] {
-        background: #12263f !important;
-        color: #d6f4ff !important;
+        background: #ffffff !important;
+        color: #000000 !important;
         border-radius: 10px !important;
         padding: 10px 16px;
         font-weight: 500 !important;
-        border: 1px solid rgba(0, 242, 254, 0.45) !important;
-        box-shadow: 0 0 10px rgba(79, 172, 254, 0.28);
+        border: 1px solid #94A3B8 !important;
+        box-shadow: none;
     }
     .stTabs [data-testid="stTab"]:hover {
-        background: #1d4f86 !important;
-        color: #ffffff !important;
-        box-shadow: 0 0 18px rgba(0, 242, 254, 0.7);
+        background: #E2E8F0 !important;
+        color: #000000 !important;
+        box-shadow: none;
     }
     .stTabs [data-testid="stTab"]:hover {
         
@@ -11515,13 +11672,15 @@ st.markdown("""
     }
     .stTabs [data-testid="stTab"]:not([aria-selected="true"]):hover p,
     .stTabs [data-testid="stTab"]:not([aria-selected="true"]):hover span {
-        color: #ffffff !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
         font-weight: 700 !important;
     }
     .stTabs [data-testid="stTab"]:not([aria-selected="true"]) p,
     .stTabs [data-testid="stTab"]:not([aria-selected="true"]) span,
     .stTabs [data-testid="stTab"]:not([aria-selected="true"]) div {
-        color: #d6f4ff !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
         font-weight: 500 !important;
     }
     .stTabs [data-baseweb="tab-highlight"] { background-color: #0e7490 !important; }
@@ -11772,25 +11931,25 @@ st.markdown(
         gap: 0.35rem !important;
     }
     div[role="radiogroup"] label[data-baseweb="radio"] {
-        background: #0f293a !important;
-        border: 1px solid #38bdf8 !important;
+        background: #ffffff !important;
+        border: 1px solid #94A3B8 !important;
         border-radius: 10px !important;
         padding: 8px 12px !important;
-        box-shadow: 0 0 10px rgba(15, 41, 58, 0.35) !important;
-        color: #ffffff !important;
+        box-shadow: none !important;
+        color: #000000 !important;
         font-weight: 800 !important;
     }
     div[role="radiogroup"] label[data-baseweb="radio"] *,
     div[role="radiogroup"] label[data-baseweb="radio"] p,
     div[role="radiogroup"] label[data-baseweb="radio"] span {
-        color: #ffffff !important;
-        -webkit-text-fill-color: #ffffff !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
         font-weight: 800 !important;
     }
     div[role="radiogroup"] label[data-baseweb="radio"]:has(input:checked) {
-        border: 2px solid #38bdf8 !important;
-        box-shadow: 0 0 16px rgba(56, 189, 248, 0.45) !important;
-        background: #0e7490 !important;
+        border: 2px solid #0F2537 !important;
+        box-shadow: none !important;
+        background: #0F2537 !important;
         color: #ffffff !important;
         font-weight: 800 !important;
     }
@@ -16760,10 +16919,10 @@ st.markdown("""<style id="final-matte-multiselect-navy">
 
   div[data-testid="stMultiSelect"] div[data-baseweb="select"] > div,
   [data-testid="stMultiSelect"] [data-baseweb="select"] > div {
-    background: #0a1929 !important;
-    background-color: #0a1929 !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
     background-image: none !important;
-    border: 1px solid #1e4976 !important;
+    border: 1px solid #94A3B8 !important;
     box-shadow: none !important;
     border-radius: 10px !important;
   }
@@ -16771,10 +16930,10 @@ st.markdown("""<style id="final-matte-multiselect-navy">
   div[data-testid="stMultiSelect"] [data-baseweb="tag"],
   [data-testid="stMultiSelect"] span[data-baseweb="tag"],
   [data-baseweb="tag"] {
-    background: #102a43 !important;
-    background-color: #102a43 !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
     background-image: none !important;
-    border: 1px solid #3b82f6 !important;
+    border: 1px solid #94A3B8 !important;
     box-shadow: none !important;
     border-radius: 8px !important;
     padding: 6px 12px !important;
@@ -16785,8 +16944,8 @@ st.markdown("""<style id="final-matte-multiselect-navy">
   }
   [data-baseweb="tag"] span,
   div[data-testid="stMultiSelect"] [data-baseweb="tag"] span {
-    color: #f8fafc !important;
-    -webkit-text-fill-color: #f8fafc !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
     font-weight: 700 !important;
     font-size: 14.5px !important;
     line-height: 1.6 !important;
@@ -16811,10 +16970,10 @@ st.markdown("""<style id="final-matte-multiselect-navy">
   [data-baseweb="popover"] li,
   [role="option"],
   li[role="option"] {
-    background: #0a1929 !important;
-    background-color: #0a1929 !important;
-    color: #f8fafc !important;
-    -webkit-text-fill-color: #f8fafc !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
     box-shadow: none !important;
   }
   [data-baseweb="popover"] li:hover,
@@ -16822,9 +16981,9 @@ st.markdown("""<style id="final-matte-multiselect-navy">
   [role="option"][aria-selected="true"],
   li[role="option"]:hover,
   li[role="option"][aria-selected="true"] {
-    background: #163a5f !important;
-    color: #f8fafc !important;
-    -webkit-text-fill-color: #f8fafc !important;
+    background: #E2E8F0 !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
   }
 }
 </style>""", unsafe_allow_html=True)
@@ -16877,9 +17036,9 @@ input, textarea, select,
     background: #FFFFFF !important;
     background-color: #FFFFFF !important;
     background-image: none !important;
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
-    caret-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    caret-color: #000000 !important;
     border: 1.5px solid #94A3B8 !important;
     border-width: 1.5px !important;
     box-shadow: none !important;
@@ -16890,8 +17049,8 @@ input, textarea, select,
 [data-testid="stSidebar"] [data-baseweb="select"] > div,
 [data-testid="stSidebar"] [data-testid="stDataEditor"] {
     background: #FFFFFF !important;
-    color: #0F172A !important;
-    -webkit-text-fill-color: #0F172A !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
     border: 1.5px solid #94A3B8 !important;
 }
 .stButton > button, .stDownloadButton > button, button[kind="primary"],
@@ -16951,4 +17110,5 @@ input, textarea, select,
     """,
     unsafe_allow_html=True,
 )
+st.markdown(_ESTIDLAL_BLACK_TEXT_CSS, unsafe_allow_html=True)
 
