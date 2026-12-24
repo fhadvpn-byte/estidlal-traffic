@@ -309,7 +309,7 @@ def render_referred_cases_filter(location: str = "main") -> None:
         key=f"est_referred_choice_{location}",
     )
     if st.button("فتح الملف المحال", key=f"est_open_referred_{location}", width="stretch"):
-        request_open_case(mapping[choice], "4️⃣ الغلاف والاستجواب والإجراءات")
+        request_open_case(mapping[choice], "1️⃣ الغلاف وفتح الملف")
         st.rerun()
 
 
@@ -547,7 +547,7 @@ def render_capture_panel(record: dict, key_prefix: str) -> dict:
     return data
 
 
-def render_estidlal_file_tab() -> None:
+def render_estidlal_cover_section() -> None:
     _ensure_est_state()
     cover = dict(st.session_state.est_cover)
     st.subheader("بيانات الغلاف الرسمي")
@@ -665,21 +665,22 @@ def render_estidlal_file_tab() -> None:
     )
     cover["assignments"] = edited.fillna("").to_dict(orient="records")
     st.session_state.est_cover = cover
+    if st.button("حفظ إعدادات الغلاف", icon=":material/save:", key="est_save_cover_settings"):
+        settings = get_settings()
+        settings["region_police_1"] = cover.get("region_police_1", "")
+        settings["region_police_2"] = cover.get("region_police_2", "")
+        settings["region_police_3"] = cover.get("region_police_3", "")
+        settings["admin_line"] = cover.get("admin_line", "")
+        settings["agency_code"] = cover.get("agency_code", "")
+        if cover.get("logo_data_uri"):
+            settings["logo_data_uri"] = cover.get("logo_data_uri")
+        settings["logo_grayscale"] = bool(cover.get("logo_grayscale", True))
+        save_settings(settings)
+        st.success("تم حفظ إعدادات الغلاف.")
 
-    k1, k2 = st.columns(2)
-    with k1:
-        st.session_state.est_latitude = st.text_input(
-            "خط العرض للكروكي",
-            value=st.session_state.get("est_latitude", ""),
-            key="est_lat_input",
-        )
-    with k2:
-        st.session_state.est_longitude = st.text_input(
-            "خط الطول للكروكي",
-            value=st.session_state.get("est_longitude", ""),
-            key="est_lng_input",
-        )
 
+def render_estidlal_investigation_section() -> None:
+    _ensure_est_state()
     workflow = dict(st.session_state.get("est_workflow") or {})
     st.subheader("حالة الملف")
     st.caption(str(workflow.get("status") or FILE_STATUS_DRAFT))
@@ -902,6 +903,19 @@ def render_estidlal_file_tab() -> None:
     )
     st.session_state.est_actions = actions
 
+    if st.button(
+        "📤 إنهاء التحقيق وإحالة الملف إلى رئيس الحوادث",
+        key="est_refer_to_chief",
+        width="stretch",
+    ):
+        _refer_case_to_chief()
+        st.success("أُحيل الملف إلى رئيس الحوادث، وسُجّل التكليف في جدول الغلاف.")
+        st.rerun()
+
+
+def render_estidlal_inspection_closing() -> None:
+    _ensure_est_state()
+    st.subheader("تواقيع إقفال محضر المعاينة")
     closing = dict(st.session_state.est_closing)
     closing["show_investigator"] = st.checkbox(
         "إظهار ضابط الخفر في الاعتماد",
@@ -938,15 +952,9 @@ def render_estidlal_file_tab() -> None:
     )
     st.session_state.est_closing = closing
 
-    if st.button(
-        "📤 إنهاء التحقيق وإحالة الملف إلى رئيس الحوادث",
-        key="est_refer_to_chief",
-        width="stretch",
-    ):
-        _refer_case_to_chief()
-        st.success("أُحيل الملف إلى رئيس الحوادث، وسُجّل التكليف في جدول الغلاف.")
-        st.rerun()
 
+def render_estidlal_chief_section() -> None:
+    _ensure_est_state()
     st.subheader("اعتماد رئيس الحوادث وجهة الرفع النهائية")
     review = dict(st.session_state.get("est_chief_review") or empty_chief_review())
     settings_now = get_settings()
@@ -1025,18 +1033,12 @@ def render_estidlal_file_tab() -> None:
             st.success("اعتُمد الملف وأُقفل للرفع، وسُجّل تاريخ إنجاز رئيس الحوادث في الغلاف.")
             st.rerun()
 
-    if st.button("حفظ إعدادات الغلاف", icon=":material/save:", key="est_save_cover_settings"):
-        settings = get_settings()
-        settings["region_police_1"] = cover.get("region_police_1", "")
-        settings["region_police_2"] = cover.get("region_police_2", "")
-        settings["region_police_3"] = cover.get("region_police_3", "")
-        settings["admin_line"] = cover.get("admin_line", "")
-        settings["agency_code"] = cover.get("agency_code", "")
-        if cover.get("logo_data_uri"):
-            settings["logo_data_uri"] = cover.get("logo_data_uri")
-        settings["logo_grayscale"] = bool(cover.get("logo_grayscale", True))
-        save_settings(settings)
-        st.success("تم حفظ إعدادات الغلاف.")
+
+def render_estidlal_file_tab() -> None:
+    render_estidlal_cover_section()
+    render_estidlal_investigation_section()
+    render_estidlal_inspection_closing()
+    render_estidlal_chief_section()
 
 
 PRINT_MODE_LABELS = {
@@ -1328,6 +1330,18 @@ div[data-testid="stMultiSelect"] [data-baseweb="tag"] span {
 .stDownloadButton > button * {
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
+}
+[data-testid="stPopover"] > div > button,
+[data-testid="stPopover"] > button,
+[data-testid="stPopoverButton"],
+[data-testid="stPopover"] > div > button *,
+[data-testid="stPopover"] > button *,
+[data-testid="stPopoverButton"] * {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    border: 1.5px solid #94A3B8 !important;
 }
 input, textarea,
 [data-testid="stTextInputField"],

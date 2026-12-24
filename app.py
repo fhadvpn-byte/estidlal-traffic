@@ -80,6 +80,18 @@ button[kind="primary"], button[kind="primary"] * {
     color: #ffffff !important;
     -webkit-text-fill-color: #ffffff !important;
 }
+[data-testid="stPopover"] > div > button,
+[data-testid="stPopover"] > button,
+[data-testid="stPopoverButton"],
+[data-testid="stPopover"] > div > button *,
+[data-testid="stPopover"] > button *,
+[data-testid="stPopoverButton"] * {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    border: 1.5px solid #94A3B8 !important;
+}
 [data-testid="stSidebar"] {
     color: #ffffff !important;
 }
@@ -565,17 +577,28 @@ def _luxury_hijri_css_markup() -> str:
     return """
         <style>
         /* تصميم الزر الرئيسي لمنتقي التاريخ الهجري وإظهار نصه بالأبيض الواضح */
-        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > button {
-            background: linear-gradient(135deg, #0a192f 0%, #112a4e 100%) !important;
-            border: 1.5px solid rgba(56, 189, 248, 0.55) !important;
+        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > button,
+        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > div > button,
+        html body [data-testid="stPopover"] > div > button,
+        html body [data-testid="stPopoverButton"] {
+            background: #FFFFFF !important;
+            background-color: #FFFFFF !important;
+            background-image: none !important;
+            border: 1.5px solid #94A3B8 !important;
             border-radius: 10px !important;
             padding: 8px 14px !important;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3) !important;
+            box-shadow: none !important;
         }
         html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > button,
-        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > button * {
-            color: #ffffff !important;
-            -webkit-text-fill-color: #ffffff !important;
+        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > button *,
+        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > div > button,
+        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > div > button *,
+        html body [data-testid="stPopover"] > div > button,
+        html body [data-testid="stPopover"] > div > button *,
+        html body [data-testid="stPopoverButton"],
+        html body [data-testid="stPopoverButton"] * {
+            color: #000000 !important;
+            -webkit-text-fill-color: #000000 !important;
             font-weight: 700 !important;
             font-size: 14.5px !important;
             opacity: 1 !important;
@@ -2612,6 +2635,11 @@ _VEHICLE_CORE_FIELDS = ("نوع المركبة", "رقم اللوحة", "الر�
 PAGE1_EXTRA_SYNC_KEYS = (
     "p1_acc_type_choice",
     "p1_acc_weather_choice",
+    "p1_acc_lighting",
+    "p1_report_date",
+    "p1_report_time",
+    "p1_report_source",
+    "p1_inspection_notes",
     "p1_road_speed",
     DELETED_VEHICLE_LABELS_KEY,
 )
@@ -2663,16 +2691,22 @@ _VEHICLE_TABLE_COLUMNS = [
     ("ملكية المركبة", "ملكية المركبة"),
 ]
 MAIN_TAB_OPTIONS = [
-    "1️⃣ البيانات والأطراف",
-    "2️⃣ الموقع واستوديو الكروكي",
-    "3️⃣ الوصف والمسؤولية والإجراءات",
-    "4️⃣ الغلاف والاستجواب والإجراءات",
-    "5️⃣ طباعة ملف الاستدلال الرسمي",
+    "1️⃣ الغلاف وفتح الملف",
+    "2️⃣ رسم الكروكي",
+    "3️⃣ البلاغ والانتقال والمعاينة",
+    "4️⃣ التحقيق والإقرارات",
+    "5️⃣ الرأي والمسؤولية والإحالة",
+    "6️⃣ طباعة ملف الاستدلال",
 ]
 _LEGACY_TAB_MAP = {
+    "1️⃣ البيانات والأطراف": MAIN_TAB_OPTIONS[0],
+    "2️⃣ الموقع واستوديو الكروكي": MAIN_TAB_OPTIONS[1],
+    "3️⃣ الوصف والمسؤولية والإجراءات": MAIN_TAB_OPTIONS[4],
+    "4️⃣ الغلاف والاستجواب والإجراءات": MAIN_TAB_OPTIONS[0],
     "4️⃣ المرفقات والطباعة النهائية (A4)": MAIN_TAB_OPTIONS[0],
-    "5️⃣ الغلاف والاستجواب والإجراءات": MAIN_TAB_OPTIONS[3],
-    "6️⃣ طباعة ملف الاستدلال الرسمي": MAIN_TAB_OPTIONS[4],
+    "5️⃣ الغلاف والاستجواب والإجراءات": MAIN_TAB_OPTIONS[0],
+    "5️⃣ طباعة ملف الاستدلال الرسمي": MAIN_TAB_OPTIONS[5],
+    "6️⃣ طباعة ملف الاستدلال الرسمي": MAIN_TAB_OPTIONS[5],
 }
 
 
@@ -2684,14 +2718,8 @@ def _normalize_active_tab() -> None:
     if mapped in MAIN_TAB_OPTIONS:
         st.session_state.active_tab = mapped
         return
-    if "المرفقات" in current or "الطباعة النهائية" in current:
+    if current:
         st.session_state.active_tab = MAIN_TAB_OPTIONS[0]
-        return
-    if "الغلاف والاستجواب" in current:
-        st.session_state.active_tab = MAIN_TAB_OPTIONS[3]
-        return
-    if "طباعة ملف الاستدلال" in current:
-        st.session_state.active_tab = MAIN_TAB_OPTIONS[4]
         return
     st.session_state.active_tab = MAIN_TAB_OPTIONS[0]
 
@@ -7511,17 +7539,17 @@ def render_compact_command_header(on_save_callback=None, on_reset_callback=None,
     )
     col_save, col_print, col_new = st.columns(3)
     with col_save:
-        if st.button("💾 حفظ واعتماد البيانات", key="_top_cmd_save", width="stretch"):
+        if st.button("💾 حفظ ملف الاستدلال", key="_top_cmd_save", width="stretch"):
             if callable(on_save_callback):
                 on_save_callback()
             else:
                 perform_manual_save(show_toast=True)
     with col_print:
-        if st.button("🖨️ طباعة ملف الاستدلال", key="_top_cmd_print_estidlal", width="stretch"):
+        if st.button("🖨️ معاينة وطباعة الملف", key="_top_cmd_print_estidlal", width="stretch"):
             st.session_state["_open_estidlal_print_tab"] = True
             st.rerun()
     with col_new:
-        if st.button("🆕 حادث جديد", key="_top_cmd_reset", width="stretch"):
+        if st.button("➕ فتح ملف جديد", key="_top_cmd_reset", width="stretch"):
             _clear_bayyinah_saved_state()
             if callable(on_reset_callback):
                 on_reset_callback()
@@ -11965,7 +11993,7 @@ with st.sidebar:
     render_bayyinah_install_sidebar()
 header_slot = st.container()
 if st.session_state.pop("_open_estidlal_print_tab", False):
-    st.session_state.active_tab = MAIN_TAB_OPTIONS[4]
+    st.session_state.active_tab = MAIN_TAB_OPTIONS[5]
 _pending_case = st.session_state.pop("_est_pending_open_case", None)
 if _pending_case:
     from database import get_case
@@ -12091,9 +12119,10 @@ st.radio(
     on_change=_on_active_tab_change,
 )
 if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
+    from estidlal_sections import render_estidlal_cover_section
+    render_estidlal_cover_section()
     st.subheader("معلومات الحادث الأساسية")
     _acc_type_options = ["تصادم مركبتين", "دهس مشاة", "انقلاب", "تصادم متعدد", "اصطدام بجسم ثابت"]
-    _acc_weather_options = ["صحو", "غائم", "ممطر", "غبار / عوالق ترابية", "ضباب"]
     _loaded_page1_keys = set(st.session_state.get("_p1_loaded_keys") or [])
     if "hijri_date" not in st.session_state:
         st.session_state.hijri_date = str(st.session_state.get("p1_acc_date") or "")
@@ -12121,13 +12150,7 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
             st.session_state.p1_acc_type_choice = saved_type
         else:
             st.session_state.pop("p1_acc_type_choice", None)
-    if st.session_state.get("p1_acc_weather_choice") not in _acc_weather_options:
-        saved_weather = st.session_state.get("p1_acc_weather")
-        if "p1_acc_weather" in _loaded_page1_keys and saved_weather in _acc_weather_options:
-            st.session_state.p1_acc_weather_choice = saved_weather
-        else:
-            st.session_state.pop("p1_acc_weather_choice", None)
-    # منتقيات الوقت والتاريخ + رقم/موقع/سبب خارج النموذج حتى تُحفظ فوراً ولا تُفقد بالتنقل
+    # منتقيات الوقت والتاريخ + رقم الحادث خارج النموذج حتى تُحفظ فوراً ولا تُفقد بالتنقل
     picker_c1, picker_c2 = st.columns(2, gap="medium")
     with picker_c1:
         accident_time = render_smart_time_picker(state_key="p1_acc_time", label="الوقت")
@@ -12156,40 +12179,10 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
         ) or ""
     with r1_c3:
         acc_injuries = st.number_input("عدد الإصابات", min_value=0, key="p1_acc_injuries")
-    r2_c1, r2_c2, r2_c3, r2_c4 = st.columns(4, gap="medium")
-    with r2_c1:
-        acc_loc = st.text_input(
-            "موقع الحادث",
-            key="p1_acc_location",
-            on_change=_on_core_accident_field_change,
-        )
-    with r2_c2:
-        acc_weather = st.selectbox(
-            "الطقس",
-            _acc_weather_options,
-            index=None,
-            placeholder="اختر الطقس",
-            key="p1_acc_weather_choice",
-        ) or ""
-    with r2_c3:
-        acc_deaths = st.number_input("عدد الوفيات", min_value=0, key="p1_acc_deaths")
-    with r2_c4:
-        if "p1_road_speed" not in st.session_state:
-            st.session_state.p1_road_speed = int(st.session_state.get("speed_p1_limit") or 0)
-        st.number_input(
-            "سرعة الطريق (كم/س)",
-            min_value=0,
-            max_value=400,
-            step=1,
-            key="p1_road_speed",
-        )
-        if int(st.session_state.get("p1_road_speed") or 0) and not int(st.session_state.get("speed_p1_limit") or 0):
-            st.session_state["speed_p1_limit"] = int(st.session_state.get("p1_road_speed") or 0)
-    acc_cause = st.text_input(
-        "سبب الحادث الرئيسي (المختصر)",
-        key="p1_acc_cause",
-        on_change=_on_core_accident_field_change,
-    )
+    acc_deaths = st.number_input("عدد الوفيات", min_value=0, key="p1_acc_deaths")
+    acc_loc = st.session_state.get("p1_acc_location", "")
+    acc_weather = st.session_state.get("p1_acc_weather_choice") or st.session_state.get("p1_acc_weather") or ""
+    acc_cause = st.session_state.get("p1_acc_cause", "")
     # مزامنة فورية للخزنة دون طمس القيم بنص فارغ
     sync_page1_to_vault(
         extra_keys=list(PAGE1_EXTRA_SYNC_KEYS),
@@ -13445,8 +13438,55 @@ def sync_selected_actions():
 
 flush_pending_casualty_actions()
 
-if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
-    # قبل رسم أدوات التبويب 3: أعد حقن المفاتيح الغائبة من الظل
+def _render_inspection_dispatch_fields() -> None:
+    """حقول البلاغ والانتقال والطقس والإضاءة والمعاينة مع الإبقاء على مفاتيح الحفظ."""
+    ensure_core_accident_fields_from_vault()
+    st.subheader("البلاغ والانتقال والمعاينة الميدانية")
+    _acc_weather_options = ["صحو", "غائم", "ممطر", "غبار / عوالق ترابية", "ضباب"]
+    _lighting_options = ["نهار", "ليل مع إنارة", "ليل بدون إنارة", "غسق / فجر"]
+    _report_source_options = ["بلاغ هاتفي", "مباشرة ميدانية", "غرفة العمليات", "دورية مرورية"]
+    if st.session_state.get("p1_acc_weather_choice") not in _acc_weather_options:
+        saved_weather = st.session_state.get("p1_acc_weather")
+        if saved_weather in _acc_weather_options:
+            st.session_state.p1_acc_weather_choice = saved_weather
+        else:
+            st.session_state.p1_acc_weather_choice = "صحو"
+    if "p1_acc_cause" not in st.session_state:
+        st.session_state.p1_acc_cause = str(_read_core_accident_value("p1_acc_cause") or "")
+    r1, r2, r3 = st.columns(3, gap="medium")
+    with r1:
+        st.text_input("تاريخ ورود البلاغ", key="p1_report_date")
+    with r2:
+        st.text_input("وقت ورود البلاغ", key="p1_report_time")
+    with r3:
+        if st.session_state.get("p1_report_source") not in _report_source_options:
+            st.session_state.p1_report_source = "مباشرة ميدانية"
+        st.selectbox("مصدر البلاغ", _report_source_options, key="p1_report_source")
+    w1, w2, w3 = st.columns(3, gap="medium")
+    with w1:
+        st.selectbox("الطقس", _acc_weather_options, key="p1_acc_weather_choice")
+        weather_choice = st.session_state.get("p1_acc_weather_choice")
+        if weather_choice:
+            st.session_state["p1_acc_weather"] = weather_choice
+    with w2:
+        if st.session_state.get("p1_acc_lighting") not in _lighting_options:
+            st.session_state.p1_acc_lighting = "نهار"
+        st.selectbox("الإضاءة", _lighting_options, key="p1_acc_lighting")
+    with w3:
+        st.text_input(
+            "سبب الحادث الرئيسي (المختصر)",
+            key="p1_acc_cause",
+            on_change=_on_core_accident_field_change,
+        )
+    st.text_area(
+        "المعاينة الميدانية للموقع والمركبات",
+        key="p1_inspection_notes",
+        height=110,
+    )
+
+
+if st.session_state.active_tab in (MAIN_TAB_OPTIONS[2], MAIN_TAB_OPTIONS[4]):
+    # قبل رسم أدوات المعاينة أو الرأي: أعد حقن المفاتيح الغائبة من الظل
     try:
         reinject_permanent_form_data()
     except Exception:
@@ -13466,7 +13506,10 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
                 mark_manual=False,
             )
             _bump_tab3_text_rev("technical_description")
-    selected_law_ids = render_traffic_law_engine_ui()
+    if st.session_state.active_tab == MAIN_TAB_OPTIONS[4]:
+        selected_law_ids = render_traffic_law_engine_ui()
+    else:
+        selected_law_ids = list(st.session_state.get("selected_articles") or [])
     # نفّذ توليداً معلّقاً من أزرار الإدراج إن تعذّر الاستدعاء المباشر
     if st.session_state.pop("_pending_full_narrative_force", None):
         apply_full_accident_narrative(force=True, selected_article_ids=selected_law_ids)
@@ -13531,40 +13574,44 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
         _clear_zero_ratio_liability_reasons(_p1r, _p2r)
     # بصمة واحدة فقط — لا تُحدَّث مجدداً بعد محرك القرائن حتى لا تُخفى تغيّراته
     st.session_state.tab3_content_fingerprint = content_fp
-    if generated_fields["hasCriminalSuspicion"]:
+    if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
+        _render_inspection_dispatch_fields()
+    if st.session_state.active_tab == MAIN_TAB_OPTIONS[4] and generated_fields["hasCriminalSuspicion"]:
         st.warning("تشمل المواد المختارة شقاً جنائياً أو شبه جنائي، وتُحال إلى الشرطة أو النيابة.")
-    render_video_evidence_engine()
+    if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
+        render_video_evidence_engine()
 
     # بنود إضافية في نتائج الحادث — saved_* مصدر الحقيقة؛ on_change يرقّع النص حتى مع is_manual
     _ensure_results_extras_defaults()
-    st.markdown("#### بنود إضافية في نتائج الحادث")
-    _ex1, _ex2 = st.columns(2)
-    with _ex1:
-        st.checkbox(
-            "نفوق حيوانات/مواشي أو حيوان أليف",
-            key="results_animal_loss_enabled",
-            on_change=_on_results_extras_change,
-        )
-        if st.session_state.get("results_animal_loss_enabled") or st.session_state.get(SAVED_HAS_ANIMALS):
-            st.text_input(
-                "وصف النفوق (يُدرج بنداً في النتائج):",
-                key="results_animal_loss_text",
-                placeholder="مثلاً: نفوق رأسي أغنام في موقع الحادث",
+    if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
+        st.markdown("#### بنود إضافية في نتائج الحادث")
+        _ex1, _ex2 = st.columns(2)
+        with _ex1:
+            st.checkbox(
+                "نفوق حيوانات/مواشي أو حيوان أليف",
+                key="results_animal_loss_enabled",
                 on_change=_on_results_extras_change,
             )
-    with _ex2:
-        st.checkbox(
-            "تلفيات ممتلكات عامة أو خاصة",
-            key="results_property_damage_enabled",
-            on_change=_on_results_extras_change,
-        )
-        if st.session_state.get("results_property_damage_enabled") or st.session_state.get(SAVED_HAS_PROP):
-            st.text_input(
-                "وصف التلفيات (يُدرج بنداً في النتائج):",
-                key="results_property_damage_text",
-                placeholder="مثلاً: تلفيات عمود إنارة / سياج",
+            if st.session_state.get("results_animal_loss_enabled") or st.session_state.get(SAVED_HAS_ANIMALS):
+                st.text_input(
+                    "وصف النفوق (يُدرج بنداً في النتائج):",
+                    key="results_animal_loss_text",
+                    placeholder="مثلاً: نفوق رأسي أغنام في موقع الحادث",
+                    on_change=_on_results_extras_change,
+                )
+        with _ex2:
+            st.checkbox(
+                "تلفيات ممتلكات عامة أو خاصة",
+                key="results_property_damage_enabled",
                 on_change=_on_results_extras_change,
             )
+            if st.session_state.get("results_property_damage_enabled") or st.session_state.get(SAVED_HAS_PROP):
+                st.text_input(
+                    "وصف التلفيات (يُدرج بنداً في النتائج):",
+                    key="results_property_damage_text",
+                    placeholder="مثلاً: تلفيات عمود إنارة / سياج",
+                    on_change=_on_results_extras_change,
+                )
     # مزامنة الودجات → saved_* ثم ترقيع النص (إن لم يُستدعَ on_change بعد)
     _sync_results_extras_widgets_to_saved()
     patch_saved_results_extras(bump_rev=True)
@@ -13598,65 +13645,66 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
             _write_tab3_saved_text("accident_results", _cleaned_results, mark_manual=False)
     st.session_state.results_data_fingerprint = results_fp
 
-    acc_results = render_tab3_locked_text_area(
-        "accident_results",
-        "نتائج الحادث (معاينة/تعديل يدوي قبل الطباعة)",
-        height=110,
-    )
-    st.markdown("##### خيارات سريعة لصياغة كيفية الوقوع")
-    _nq1, _nq2, _nq3 = st.columns(3)
-    with _nq1:
-        st.selectbox(
-            "اتجاه السير",
-            options=["", "شمال", "جنوب", "شرق", "غرب", "شمال شرق", "شمال غرب", "جنوب شرق", "جنوب غرب"],
-            key="narrative_travel_direction",
+    if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
+        acc_results = render_tab3_locked_text_area(
+            "accident_results",
+            "نتائج الحادث (معاينة/تعديل يدوي قبل الطباعة)",
+            height=110,
         )
-    with _nq2:
-        st.selectbox(
-            "نوع المناورة / التصادم",
-            options=[
-                "",
-                "تصادم خلفي",
-                "تصادم جانبي",
-                "تصادم أمامي / وجهاً لوجه",
-                "انحراف وتغيير مسار",
-                "دوران للخلف (يوتيرن)",
-                "تجاوز غير نظامي",
-                "عدم إعطاء أفضلية",
-                "دهس مشاة",
-                "اصطدام بجسم ثابت",
-                "انقلاب",
-            ],
-            key="narrative_maneuver_type",
+        st.markdown("##### خيارات سريعة لصياغة كيفية الوقوع")
+        _nq1, _nq2, _nq3 = st.columns(3)
+        with _nq1:
+            st.selectbox(
+                "اتجاه السير",
+                options=["", "شمال", "جنوب", "شرق", "غرب", "شمال شرق", "شمال غرب", "جنوب شرق", "جنوب غرب"],
+                key="narrative_travel_direction",
+            )
+        with _nq2:
+            st.selectbox(
+                "نوع المناورة / التصادم",
+                options=[
+                    "",
+                    "تصادم خلفي",
+                    "تصادم جانبي",
+                    "تصادم أمامي / وجهاً لوجه",
+                    "انحراف وتغيير مسار",
+                    "دوران للخلف (يوتيرن)",
+                    "تجاوز غير نظامي",
+                    "عدم إعطاء أفضلية",
+                    "دهس مشاة",
+                    "اصطدام بجسم ثابت",
+                    "انقلاب",
+                ],
+                key="narrative_maneuver_type",
+            )
+        with _nq3:
+            st.selectbox(
+                "موضع الاصطدام",
+                options=[
+                    "",
+                    "اصطدام بالمقدمة",
+                    "اصطدام بالمؤخرة",
+                    "اصطدام بالجانب الأيمن",
+                    "اصطدام بالجانب الأيسر",
+                    "اصطدام بزاوية أمامية يمنى",
+                    "اصطدام بزاوية أمامية يسرى",
+                    "دهس عند ممر المشاة",
+                    "ارتطام في منتصف التقاطع",
+                ],
+                key="narrative_impact_point",
+            )
+        # اقرأ أي بيانات اتجاه/مسار متاحة من الكروكي إن وُجدت
+        if not str(st.session_state.get("narrative_travel_direction") or "").strip():
+            for _sk in ("sketch_travel_direction", "sketch_direction", "road_direction"):
+                _sv = str(st.session_state.get(_sk) or "").strip()
+                if _sv:
+                    st.session_state["narrative_travel_direction"] = _sv
+                    break
+        acc_how = render_tab3_locked_text_area(
+            "technical_description",
+            "كيفية وقوع الحادث (الصياغة الفنية الدقيقة)",
+            height=140,
         )
-    with _nq3:
-        st.selectbox(
-            "موضع الاصطدام",
-            options=[
-                "",
-                "اصطدام بالمقدمة",
-                "اصطدام بالمؤخرة",
-                "اصطدام بالجانب الأيمن",
-                "اصطدام بالجانب الأيسر",
-                "اصطدام بزاوية أمامية يمنى",
-                "اصطدام بزاوية أمامية يسرى",
-                "دهس عند ممر المشاة",
-                "ارتطام في منتصف التقاطع",
-            ],
-            key="narrative_impact_point",
-        )
-    # اقرأ أي بيانات اتجاه/مسار متاحة من الكروكي إن وُجدت
-    if not str(st.session_state.get("narrative_travel_direction") or "").strip():
-        for _sk in ("sketch_travel_direction", "sketch_direction", "road_direction"):
-            _sv = str(st.session_state.get(_sk) or "").strip()
-            if _sv:
-                st.session_state["narrative_travel_direction"] = _sv
-                break
-    acc_how = render_tab3_locked_text_area(
-        "technical_description",
-        "كيفية وقوع الحادث (الصياغة الفنية الدقيقة)",
-        height=140,
-    )
     if "p1_title_input" not in st.session_state:
         st.session_state.p1_title_input = DEFAULT_REPORT_STATE["p1_title_input"]
     if "p2_custom_title" not in st.session_state:
@@ -13690,151 +13738,155 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
         except (TypeError, ValueError):
             st.session_state.custom_p1_ratio = 75
     _role_titles = refresh_party_role_titles(force=False)
-    st.markdown("### ⚖️ الرأي وتوزيع نسب المسؤولية")
-    _liability_party_rows = _party_rows_for_liability(st.session_state.get("parties") or [])
-    _license_violation_parties = _unqualified_driver_parties(st.session_state.get("parties") or [])
-    # استبعاد الراكب/المشاة من قوائم توزيع المسؤولية ومخالفات رخصة القيادة
-    if _liability_party_rows:
-        _liab_labels = []
-        for _idx, p in enumerate(_liability_party_rows, start=1):
-            _role_title = (
-                st.session_state.get(f"party_role_title_{_idx}")
-                or build_driver_party_title(_idx)
-                or (p.get("الطرف") or "طرف")
+    if st.session_state.active_tab == MAIN_TAB_OPTIONS[4]:
+        st.markdown("### ⚖️ الرأي وتوزيع نسب المسؤولية")
+        _liability_party_rows = _party_rows_for_liability(st.session_state.get("parties") or [])
+        _license_violation_parties = _unqualified_driver_parties(st.session_state.get("parties") or [])
+        # استبعاد الراكب/المشاة من قوائم توزيع المسؤولية ومخالفات رخصة القيادة
+        if _liability_party_rows:
+            _liab_labels = []
+            for _idx, p in enumerate(_liability_party_rows, start=1):
+                _role_title = (
+                    st.session_state.get(f"party_role_title_{_idx}")
+                    or build_driver_party_title(_idx)
+                    or (p.get("الطرف") or "طرف")
+                )
+                _liab_labels.append(
+                    f"{_role_title} — {(p.get('الاسم') or 'بدون اسم')} | {(p.get('التأهيل') or '')}"
+                )
+            st.caption("أطراف توزيع المسؤولية (السائقون فقط — الراكب/المشاة مستبعدون): " + " · ".join(_liab_labels))
+        _expired_license_parties = [p for p in _liability_party_rows if _is_expired_license_driver(p)]
+        if _expired_license_parties:
+            _exp_labels = [
+                f"{(p.get('الطرف') or 'طرف')} — {(p.get('الاسم') or 'سائق')} | رخصة منتهية"
+                for p in _expired_license_parties
+            ]
+            st.info("ملخص السائقين — رخصة منتهية: " + " · ".join(_exp_labels))
+        if _license_violation_parties:
+            _lic_labels = [
+                f"{(p.get('الطرف') or 'طرف')} — {(p.get('الاسم') or 'سائق')}"
+                for p in _license_violation_parties
+            ]
+            st.info("مخالفات رخصة القيادة المحتملة (سائق غير مؤهل فقط): " + " · ".join(_lic_labels))
+            # لا تُقترح مادة الرخصة على راكب/مشاة
+            _sel = st.session_state.get("selected_articles") or []
+            if "art_32" not in _sel:
+                st.caption("يمكن إدراج المادة (32) يدوياً للسائق غير المؤهل عند الحاجة.")
+            if "art_32" in _sel and "art_77" not in _sel:
+                st.caption("إن سمح المالك لغير المرخص بالقيادة، أدرج المادة (77) لتضامن المالك في المسؤولية المادية.")
+        _ensure_liability_ratio_defaults()
+        ratio_options = list(_LIABILITY_RATIO_LOOKUP.keys())
+        _ratio_head_l, _ratio_head_r = st.columns([4, 1.2])
+        with _ratio_head_r:
+            if st.session_state.get(LIABILITY_RATIO_IS_MANUAL):
+                st.caption("🔒 نسبة مثبتة")
+            if st.button("استعادة تلقائية", key="restore_auto_liability_ratio", use_container_width=True):
+                restore_liability_ratio_automatic()
+                st.rerun()
+        with _ratio_head_l:
+            selected_ratio = st.selectbox(
+                "توزيع نسبة الخطأ والمسؤولية (وفق الفقرة 60/2):",
+                options=ratio_options,
+                key="liability_ratio_select",
+                format_func=_fmt_ratio_rtl,
+                on_change=_on_liability_ratio_select_change,
             )
-            _liab_labels.append(
-                f"{_role_title} — {(p.get('الاسم') or 'بدون اسم')} | {(p.get('التأهيل') or '')}"
+        # زامن المحفوظ الدائم دون فرض قفل يدوي إلا إذا كان مثبتاً مسبقاً أو تغيّر الاختيار
+        st.session_state[SAVED_LIABILITY_RATIO_SELECT] = selected_ratio
+        st.session_state["p1_ratio"], st.session_state["p2_ratio"] = _LIABILITY_RATIO_LOOKUP[selected_ratio]
+        p1_ratio, p2_ratio = _LIABILITY_RATIO_LOOKUP[selected_ratio]
+        p1_ratio = int(p1_ratio)
+        p2_ratio = int(p2_ratio)
+        st.session_state["p1_ratio"] = p1_ratio
+        st.session_state["p2_ratio"] = p2_ratio
+        _p2_driver_title = (
+            (_role_titles or {}).get(2)
+            or st.session_state.get("party_role_title_2")
+            or build_driver_party_title(2)
+        )
+        c_t1, c_t2 = st.columns(2)
+        with c_t1:
+            p1_title = st.text_input(
+                "صفة الطرف الأول في التقرير:",
+                key="p1_title_input"
             )
-        st.caption("أطراف توزيع المسؤولية (السائقون فقط — الراكب/المشاة مستبعدون): " + " · ".join(_liab_labels))
-    _expired_license_parties = [p for p in _liability_party_rows if _is_expired_license_driver(p)]
-    if _expired_license_parties:
-        _exp_labels = [
-            f"{(p.get('الطرف') or 'طرف')} — {(p.get('الاسم') or 'سائق')} | رخصة منتهية"
-            for p in _expired_license_parties
-        ]
-        st.info("ملخص السائقين — رخصة منتهية: " + " · ".join(_exp_labels))
-    if _license_violation_parties:
-        _lic_labels = [
-            f"{(p.get('الطرف') or 'طرف')} — {(p.get('الاسم') or 'سائق')}"
-            for p in _license_violation_parties
-        ]
-        st.info("مخالفات رخصة القيادة المحتملة (سائق غير مؤهل فقط): " + " · ".join(_lic_labels))
-        # لا تُقترح مادة الرخصة على راكب/مشاة
-        _sel = st.session_state.get("selected_articles") or []
-        if "art_32" not in _sel:
-            st.caption("يمكن إدراج المادة (32) يدوياً للسائق غير المؤهل عند الحاجة.")
-        if "art_32" in _sel and "art_77" not in _sel:
-            st.caption("إن سمح المالك لغير المرخص بالقيادة، أدرج المادة (77) لتضامن المالك في المسؤولية المادية.")
-    _ensure_liability_ratio_defaults()
-    ratio_options = list(_LIABILITY_RATIO_LOOKUP.keys())
-    _ratio_head_l, _ratio_head_r = st.columns([4, 1.2])
-    with _ratio_head_r:
-        if st.session_state.get(LIABILITY_RATIO_IS_MANUAL):
-            st.caption("🔒 نسبة مثبتة")
-        if st.button("استعادة تلقائية", key="restore_auto_liability_ratio", use_container_width=True):
-            restore_liability_ratio_automatic()
-            st.rerun()
-    with _ratio_head_l:
-        selected_ratio = st.selectbox(
-            "توزيع نسبة الخطأ والمسؤولية (وفق الفقرة 60/2):",
-            options=ratio_options,
-            key="liability_ratio_select",
-            format_func=_fmt_ratio_rtl,
-            on_change=_on_liability_ratio_select_change,
-        )
-    # زامن المحفوظ الدائم دون فرض قفل يدوي إلا إذا كان مثبتاً مسبقاً أو تغيّر الاختيار
-    st.session_state[SAVED_LIABILITY_RATIO_SELECT] = selected_ratio
-    st.session_state["p1_ratio"], st.session_state["p2_ratio"] = _LIABILITY_RATIO_LOOKUP[selected_ratio]
-    p1_ratio, p2_ratio = _LIABILITY_RATIO_LOOKUP[selected_ratio]
-    p1_ratio = int(p1_ratio)
-    p2_ratio = int(p2_ratio)
-    st.session_state["p1_ratio"] = p1_ratio
-    st.session_state["p2_ratio"] = p2_ratio
-    _p2_driver_title = (
-        (_role_titles or {}).get(2)
-        or st.session_state.get("party_role_title_2")
-        or build_driver_party_title(2)
-    )
-    c_t1, c_t2 = st.columns(2)
-    with c_t1:
-        p1_title = st.text_input(
-            "صفة الطرف الأول في التقرير:",
-            key="p1_title_input"
-        )
-    with c_t2:
-        p2_role_options = [
-            _p2_driver_title,
-            "عابر الطريق (المشاة)",
-            "قائد الدراجة النارية / الهوائية",
-            "تحديد صفة مخصصة",
-        ]
-        # ترحيل القيمة القديمة لصفة الطرف الثاني إلى الصيغة الجديدة باسم السائق
-        _cur_p2 = str(st.session_state.get("p2_role_select") or "")
-        if _cur_p2 not in p2_role_options:
-            if _is_auto_managed_party_title(_cur_p2, 2) or _cur_p2.startswith("قائد المركبة الثانية"):
-                st.session_state.p2_role_select = _p2_driver_title
+        with c_t2:
+            p2_role_options = [
+                _p2_driver_title,
+                "عابر الطريق (المشاة)",
+                "قائد الدراجة النارية / الهوائية",
+                "تحديد صفة مخصصة",
+            ]
+            # ترحيل القيمة القديمة لصفة الطرف الثاني إلى الصيغة الجديدة باسم السائق
+            _cur_p2 = str(st.session_state.get("p2_role_select") or "")
+            if _cur_p2 not in p2_role_options:
+                if _is_auto_managed_party_title(_cur_p2, 2) or _cur_p2.startswith("قائد المركبة الثانية"):
+                    st.session_state.p2_role_select = _p2_driver_title
+                else:
+                    st.session_state.p2_role_select = p2_role_options[0]
+            p2_role_type = st.selectbox(
+                "نوع وصفة الطرف الثاني:",
+                options=p2_role_options,
+                key="p2_role_select"
+            )
+            if p2_role_type == "تحديد صفة مخصصة":
+                p2_title = st.text_input(
+                    "اكتب صفة الطرف الثاني:",
+                    key="p2_custom_title"
+                )
             else:
-                st.session_state.p2_role_select = p2_role_options[0]
-        p2_role_type = st.selectbox(
-            "نوع وصفة الطرف الثاني:",
-            options=p2_role_options,
-            key="p2_role_select"
-        )
-        if p2_role_type == "تحديد صفة مخصصة":
-            p2_title = st.text_input(
-                "اكتب صفة الطرف الثاني:",
-                key="p2_custom_title"
+                p2_title = p2_role_type
+            st.session_state["p2_title"] = p2_title
+        # عند 0% امسح أسباب ذلك الطرف فوراً من الحقل ومن A4
+        _clear_zero_ratio_liability_reasons(p1_ratio, p2_ratio)
+        try:
+            _sync_expired_license_reasons(p1_ratio, p2_ratio)
+        except Exception:
+            pass
+        try:
+            _sync_speed_violation_reasons(p1_ratio, p2_ratio)
+        except Exception:
+            pass
+        try:
+            _sync_insurance_8c_reasons(p1_ratio, p2_ratio)
+        except Exception:
+            pass
+        if p1_ratio > 0:
+            p1_reasons = render_tab3_locked_text_area(
+                "p1_reasons",
+                f"المواد النظامية وأسباب تحديد المسؤولية ونسبتها على {p1_title} ({p1_ratio}%) — (كل سبب في سطر جديد):",
+                height=110,
             )
         else:
-            p2_title = p2_role_type
-        st.session_state["p2_title"] = p2_title
-    # عند 0% امسح أسباب ذلك الطرف فوراً من الحقل ومن A4
-    _clear_zero_ratio_liability_reasons(p1_ratio, p2_ratio)
-    try:
-        _sync_expired_license_reasons(p1_ratio, p2_ratio)
-    except Exception:
-        pass
-    try:
-        _sync_speed_violation_reasons(p1_ratio, p2_ratio)
-    except Exception:
-        pass
-    try:
-        _sync_insurance_8c_reasons(p1_ratio, p2_ratio)
-    except Exception:
-        pass
-    if p1_ratio > 0:
-        p1_reasons = render_tab3_locked_text_area(
-            "p1_reasons",
-            f"المواد النظامية وأسباب تحديد المسؤولية ونسبتها على {p1_title} ({p1_ratio}%) — (كل سبب في سطر جديد):",
-            height=110,
+            p1_reasons = ""
+        if p2_ratio > 0:
+            p2_reasons = render_tab3_locked_text_area(
+                "p2_reasons",
+                f"المواد النظامية وأسباب تحديد المسؤولية ونسبتها على {p2_title} ({p2_ratio}%) — (كل سبب في سطر جديد):",
+                height=110,
+            )
+        else:
+            p2_reasons = ""
+        _render_speed_taaddi_card()
+        liability_html = _refresh_saved_opinion_text(
+            build_liability_section_html(
+                p1_title=p1_title,
+                p1_ratio=p1_ratio,
+                p1_reasons=p1_reasons,
+                p2_title=p2_title,
+                p2_ratio=p2_ratio,
+                p2_reasons=p2_reasons,
+            )
         )
-    else:
-        p1_reasons = ""
-    if p2_ratio > 0:
-        p2_reasons = render_tab3_locked_text_area(
-            "p2_reasons",
-            f"المواد النظامية وأسباب تحديد المسؤولية ونسبتها على {p2_title} ({p2_ratio}%) — (كل سبب في سطر جديد):",
-            height=110,
-        )
-    else:
-        p2_reasons = ""
-    _render_speed_taaddi_card()
-    liability_html = _refresh_saved_opinion_text(
-        build_liability_section_html(
-            p1_title=p1_title,
-            p1_ratio=p1_ratio,
-            p1_reasons=p1_reasons,
-            p2_title=p2_title,
-            p2_ratio=p2_ratio,
-            p2_reasons=p2_reasons,
-        )
-    )
-    st.session_state.tab3_content_fingerprint = compute_tab3_content_fingerprint()
-    try:
-        sync_permanent_form_data(reason="tab3_liability")
-    except Exception:
-        pass
+        st.session_state.tab3_content_fingerprint = compute_tab3_content_fingerprint()
+        try:
+            sync_permanent_form_data(reason="tab3_liability")
+        except Exception:
+            pass
 if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
+    from estidlal_sections import render_estidlal_inspection_closing
+    render_estidlal_inspection_closing()
+if st.session_state.active_tab == MAIN_TAB_OPTIONS[4]:
     st.markdown(
         "<hr style='border:0;height:1px;background:linear-gradient(90deg,transparent,#7dd3fc,transparent);margin:22px 0 14px 0;'>",
         unsafe_allow_html=True,
@@ -14401,6 +14453,31 @@ def render_interactive_asphalt_studio(
             st.image(base64.b64decode(encoded), use_container_width=True)
 
 if st.session_state.active_tab == MAIN_TAB_OPTIONS[1]:
+    ensure_core_accident_fields_from_vault()
+    st.subheader("الموقع وسرعة الطريق")
+    if "p1_acc_location" not in st.session_state or not str(st.session_state.get("p1_acc_location") or "").strip():
+        _restored_loc = str(_read_core_accident_value("p1_acc_location") or "").strip()
+        if _restored_loc:
+            st.session_state.p1_acc_location = _restored_loc
+    loc_c1, loc_c2, loc_c3 = st.columns(3, gap="medium")
+    with loc_c1:
+        st.text_input(
+            "موقع الحادث",
+            key="p1_acc_location",
+            on_change=_on_core_accident_field_change,
+        )
+    with loc_c2:
+        st.session_state.est_latitude = st.text_input(
+            "خط العرض",
+            value=st.session_state.get("est_latitude", ""),
+            key="est_lat_input",
+        )
+    with loc_c3:
+        st.session_state.est_longitude = st.text_input(
+            "خط الطول",
+            value=st.session_state.get("est_longitude", ""),
+            key="est_lng_input",
+        )
     _load_remembered_sketch()
     _load_remembered_aerial()
     col_sketch_state, col_media, col_layout, col_place = st.columns([1.0, 1.1, 1.5, 1.0])
@@ -17093,9 +17170,12 @@ except Exception:
 notify_bayyinah_ready()
 
 if st.session_state.get("active_tab") == MAIN_TAB_OPTIONS[3]:
-    from estidlal_sections import render_estidlal_file_tab
-    render_estidlal_file_tab()
+    from estidlal_sections import render_estidlal_investigation_section
+    render_estidlal_investigation_section()
 if st.session_state.get("active_tab") == MAIN_TAB_OPTIONS[4]:
+    from estidlal_sections import render_estidlal_chief_section
+    render_estidlal_chief_section()
+if st.session_state.get("active_tab") == MAIN_TAB_OPTIONS[5]:
     from estidlal_sections import render_estidlal_print_tab
     render_estidlal_print_tab()
 from estidlal_sections import inject_estidlal_theme
@@ -17151,6 +17231,21 @@ input, textarea, select,
 .stButton > button, .stDownloadButton > button, button[kind="primary"] {
     background: #0F2537 !important;
     border: 1px solid #64748B !important;
+}
+[data-testid="stPopover"] > div > button,
+[data-testid="stPopover"] > button,
+[data-testid="stPopoverButton"],
+[data-testid="stPopover"] > div > button *,
+[data-testid="stPopover"] > button *,
+[data-testid="stPopoverButton"] * {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    background-image: none !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    border: 1.5px solid #94A3B8 !important;
+    border-width: 1.5px !important;
+    text-shadow: none !important;
 }
 .estidlal-unified-header {
     display: flex;
