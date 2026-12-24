@@ -6,7 +6,15 @@ from __future__ import annotations
 import html
 from typing import Any
 
-from investigation_engine import FILE_STATUS_APPROVED, declaration_print_blocks
+from investigation_engine import (
+    FILE_STATUS_APPROVED,
+    MODE_PAPER,
+    MODE_UNABLE,
+    PLACE_HOSPITAL,
+    capture_context_lines,
+    declaration_print_blocks,
+    normalize_capture,
+)
 from public_security_logo import resolve_print_logo_data_uri
 
 def format_article(article_id: str) -> str:
@@ -89,6 +97,33 @@ def _join_list(values: Any) -> str:
     if isinstance(values, (list, tuple)):
         return "، ".join(str(v) for v in values if str(v).strip())
     return str(values or "")
+
+
+def statement_opening(
+    case: dict[str, Any],
+    settings: dict[str, Any],
+    title: str,
+    capture: dict[str, Any] | None = None,
+) -> list[str]:
+    data = normalize_capture(capture)
+    if data.get("place") != PLACE_HOSPITAL:
+        return officer_opening(case, settings, f"سماع أقوال {title}")
+    meta = case.get("meta") or {}
+    rank = meta.get("investigator_rank") or settings.get("investigator_rank") or ""
+    name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
+    job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
+    report = case.get("report") or {}
+    date = meta.get("opened_date") or report.get("accident_date") or "............"
+    time = meta.get("opened_time") or report.get("accident_time") or "........"
+    bed = str(data.get("bed_or_file") or "").strip()
+    bed_text = f" رقم السرير أو الملف الطبي {bed}." if bed else ""
+    text = (
+        f"إنه في يوم {date} الساعة {time}، انتقلتُ أنا {rank} / {name} بصفتي {job} "
+        f"إلى {data.get('hospital_name')} — {data.get('hospital_ward')} لسماع أقوال {title}، "
+        f"وذلك انتقالاً ميدانياً لاستكمال إجراءات الاستدلال. وبعد معاينة المصاب والتأكد من قدرته "
+        f"الصحية على الإدلاء بأقواله،{bed_text} أفتح هذا المحضر وأثبت ما يلي:"
+    )
+    return wrap_text(text)
 
 
 def officer_opening(case: dict[str, Any], settings: dict[str, Any], title: str) -> list[str]:
@@ -259,13 +294,19 @@ def _css() -> str:
         padding: 1.2mm; font-size: 9.4pt; font-weight: 700; background: #fff; color: #111;
     }
     .auth-table th { background: #f3f3f3; font-weight: 800; }
-    .pen-space { min-height: 3cm; }
+    .pen-space {
+        min-height: 3cm; display: flex; align-items: center; justify-content: center;
+    }
+    .pen-space img, .thumb-box img {
+        width: 100%; height: 2.8cm; object-fit: contain; display: block;
+    }
     .thumb-box {
         width: 3.5cm; height: 3cm; margin: 0 auto;
         border: 1.6px solid #111; box-sizing: border-box;
         display: flex; align-items: flex-start; justify-content: center;
-        font-size: 9pt; font-weight: 800; padding-top: 1mm;
+        font-size: 9pt; font-weight: 800; padding-top: 1mm; overflow: hidden;
     }
+    .thumb-box img { width: 3.3cm; height: 2.7cm; object-fit: contain; padding-top: 0; }
     .sign-row {
         display: flex; flex-direction: row; direction: rtl;
         justify-content: space-between; gap: 4mm;
@@ -516,6 +557,7 @@ def face_statement_flow(
                     settings,
                     case,
                     str(block.get("caption") or "توثيق الإقرار"),
+                    block.get("capture"),
                 )
             )
             auth_count += 1
@@ -692,17 +734,34 @@ def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
     """
 
 
+def _print_image(src: str, css_class: str) -> str:
+    value = str(src or "").strip()
+    if not value.startswith("data:image"):
+        return ""
+    return f'<img class="{css_class}" src="{esc(value)}" alt="">'
+
+
 def live_auth_table(
     party_name: str,
     party_id: str,
     settings: dict[str, Any],
     case: dict[str, Any],
     caption: str,
+    capture: dict[str, Any] | None = None,
 ) -> str:
     meta = case.get("meta") or {}
     rank = meta.get("investigator_rank") or settings.get("investigator_rank") or "................"
     name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
     job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
+    data = normalize_capture(capture)
+    digital = data.get("auth_mode") != MODE_PAPER and data.get("auth_mode") != MODE_UNABLE
+    signature = _print_image(data.get("signature_png") if digital else "", "sign-img")
+    fingerprint = _print_image(data.get("fingerprint_png") if digital else "", "print-img")
+    if data.get("auth_mode") == MODE_UNABLE:
+        signature = _print_image(data.get("witness_signature_png") or "", "sign-img")
+        fingerprint = ""
+    thumb = fingerprint or "بصمة الإبهام"
+    pen = signature or ""
     return f"""
     <div class="auth-wrap">
       <div class="auth-caption">{esc(caption)}</div>
@@ -718,8 +777,8 @@ def live_auth_table(
         <tbody>
           <tr>
             <td>{esc(party_name or "................")}<br>{esc(party_id or "................")}</td>
-            <td><div class="pen-space"></div></td>
-            <td><div class="thumb-box">بصمة الإبهام</div></td>
+            <td><div class="pen-space">{pen}</div></td>
+            <td><div class="thumb-box">{thumb}</div></td>
             <td>{esc(job)}<br>{esc(rank)} / {esc(name)}<br>التوقيع: ....................</td>
           </tr>
         </tbody>
@@ -733,8 +792,11 @@ def _statement_blocks(case: dict[str, Any], settings: dict[str, Any]) -> list[di
     for block in case.get("interrogations") or []:
         name = block.get("party_name") or "المقر"
         role = block.get("role") or "طرف"
+        capture = normalize_capture(block.get("capture"))
         lines = [f"محضر تحقيق وسماع أقوال {role} / {name}"]
-        lines.extend(officer_opening(case, settings, f"سماع أقوال {name}"))
+        lines.extend(statement_opening(case, settings, name, capture))
+        for line in capture_context_lines(capture):
+            lines.extend(wrap_text(line) or [line])
         if block.get("scenario"):
             lines.append(f"سيناريو التحقيق: {block.get('scenario')}")
         for index, item in enumerate(block.get("qa") or [], start=1):
@@ -747,6 +809,7 @@ def _statement_blocks(case: dict[str, Any], settings: dict[str, Any]) -> list[di
                 "auth_name": name,
                 "auth_id": str(block.get("party_id") or ""),
                 "caption": f"توثيق محضر تحقيق {role} / {name}",
+                "capture": capture,
             }
         )
     for item in declaration_print_blocks(case.get("declarations") or {}):
@@ -759,6 +822,7 @@ def _statement_blocks(case: dict[str, Any], settings: dict[str, Any]) -> list[di
                 "auth_name": item.get("party_name") or "",
                 "auth_id": item.get("party_id") or "",
                 "caption": f"توثيق {item.get('title') or 'الإقرار'}",
+                "capture": normalize_capture(item.get("capture")),
             }
         )
     return blocks

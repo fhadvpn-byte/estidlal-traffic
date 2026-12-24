@@ -38,6 +38,111 @@ REFERRAL_DESTINATIONS = [
 
 CLOSING_QUESTION = "هل لديك أقوال أخرى؟"
 
+STATEMENT_PLACES = [
+    "مقر قسم المرور",
+    "المستشفى — انتقال ميداني",
+    "موقع الحادث",
+]
+HOSPITAL_WARDS = [
+    "قسم الطوارئ",
+    "قسم التنويم",
+    "العناية المركزة",
+]
+AUTH_MODES = [
+    "توقيع وبصمة ورقية بعد الطباعة (في المكتب)",
+    "توقيع لمسي على شاشة الجوال + بصمة إلكترونية (قارئ OTG)",
+    "توقيع لمسي على شاشة الجوال + مسح بصمة بالكاميرا (تصفية تلقائية)",
+    "تعذر التوقيع والبصمة للحالة الصحية للمصاب",
+]
+UNABLE_REASONS = [
+    "إصابة باليدين",
+    "ضمادات تمنع التوقيع والبصمة",
+    "حالة حرجة",
+]
+WITNESS_ROLES = [
+    "طبيب مناوب",
+    "ممرض مناوب",
+    "مرافق",
+]
+DEFAULT_HOSPITAL = "مستشفى العارضة العام"
+PLACE_HOSPITAL = STATEMENT_PLACES[1]
+MODE_PAPER = AUTH_MODES[0]
+MODE_TOUCH_OTG = AUTH_MODES[1]
+MODE_TOUCH_CAMERA = AUTH_MODES[2]
+MODE_UNABLE = AUTH_MODES[3]
+
+
+def empty_capture() -> dict[str, Any]:
+    return {
+        "place": STATEMENT_PLACES[0],
+        "hospital_name": DEFAULT_HOSPITAL,
+        "hospital_ward": HOSPITAL_WARDS[0],
+        "bed_or_file": "",
+        "health_note": "",
+        "auth_mode": MODE_PAPER,
+        "signature_png": "",
+        "fingerprint_png": "",
+        "unable_reason": UNABLE_REASONS[0],
+        "unable_detail": "",
+        "witness_name": "",
+        "witness_role": WITNESS_ROLES[0],
+        "witness_id": "",
+        "witness_signature_png": "",
+    }
+
+
+def normalize_capture(raw: dict[str, Any] | None) -> dict[str, Any]:
+    data = empty_capture()
+    if isinstance(raw, dict):
+        data.update(raw)
+    if data.get("place") not in STATEMENT_PLACES:
+        data["place"] = STATEMENT_PLACES[0]
+    if data.get("hospital_ward") not in HOSPITAL_WARDS:
+        data["hospital_ward"] = HOSPITAL_WARDS[0]
+    if data.get("auth_mode") not in AUTH_MODES:
+        data["auth_mode"] = MODE_PAPER
+    if data.get("unable_reason") not in UNABLE_REASONS:
+        data["unable_reason"] = UNABLE_REASONS[0]
+    if data.get("witness_role") not in WITNESS_ROLES:
+        data["witness_role"] = WITNESS_ROLES[0]
+    data["hospital_name"] = str(data.get("hospital_name") or DEFAULT_HOSPITAL)
+    for key in (
+        "bed_or_file",
+        "health_note",
+        "signature_png",
+        "fingerprint_png",
+        "unable_detail",
+        "witness_name",
+        "witness_id",
+        "witness_signature_png",
+    ):
+        data[key] = str(data.get(key) or "")
+    return data
+
+
+def capture_context_lines(capture: dict[str, Any] | None) -> list[str]:
+    data = normalize_capture(capture)
+    lines = [f"مكان سماع الأقوال: {data['place']}"]
+    if data["place"] == PLACE_HOSPITAL:
+        lines.append(
+            f"المستشفى: {data['hospital_name']} — القسم: {data['hospital_ward']}"
+        )
+        if data["bed_or_file"]:
+            lines.append(f"رقم السرير أو الملف الطبي: {data['bed_or_file']}")
+    if data["health_note"]:
+        lines.append(f"الحالة الصحية: {data['health_note']}")
+    if data["auth_mode"] == MODE_UNABLE:
+        reason = data["unable_reason"]
+        if data["unable_detail"]:
+            reason = f"{reason} — {data['unable_detail']}"
+        lines.append(
+            "تعذر أخذ التوقيع والبصمة من المقر بسبب حالته الصحية "
+            f"({reason}). وأُثبت ذلك بحضور الشاهد: "
+            f"{data['witness_name'] or '............'} بصفته {data['witness_role']}، "
+            f"ورقم هويته أو رقمه الوظيفي {data['witness_id'] or '............'}."
+        )
+    return lines
+
 
 def empty_injured_waiver() -> dict[str, Any]:
     return {
@@ -56,6 +161,7 @@ def empty_injured_waiver() -> dict[str, Any]:
         "witness_1_id": "",
         "witness_2_name": "",
         "witness_2_id": "",
+        "capture": empty_capture(),
     }
 
 
@@ -74,6 +180,7 @@ def empty_heirs_waiver() -> dict[str, Any]:
             "بالتنازل عن الحق الخاص في هذه الواقعة. ونقر بأن هذا التنازل لا يسقط الحق العام، "
             "ويبقى الحق العام قائماً وفق الاختصاص النظامي."
         ),
+        "capture": empty_capture(),
     }
 
 
@@ -93,6 +200,7 @@ def empty_body_receipt() -> dict[str, Any]:
             "أقر أنا المستلم المذكور أعلاه بأنني استلمت جثمان المتوفى لاستكمال إجراءات الدفن، "
             "بعد التحقق من هويته ومطابقة بيانات خطاب التسليم وتصريح الدفن."
         ),
+        "capture": empty_capture(),
     }
 
 
@@ -103,6 +211,7 @@ def empty_conviction_row(party_name: str = "", party_id: str = "", role: str = "
         "role": role,
         "status": CONVICTION_OPTIONS[0],
         "reason": "",
+        "capture": empty_capture(),
     }
 
 
@@ -393,6 +502,7 @@ def generate_party_interrogation(
         "role": role,
         "scenario": scenario,
         "qa": qa,
+        "capture": empty_capture(),
     }
 
 
@@ -467,6 +577,8 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
             if status == CONVICTION_OPTIONS[1]:
                 lines.append(f"سبب عدم القناعة وطلب الإحالة: {reason or '........................'}")
             lines.append("وعليه جرى التوقيع والبصمة بعد تلاوة هذا الإقرار.")
+            capture = normalize_capture(row.get("capture"))
+            lines.extend(capture_context_lines(capture))
             blocks.append(
                 {
                     "kind": "conviction",
@@ -474,6 +586,7 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
                     "party_name": name,
                     "party_id": str(row.get("party_id") or ""),
                     "lines": lines,
+                    "capture": capture,
                 }
             )
     for index, row in enumerate(data.get("injured_waivers") or [], start=1):
@@ -495,6 +608,8 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
                 f"هويته: {row.get('witness_2_id') or '............'}"
             ),
         ]
+        capture = normalize_capture(row.get("capture"))
+        lines.extend(capture_context_lines(capture))
         blocks.append(
             {
                 "kind": "injured_waiver",
@@ -502,6 +617,7 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
                 "party_name": name,
                 "party_id": str(row.get("injured_id") or ""),
                 "lines": lines,
+                "capture": capture,
             }
         )
     heirs = data.get("heirs_waiver") or {}
@@ -522,6 +638,8 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
             str(heirs.get("waiver_text") or ""),
             "ونؤكد أن التنازل عن الحق الخاص لا يسقط الحق العام.",
         ]
+        capture = normalize_capture(heirs.get("capture"))
+        lines.extend(capture_context_lines(capture))
         blocks.append(
             {
                 "kind": "heirs_waiver",
@@ -529,6 +647,7 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
                 "party_name": str(heirs.get("agent_or_heirs") or "الورثة"),
                 "party_id": str(heirs.get("id_number") or ""),
                 "lines": lines,
+                "capture": capture,
             }
         )
     body = data.get("body_receipt") or {}
@@ -551,6 +670,8 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
             ),
             str(body.get("receipt_text") or ""),
         ]
+        capture = normalize_capture(body.get("capture"))
+        lines.extend(capture_context_lines(capture))
         blocks.append(
             {
                 "kind": "body_receipt",
@@ -558,6 +679,7 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
                 "party_name": str(body.get("recipient_name") or "المستلم"),
                 "party_id": str(body.get("recipient_id") or ""),
                 "lines": lines,
+                "capture": capture,
             }
         )
     return blocks
@@ -570,15 +692,21 @@ def normalize_declarations(raw: dict[str, Any] | None, parties: list[dict[str, A
     convictions = list(incoming.get("convictions") or [])
     if not convictions and parties:
         convictions = seed_convictions(parties)
-    data["convictions"] = convictions
-    data["injured_waivers"] = [dict(item) for item in (incoming.get("injured_waivers") or [])]
+    data["convictions"] = [_with_capture(item) for item in convictions]
+    data["injured_waivers"] = [_with_capture(item) for item in (incoming.get("injured_waivers") or [])]
     heirs = empty_heirs_waiver()
     heirs.update(dict(incoming.get("heirs_waiver") or {}))
-    data["heirs_waiver"] = heirs
+    data["heirs_waiver"] = _with_capture(heirs)
     body = empty_body_receipt()
     body.update(dict(incoming.get("body_receipt") or {}))
-    data["body_receipt"] = body
+    data["body_receipt"] = _with_capture(body)
     return data
+
+
+def _with_capture(row: dict[str, Any] | None) -> dict[str, Any]:
+    item = dict(row or {})
+    item["capture"] = normalize_capture(item.get("capture"))
+    return item
 
 
 def clone_declarations(data: dict[str, Any] | None) -> dict[str, Any]:

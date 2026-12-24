@@ -23,20 +23,33 @@ from database import (
     search_cases,
 )
 from estidlal_bridge import build_case_from_session, generate_interrogations_from_session, settings_for_print
+from fingerprint_image import process_fingerprint_bytes
 from investigation_engine import (
+    AUTH_MODES,
     CONVICTION_OPTIONS,
+    HOSPITAL_WARDS,
     INVESTIGATION_SCENARIOS,
+    MODE_PAPER,
+    MODE_TOUCH_CAMERA,
+    MODE_TOUCH_OTG,
+    MODE_UNABLE,
+    PLACE_HOSPITAL,
     REFERRAL_DESTINATIONS,
+    STATEMENT_PLACES,
+    UNABLE_REASONS,
+    WITNESS_ROLES,
     empty_body_receipt,
     empty_chief_review,
     empty_declarations,
     empty_heirs_waiver,
     empty_injured_waiver,
     infer_scenario,
+    normalize_capture,
     normalize_declarations,
     seed_convictions,
 )
 from print_engine import build_preview_html
+from signature_component import signature_pad
 from public_security_logo import custom_emblem_data_uri, save_uploaded_emblem
 
 ACTION_OPTIONS = [
@@ -202,7 +215,7 @@ def _clear_statement_widgets() -> None:
         text = str(key)
         if text == "est_chief_review":
             continue
-        if text.startswith(("est_q_", "est_a_", "est_decl_", "est_chief_")):
+        if text.startswith(("est_q_", "est_a_", "est_decl_", "est_chief_", "est_cap_")):
             st.session_state.pop(key, None)
 
 
@@ -395,6 +408,142 @@ def _guard_conviction_word(text: str) -> str:
     return cleaned
 
 
+def _remember_image(record: dict, field: str, value: str | None) -> None:
+    image = str(value or "").strip()
+    if image.startswith("data:image") and image != str(record.get(field) or ""):
+        record[field] = image
+        st.session_state.est_capture_needs_save = True
+
+
+def _remember_fingerprint(record: dict, uploaded) -> None:
+    if uploaded is None:
+        return
+    raw = uploaded.getvalue()
+    digest = str(len(raw)) + ":" + raw[:24].hex()
+    if digest == record.get("_fingerprint_digest"):
+        return
+    record["fingerprint_png"] = process_fingerprint_bytes(raw)
+    record["_fingerprint_digest"] = digest
+    st.session_state.est_capture_needs_save = True
+
+
+def render_capture_panel(record: dict, key_prefix: str) -> dict:
+    data = normalize_capture(record)
+    place = st.segmented_control(
+        "مكان سماع الأقوال",
+        STATEMENT_PLACES,
+        default=data["place"] if data["place"] in STATEMENT_PLACES else STATEMENT_PLACES[0],
+        key=f"{key_prefix}_place",
+        width="stretch",
+        wrap=True,
+        required=True,
+    )
+    if place:
+        data["place"] = place
+    if data["place"] == PLACE_HOSPITAL:
+        data["hospital_name"] = st.text_input(
+            "اسم المستشفى",
+            value=data.get("hospital_name") or "مستشفى العارضة العام",
+            key=f"{key_prefix}_hospital",
+        )
+        ward = st.segmented_control(
+            "القسم",
+            HOSPITAL_WARDS,
+            default=data["hospital_ward"] if data["hospital_ward"] in HOSPITAL_WARDS else HOSPITAL_WARDS[0],
+            key=f"{key_prefix}_ward",
+            width="stretch",
+        )
+        if ward:
+            data["hospital_ward"] = ward
+        data["bed_or_file"] = st.text_input(
+            "رقم السرير أو الملف الطبي (اختياري)",
+            value=data.get("bed_or_file") or "",
+            key=f"{key_prefix}_bed",
+        )
+    data["health_note"] = st.text_input(
+        "الحالة الصحية عند سماع الأقوال",
+        value=data.get("health_note") or "",
+        key=f"{key_prefix}_health",
+    )
+    data["auth_mode"] = st.radio(
+        "طريقة توثيق التوقيع والبصمة",
+        AUTH_MODES,
+        index=AUTH_MODES.index(data["auth_mode"]) if data["auth_mode"] in AUTH_MODES else 0,
+        key=f"{key_prefix}_mode",
+    )
+    if data["auth_mode"] == MODE_PAPER:
+        st.caption("تُترك خانة التوقيع ومربع بصمة الإبهام فارغين للتوقيع والبصمة الحية بعد الطباعة في المكتب.")
+    elif data["auth_mode"] in {MODE_TOUCH_OTG, MODE_TOUCH_CAMERA}:
+        st.markdown("**توقيع لمسي**")
+        approved = signature_pad(
+            key=f"{key_prefix}_pad",
+            existing=data.get("signature_png") or "",
+        )
+        _remember_image(data, "signature_png", approved)
+        if data.get("signature_png"):
+            st.image(data["signature_png"], alt="التوقيع المعتمد لهذا الطرف", width=280)
+        if data["auth_mode"] == MODE_TOUCH_OTG:
+            uploaded = st.file_uploader(
+                "رفع صورة البصمة من قارئ OTG",
+                type=["png", "jpg", "jpeg", "webp"],
+                key=f"{key_prefix}_otg",
+            )
+        else:
+            uploaded = st.camera_input(
+                "تصوير البصمة بكاميرا الجوال",
+                key=f"{key_prefix}_camera",
+                width="stretch",
+            )
+            studio = st.file_uploader(
+                "أو رفع صورة البصمة من الاستوديو",
+                type=["png", "jpg", "jpeg", "webp"],
+                key=f"{key_prefix}_studio",
+            )
+            uploaded = uploaded or studio
+        _remember_fingerprint(data, uploaded)
+        if data.get("fingerprint_png"):
+            st.image(data["fingerprint_png"], alt="البصمة بعد إزالة الخلفية", width=180)
+    else:
+        data["unable_reason"] = st.segmented_control(
+            "سبب التعذر الصحي",
+            UNABLE_REASONS,
+            default=data["unable_reason"] if data["unable_reason"] in UNABLE_REASONS else UNABLE_REASONS[0],
+            key=f"{key_prefix}_unable",
+            width="stretch",
+        ) or data["unable_reason"]
+        data["unable_detail"] = st.text_input(
+            "تفصيل التعذر إن لزم",
+            value=data.get("unable_detail") or "",
+            key=f"{key_prefix}_unable_detail",
+        )
+        data["witness_name"] = st.text_input(
+            "اسم الشاهد",
+            value=data.get("witness_name") or "",
+            key=f"{key_prefix}_witness_name",
+        )
+        data["witness_role"] = st.segmented_control(
+            "صفة الشاهد",
+            WITNESS_ROLES,
+            default=data["witness_role"] if data["witness_role"] in WITNESS_ROLES else WITNESS_ROLES[0],
+            key=f"{key_prefix}_witness_role",
+            width="stretch",
+        ) or data["witness_role"]
+        data["witness_id"] = st.text_input(
+            "رقم الهوية أو الرقم الوظيفي",
+            value=data.get("witness_id") or "",
+            key=f"{key_prefix}_witness_id",
+        )
+        st.markdown("**توقيع شاهد الحضور**")
+        witness_sign = signature_pad(
+            key=f"{key_prefix}_witness_pad",
+            existing=data.get("witness_signature_png") or "",
+        )
+        _remember_image(data, "witness_signature_png", witness_sign)
+        if data.get("witness_signature_png"):
+            st.image(data["witness_signature_png"], alt="توقيع شاهد الحضور", width=280)
+    return data
+
+
 def render_estidlal_file_tab() -> None:
     _ensure_est_state()
     cover = dict(st.session_state.est_cover)
@@ -549,7 +698,17 @@ def render_estidlal_file_tab() -> None:
     )
     st.session_state.est_investigation_scenario = scenario
     if st.button("توليد أسئلة التحقيق العميقة حسب السيناريو", icon=":material/quiz:", key="est_generate_qa"):
-        st.session_state.est_interrogations = generate_interrogations_from_session()
+        previous = {
+            (str(item.get("party_name") or ""), str(item.get("role") or "")): item.get("capture")
+            for item in (st.session_state.get("est_interrogations") or [])
+            if isinstance(item, dict)
+        }
+        generated = generate_interrogations_from_session()
+        for item in generated:
+            kept = previous.get((str(item.get("party_name") or ""), str(item.get("role") or "")))
+            if kept:
+                item["capture"] = kept
+        st.session_state.est_interrogations = generated
         declarations = normalize_declarations(st.session_state.get("est_declarations"), _party_seed_rows())
         if not declarations.get("convictions"):
             declarations["convictions"] = seed_convictions(_party_seed_rows())
@@ -580,7 +739,8 @@ def render_estidlal_file_tab() -> None:
                     key=f"est_a_{qa_rev}_{b_index}_{q_index}",
                     height=90,
                 )
-            st.caption("تُطبع خانة الاسم والهوية والتوقيع الحي ومربع بصمة الإبهام وتوثيق ضابط الخفر في نهاية هذا المحضر.")
+            st.markdown("**مكان الأقوال وتوثيق التوقيع والبصمة**")
+            block["capture"] = render_capture_panel(block.get("capture") or {}, f"est_cap_q_{qa_rev}_{b_index}")
     st.session_state.est_interrogations = blocks
 
     st.subheader("الإقرارات الختامية")
@@ -606,6 +766,7 @@ def render_estidlal_file_tab() -> None:
                     value=row.get("reason") or "",
                     key=f"est_decl_conv_reason_{qa_rev}_{index}",
                 )
+            row["capture"] = render_capture_panel(row.get("capture") or {}, f"est_cap_conv_{qa_rev}_{index}")
     declarations["convictions"] = convictions
 
     st.markdown("**إقرار تنازل مصاب**")
@@ -638,6 +799,7 @@ def render_estidlal_file_tab() -> None:
                 value=row.get("waiver_text") or "",
                 key=f"est_decl_inj_text_{qa_rev}_{index}",
             )
+            row["capture"] = render_capture_panel(row.get("capture") or {}, f"est_cap_inj_{qa_rev}_{index}")
             if st.button("حذف هذه البطاقة", key=f"est_decl_inj_del_{qa_rev}_{index}"):
                 continue
             kept_waivers.append(row)
@@ -665,6 +827,7 @@ def render_estidlal_file_tab() -> None:
             value=heirs.get("waiver_text") or "",
             key="est_decl_heirs_text",
         )
+        heirs["capture"] = render_capture_panel(heirs.get("capture") or {}, f"est_cap_heirs_{qa_rev}")
     declarations["heirs_waiver"] = heirs
 
     body = dict(declarations.get("body_receipt") or empty_body_receipt())
@@ -691,8 +854,11 @@ def render_estidlal_file_tab() -> None:
             value=body.get("receipt_text") or "",
             key="est_decl_body_text",
         )
+        body["capture"] = render_capture_panel(body.get("capture") or {}, f"est_cap_body_{qa_rev}")
     declarations["body_receipt"] = body
     st.session_state.est_declarations = declarations
+    if st.session_state.pop("est_capture_needs_save", False):
+        _save_current_case()
 
     st.subheader("الإجراءات الملحقة والاعتماد")
     actions = dict(st.session_state.est_actions)
