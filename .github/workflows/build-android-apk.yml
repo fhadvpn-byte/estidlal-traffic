@@ -1,0 +1,121 @@
+name: Build Estidlal Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Generate Android icons
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pillow>=10.4,<13"
+          python android-app/generate_android_icons.py
+
+      - name: Prepare signing key
+        env:
+          SECRET_KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
+          SECRET_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${SECRET_KEYSTORE_PATH}" ] && [ -f "${SECRET_KEYSTORE_PATH}" ] \
+            && [ -n "${SECRET_KEYSTORE_PASSWORD}" ] && [ -n "${SECRET_KEY_ALIAS}" ] \
+            && [ -n "${SECRET_KEY_PASSWORD}" ]; then
+            echo "KEYSTORE_PATH=${SECRET_KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=${SECRET_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${SECRET_KEY_ALIAS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${SECRET_KEY_PASSWORD}" >> "$GITHUB_ENV"
+            echo "Using repository signing secrets."
+          else
+            STORE="${RUNNER_TEMP}/estidlal-ci.jks"
+            PASS="$(openssl rand -hex 16)"
+            ALIAS="estidlal"
+            keytool -genkeypair -noprompt \
+              -keystore "$STORE" \
+              -alias "$ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$PASS" \
+              -keypass "$PASS" \
+              -dname "CN=Estidlal CI, OU=Traffic, O=Estidlal, C=SA"
+            echo "KEYSTORE_PATH=${STORE}" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=${PASS}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${ALIAS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${PASS}" >> "$GITHUB_ENV"
+            echo "Generated a temporary signing key outside Git."
+          fi
+
+      - name: Build release APK
+        working-directory: android-app
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4; do
+            if gradle assembleRelease --no-daemon --refresh-dependencies; then
+              exit 0
+            fi
+            echo "Gradle attempt ${attempt} failed; retrying after backoff."
+            sleep $((attempt * 20))
+          done
+          exit 1
+
+      - name: Collect estidlal-release.apk
+        run: |
+          set -euo pipefail
+          APK="$(find android-app/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          test -n "$APK"
+          cp "$APK" estidlal-release.apk
+          ls -lh estidlal-release.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: estidlal-release.apk
+          path: estidlal-release.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Estidlal APK
+          files: estidlal-release.apk
+          fail_on_unmatched_files: true
+          make_latest: true
+          generate_release_notes: false
+          body: |
+            تطبيق أندرويد لمنظومة استدلال.
+            التحميل المباشر: estidlal-release.apk

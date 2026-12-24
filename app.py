@@ -10876,7 +10876,7 @@ render_device_bootstrap()
 
 def _github_https_repo_url() -> str:
     """يستخرج رابط مستودع GitHub من origin دون كشف أي رمز دخول."""
-    fallback = "https://github.com/fhadvpn-byte/accident-kroky"
+    fallback = "https://github.com/fhadvpn-byte/estidlal-traffic"
     raw = ""
     try:
         import subprocess
@@ -10902,7 +10902,7 @@ def _github_https_repo_url() -> str:
 
 
 def _bayyinah_apk_download_url() -> str:
-    return _github_https_repo_url() + "/releases/latest/download/Bayyinah.apk"
+    return "https://github.com/fhadvpn-byte/estidlal-traffic/releases/latest/download/estidlal-release.apk"
 
 
 def _windows_desktop_icon_b64() -> str:
@@ -10980,9 +10980,9 @@ def render_bayyinah_install_sidebar() -> None:
     with st.container(key="glow-install-bayyinah"):
         st.subheader("تثبيت تطبيق استدلال (أندرويد + كمبيوتر)")
         st.link_button(
-            "تحميل تطبيق الأندرويد (Estidlal.apk)",
+            "حزمة أندرويد (Android APK)",
             apk_url,
-            use_container_width=True,
+            width="stretch",
         )
         st.download_button(
             "تثبيت نسخة الكمبيوتر (Windows)",

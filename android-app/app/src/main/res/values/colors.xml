@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="estidlal_bg">#0F2537</color>
+    <color name="estidlal_accent">#E2E8F0</color>
+    <color name="estidlal_text">#F8FAFC</color>
+    <color name="estidlal_progress">#94A3B8</color>
+</resources>

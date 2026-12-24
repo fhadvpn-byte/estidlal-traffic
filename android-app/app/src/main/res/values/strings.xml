@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">استدلال</string>
+    <string name="app_url">https://estidlal.streamlit.app</string>
+    <string name="splash_status">جاري تهيئة منظومة الاستدلال...</string>
+</resources>
