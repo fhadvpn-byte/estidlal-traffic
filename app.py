@@ -636,11 +636,11 @@ def default_dept_staff_for(dept_id: str | None = None) -> dict:
         "officer_rank": "",
         "supervisor_name": "",
         "supervisor_rank": "",
-        "officer_report_title": "مباشر الحوادث",
-        "supervisor_report_title": "مشرف الحوادث",
+        "officer_report_title": "ضابط الخفر",
+        "supervisor_report_title": "رئيس الحوادث",
         "director_name": "",
         "director_rank": "",
-        "manager_report_title": str(cfg.get("manager_report_title") or "مدير شعبة المرور"),
+        "manager_report_title": str(cfg.get("manager_report_title") or "مدير القسم"),
         "show_mubasher": True,
         "show_mushrif": True,
         "show_mudir": True,
@@ -692,10 +692,12 @@ def load_permanent_dept_staff() -> dict:
         seeded = {**default_dept_staff_for(dept_id), **disk_data}
         if not str(seeded.get("manager_title") or "").strip():
             seeded["manager_title"] = default_dept_staff_for(dept_id)["manager_title"]
-        if not str(seeded.get("officer_report_title") or "").strip():
-            seeded["officer_report_title"] = "مباشر الحوادث"
-        if not str(seeded.get("supervisor_report_title") or "").strip():
-            seeded["supervisor_report_title"] = "مشرف الحوادث"
+        officer_title = str(seeded.get("officer_report_title") or "").strip()
+        if (not officer_title) or officer_title in {"مباشر الحوادث", "مباشر الحادث"}:
+            seeded["officer_report_title"] = "ضابط الخفر"
+        supervisor_title = str(seeded.get("supervisor_report_title") or "").strip()
+        if (not supervisor_title) or supervisor_title in {"مشرف الحوادث", "رئيس وحدة الحوادث"}:
+            seeded["supervisor_report_title"] = "رئيس الحوادث"
         seeded["manager_report_title"] = _clean_manager_report_title(
             seeded.get("manager_report_title"),
             seeded.get("manager_title"),
@@ -785,13 +787,13 @@ def _clean_report_title(value, default: str) -> str:
 def _clean_manager_report_title(value, manager_title=None) -> str:
     """مسمى مدير القسم داخل البطاقة، بلا شرطة مائلة زائدة في الافتراضي."""
     fallback = str(manager_title or "").replace("/", " ")
-    fallback = re.sub(r"\s+", " ", fallback).strip() or "مدير شعبة المرور"
+    fallback = re.sub(r"\s+", " ", fallback).strip() or "مدير القسم"
     text = str(value or "").strip()
     if not text:
         text = fallback
     text = text.replace("/", " ")
     text = re.sub(r"\s+", " ", text).strip()
-    return text or "مدير شعبة المرور"
+    return text or "مدير القسم"
 
 
 def _signer_visible(show_key: str) -> bool:
@@ -950,13 +952,20 @@ def render_persistent_sidebar_settings():
             _ensure_role_rank(rank_key)
         if "officer_report_title" not in st.session_state or not str(st.session_state.get("officer_report_title") or "").strip():
             st.session_state["officer_report_title"] = str(
-                data.get("officer_report_title") or "مباشر الحوادث"
-            ).strip() or "مباشر الحوادث"
+                data.get("officer_report_title") or "ضابط الخفر"
+            ).strip() or "ضابط الخفر"
+        if str(st.session_state.get("officer_report_title") or "").strip() in {"مباشر الحوادث", "مباشر الحادث"}:
+            st.session_state["officer_report_title"] = "ضابط الخفر"
         if "supervisor_report_title" not in st.session_state or not str(st.session_state.get("supervisor_report_title") or "").strip():
             st.session_state["supervisor_report_title"] = str(
-                data.get("supervisor_report_title") or "مشرف الحوادث"
-            ).strip() or "مشرف الحوادث"
+                data.get("supervisor_report_title") or "رئيس الحوادث"
+            ).strip() or "رئيس الحوادث"
+        if str(st.session_state.get("supervisor_report_title") or "").strip() in {"مشرف الحوادث", "رئيس وحدة الحوادث"}:
+            st.session_state["supervisor_report_title"] = "رئيس الحوادث"
         current_manager_title = str(st.session_state.get("manager_report_title") or "").strip()
+        if current_manager_title in {"", "مدير شعبة المرور", "مدير القسم / الشعبة"}:
+            current_manager_title = "مدير القسم"
+            st.session_state["manager_report_title"] = current_manager_title
         if (not current_manager_title) or ("/" in current_manager_title):
             manager_title_inside = _clean_manager_report_title(
                 current_manager_title or data.get("manager_report_title"),
@@ -970,24 +979,24 @@ def render_persistent_sidebar_settings():
                 st.session_state[show_key] = bool(data.get(show_key, True))
         render_signatory_card(
             "officer_role_mubasher",
-            "1️⃣ مباشر الحوادث",
+            "1️⃣ ضابط الخفر",
             "officer_1_name",
             "officer_1_rank",
             presets,
             _noop_commit,
             report_title_key="officer_report_title",
-            report_title_default="مباشر الحوادث",
+            report_title_default="ضابط الخفر",
             show_key="show_mubasher",
         )
         render_signatory_card(
             "officer_role_supervisor",
-            "2️⃣ مشرف الحوادث",
+            "2️⃣ رئيس الحوادث",
             "officer_2_name",
             "officer_2_rank",
             presets,
             _noop_commit,
             report_title_key="supervisor_report_title",
-            report_title_default="مشرف الحوادث",
+            report_title_default="رئيس الحوادث",
             show_key="show_mushrif",
         )
         render_signatory_card(
@@ -2348,6 +2357,7 @@ PAGE1_STATIC_KEYS = {
     "p1_acc_deaths": 0,
     "p1_acc_weather": "صحو",
     "p1_acc_cause": "",
+    "p1_road_speed": 0,
     "p1_parties_count": 2,
     "p1_dept_region": "",
     "p1_dept_branch": "",
@@ -2361,6 +2371,7 @@ _VEHICLE_CORE_FIELDS = ("نوع المركبة", "رقم اللوحة", "الر�
 PAGE1_EXTRA_SYNC_KEYS = (
     "p1_acc_type_choice",
     "p1_acc_weather_choice",
+    "p1_road_speed",
     DELETED_VEHICLE_LABELS_KEY,
 )
 _PARTY_LABELS = {
@@ -7228,27 +7239,37 @@ def _command_bar_css() -> str:
         """
 
 def render_compact_command_header(on_save_callback=None, on_reset_callback=None, report_html: str = "", auto_print: bool = False):
-    """شريط علوي زجاجي رفيع يوفر ثلث مساحة الشاشة ويضع الحفظ والطباعة الفورية أمام العين."""
+    """ترويسة علوية واحدة: الشعار والعنوان يميناً، وشارة الحادث وأزرار الأوامر يساراً."""
     st.markdown(_command_bar_css(), unsafe_allow_html=True)
-    col_brand, col_save, col_print, col_new = st.columns([3.4, 1, 1.15, 1])
-    with col_brand:
-        acc_no = str(_read_core_accident_value("p1_acc_number") or "").strip()
-        acc_badge = f"رقم الحادث: {acc_no}" if acc_no else "معاملة قيد الإعداد"
-        saved_at = html.escape(str(st.session_state.get("last_saved_time") or "لم يتم الحفظ بعد"))
-        st.markdown(
-            f"""
-            <div class="bayyinah-cmd-bar">
-                <div class="bayyinah-cmd-title">
-                    <span style="font-size:20px; font-weight:900; color:#f8fafc; letter-spacing:0.4px;">استدلال — منظومة محاضر الاستدلال المروري</span>
-                    <span style="font-size:12.5px; color:#cbd5e1; font-weight:600;">ملف إجراءات الاستدلال المروري</span>
+    acc_no = str(_read_core_accident_value("p1_acc_number") or "").strip()
+    acc_badge = f"رقم الحادث: {acc_no}" if acc_no else "معاملة قيد الإعداد"
+    saved_at = html.escape(str(st.session_state.get("last_saved_time") or "لم يتم الحفظ بعد"))
+    logo_uri = str((_ESTIDLAL_BRAND or {}).get("data_uri") or "")
+    logo_html = (
+        f'<img class="estidlal-hero-logo" src="{logo_uri}" alt="شعار استدلال" width="56" height="56">'
+        if logo_uri
+        else ""
+    )
+    st.markdown(
+        f"""
+        <div class="estidlal-unified-header" dir="rtl">
+            <div class="estidlal-unified-brand">
+                {logo_html}
+                <div>
+                    <div class="estidlal-hero-title">استدلال — منظومة محاضر الاستدلال المروري</div>
+                    <div class="estidlal-hero-sub">ملف إجراءات الاستدلال المروري</div>
                 </div>
+            </div>
+            <div class="estidlal-unified-meta">
                 <span class="bayyinah-status-pill">● {html.escape(acc_badge)} · آخر حفظ: {saved_at}</span>
             </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    col_save, col_print, col_new = st.columns(3)
     with col_save:
-        if st.button("💾 حفظ واعتماد البيانات", key="_top_cmd_save", use_container_width=True):
+        if st.button("💾 حفظ واعتماد البيانات", key="_top_cmd_save", width="stretch"):
             if callable(on_save_callback):
                 on_save_callback()
             else:
@@ -7258,7 +7279,7 @@ def render_compact_command_header(on_save_callback=None, on_reset_callback=None,
             st.session_state["_open_estidlal_print_tab"] = True
             st.rerun()
     with col_new:
-        if st.button("🆕 حادث جديد", key="_top_cmd_reset", use_container_width=True):
+        if st.button("🆕 حادث جديد", key="_top_cmd_reset", width="stretch"):
             _clear_bayyinah_saved_state()
             if callable(on_reset_callback):
                 on_reset_callback()
@@ -10471,6 +10492,25 @@ if not _active_login_dept:
     _render_department_login_gate()
     from estidlal_sections import inject_estidlal_theme
     inject_estidlal_theme()
+    st.markdown(
+        """
+<style id="estidlal-login-fields-final">
+[data-testid="stTextInput"] input,
+[data-testid="stTextInput"] [data-baseweb="input"] {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    -webkit-text-fill-color: #0F172A !important;
+    border: 1.5px solid #94A3B8 !important;
+}
+.stButton > button, .stButton > button * {
+    background: #0F2537 !important;
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+</style>
+        """,
+        unsafe_allow_html=True,
+    )
     notify_bayyinah_ready()
     st.stop()
 configure_department_workspace(_active_login_dept, ensure_browser_cid())
@@ -11859,7 +11899,7 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
         ) or ""
     with r1_c3:
         acc_injuries = st.number_input("عدد الإصابات", min_value=0, key="p1_acc_injuries")
-    r2_c1, r2_c2, r2_c3 = st.columns(3, gap="medium")
+    r2_c1, r2_c2, r2_c3, r2_c4 = st.columns(4, gap="medium")
     with r2_c1:
         acc_loc = st.text_input(
             "موقع الحادث",
@@ -11876,6 +11916,18 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
         ) or ""
     with r2_c3:
         acc_deaths = st.number_input("عدد الوفيات", min_value=0, key="p1_acc_deaths")
+    with r2_c4:
+        if "p1_road_speed" not in st.session_state:
+            st.session_state.p1_road_speed = int(st.session_state.get("speed_p1_limit") or 0)
+        st.number_input(
+            "سرعة الطريق (كم/س)",
+            min_value=0,
+            max_value=400,
+            step=1,
+            key="p1_road_speed",
+        )
+        if int(st.session_state.get("p1_road_speed") or 0) and not int(st.session_state.get("speed_p1_limit") or 0):
+            st.session_state["speed_p1_limit"] = int(st.session_state.get("p1_road_speed") or 0)
     acc_cause = st.text_input(
         "سبب الحادث الرئيسي (المختصر)",
         key="p1_acc_cause",
@@ -13530,7 +13582,7 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
         "<hr style='border:0;height:1px;background:linear-gradient(90deg,transparent,#7dd3fc,transparent);margin:22px 0 14px 0;'>",
         unsafe_allow_html=True,
     )
-    st.markdown("### 📋 التصنيف والحقوق والإجراءات المتخذة (الصفحة 3)")
+    st.markdown("### 📋 التصنيف والحقوق والإجراءات المتخذة")
     accident_nature_options = [
         "حادث مروري اعتيادي (تلفيات مادية)",
         "حادث مروري جسيم (إصابات)",
@@ -14124,6 +14176,15 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[1]:
     if "sketch_road_name" not in st.session_state:
         st.session_state["sketch_road_name"] = str(_read_core_accident_value("p1_acc_location") or "")
     road_name_sign = st.text_input("اسم الطريق الرئيسي", key="sketch_road_name")
+    if "p1_road_speed" not in st.session_state:
+        st.session_state.p1_road_speed = int(st.session_state.get("speed_p1_limit") or 0)
+    st.number_input(
+        "سرعة الطريق (كم/س)",
+        min_value=0,
+        max_value=400,
+        step=1,
+        key="p1_road_speed",
+    )
     render_compact_sketch_legends(key_prefix="legend_key_")
     legend_keys = [str(st.session_state.get(f"legend_key_{index}") or "") for index in range(1, 11)]
 
@@ -16657,10 +16718,6 @@ table.sign-table { width: 100% !important; }
 
 with header_slot:
     st.markdown(BRAND_CSS, unsafe_allow_html=True)
-    st.markdown(
-        hero_html(str(_ESTIDLAL_BRAND.get("data_uri") or "")),
-        unsafe_allow_html=True,
-    )
     render_compact_command_header(
         on_save_callback=_quick_save_from_header,
         on_reset_callback=_reset_new_accident,
@@ -16784,4 +16841,102 @@ if st.session_state.get("active_tab") == MAIN_TAB_OPTIONS[4]:
     render_estidlal_print_tab()
 from estidlal_sections import inject_estidlal_theme
 inject_estidlal_theme()  # هوية استدلال وتباين الحقول يُحقنان آخر شيء
+st.markdown(
+    """
+<style id="estidlal-fields-final">
+input, textarea, select,
+[data-testid="stTextInput"] input,
+[data-testid="stNumberInput"] input,
+[data-testid="stTextArea"] textarea,
+[data-testid="stDateInput"] input,
+[data-testid="stTimeInput"] input,
+[data-testid="stSelectbox"] input,
+[data-testid="stMultiSelect"] input,
+[data-testid="stTextInput"] [data-baseweb="input"],
+[data-testid="stNumberInput"] [data-baseweb="input"],
+[data-testid="stDateInput"] [data-baseweb="input"],
+[data-testid="stTimeInput"] [data-baseweb="input"],
+[data-testid="stTextArea"] [data-baseweb="textarea"],
+[data-testid="stSelectbox"] [data-baseweb="select"] > div,
+[data-testid="stMultiSelect"] [data-baseweb="select"] > div,
+[data-testid="stDataFrame"],
+[data-testid="stDataEditor"],
+[data-testid="stTable"] {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    background-image: none !important;
+    color: #0F172A !important;
+    -webkit-text-fill-color: #0F172A !important;
+    caret-color: #0F172A !important;
+    border: 1.5px solid #94A3B8 !important;
+    border-width: 1.5px !important;
+    box-shadow: none !important;
+}
+[data-testid="stSidebar"] input,
+[data-testid="stSidebar"] textarea,
+[data-testid="stSidebar"] [data-baseweb="input"],
+[data-testid="stSidebar"] [data-baseweb="select"] > div,
+[data-testid="stSidebar"] [data-testid="stDataEditor"] {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    -webkit-text-fill-color: #0F172A !important;
+    border: 1.5px solid #94A3B8 !important;
+}
+.stButton > button, .stDownloadButton > button, button[kind="primary"],
+.stButton > button *, .stDownloadButton > button *,
+.estidlal-unified-header, .estidlal-unified-header *,
+.bayyinah-status-pill {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+.stButton > button, .stDownloadButton > button, button[kind="primary"] {
+    background: #0F2537 !important;
+    border: 1px solid #64748B !important;
+}
+.estidlal-unified-header {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    background: #0F2537 !important;
+    border: 1px solid #64748B;
+    border-radius: 16px;
+    padding: 12px 16px;
+    margin: 0 0 10px 0;
+}
+.estidlal-unified-brand {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+}
+.estidlal-unified-header .estidlal-hero-logo {
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    border-radius: 12px;
+    border: 1px solid #64748B;
+}
+[data-testid="stMain"] .estidlal-unified-header,
+[data-testid="stMain"] .estidlal-unified-header *,
+[data-testid="stMain"] .estidlal-unified-header span,
+[data-testid="stMain"] .estidlal-unified-header .estidlal-hero-title,
+[data-testid="stMain"] .estidlal-unified-header .estidlal-hero-sub,
+[data-testid="stMain"] .bayyinah-status-pill,
+[data-testid="stMain"] .bayyinah-status-pill * {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+.bayyinah-status-pill {
+    background: rgba(255,255,255,0.16) !important;
+    border: 1px solid #94A3B8 !important;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-weight: 700;
+}
+</style>
+    """,
+    unsafe_allow_html=True,
+)
 

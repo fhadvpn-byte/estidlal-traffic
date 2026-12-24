@@ -26,11 +26,34 @@ def _vehicle_rows() -> list[dict[str, Any]]:
 
 
 def _sketch_uri() -> str:
-    for key in ("sketch_data_url", "aerial_sketch_data_url", "aerial_data_url"):
+    for key in (
+        "sketch_data_url",
+        "uploaded_sketch_data_url",
+        "external_sketch_data_url",
+        "aerial_sketch_data_url",
+        "aerial_data_url",
+    ):
         value = str(st.session_state.get(key) or "").strip()
         if value.startswith("data:image"):
             return value
     return ""
+
+
+def _sketch_svg() -> str:
+    for key in ("sketch_svg", "kroky_svg", "asphalt_svg"):
+        value = str(st.session_state.get(key) or "").strip()
+        if "<svg" in value.lower():
+            return value
+    return ""
+
+
+def _legend_keys() -> list[str]:
+    keys = []
+    for index in range(1, 11):
+        text = str(st.session_state.get(f"legend_key_{index}") or "").strip()
+        if text:
+            keys.append(text)
+    return keys
 
 
 def _legal_texts() -> list[str]:
@@ -198,7 +221,8 @@ def build_case_from_session() -> dict[str, Any]:
             "reporter_phone": "",
             "location": str(_ss("p1_acc_location") or ""),
             "city": str(_ss("p1_dept_branch") or settings.get("department_name") or ""),
-            "road_name": "",
+            "road_name": str(_ss("sketch_road_name") or _ss("p1_acc_location") or ""),
+            "road_speed": str(_ss("p1_road_speed") or _ss("speed_p1_limit") or ""),
             "accident_date": str(_ss("p1_acc_date") or _ss("hijri_date") or ""),
             "accident_time": str(_ss("p1_acc_time") or ""),
             "accident_class": str(_ss("accident_nature") or _ss("p1_acc_type") or ""),
@@ -218,12 +242,17 @@ def build_case_from_session() -> dict[str, Any]:
         },
         "sketch": {
             "image_data_uri": _sketch_uri(),
+            "svg_markup": _sketch_svg(),
+            "legend_keys": _legend_keys(),
             "latitude": str(st.session_state.get("est_latitude") or ""),
             "longitude": str(st.session_state.get("est_longitude") or ""),
             "direction_v1": str(st.session_state.get("narrative_travel_direction") or ""),
             "direction_v2": "",
             "impact_point": str(st.session_state.get("narrative_impact_point") or ""),
             "notes": str(_ss("p1_acc_location") or ""),
+            "road_name": str(_ss("sketch_road_name") or _ss("p1_acc_location") or ""),
+            "road_speed": str(_ss("p1_road_speed") or _ss("speed_p1_limit") or ""),
+            "accident_number": str(_ss("p1_acc_number") or ""),
         },
         "parties": parties,
         "vehicles": vehicles,
@@ -253,7 +282,7 @@ def build_case_from_session() -> dict[str, Any]:
         "closing": {
             "show_investigator": bool(closing.get("show_investigator", True)),
             "show_unit_head": bool(closing.get("show_unit_head", True)),
-            "show_director": bool(closing.get("show_director", False)),
+            "show_director": bool(closing.get("show_director", True)),
             "close_date": closing.get("close_date") or str(_ss("p1_acc_date") or ""),
             "close_time": closing.get("close_time") or str(_ss("p1_acc_time") or ""),
             "notes": closing.get("notes") or "",
@@ -261,7 +290,7 @@ def build_case_from_session() -> dict[str, Any]:
         "meta": {
             "investigator_rank": str(_ss("officer_1_rank") or settings.get("investigator_rank") or ""),
             "investigator_name": str(_ss("officer_1_name") or settings.get("investigator_name") or ""),
-            "investigator_job": "مباشر الحادث",
+            "investigator_job": str(_ss("officer_report_title") or "ضابط الخفر"),
             "opened_date": str(_ss("p1_acc_date") or ""),
             "opened_time": str(_ss("p1_acc_time") or ""),
             "place": str(_ss("p1_acc_location") or settings.get("department_name") or ""),
@@ -302,5 +331,14 @@ def settings_for_print() -> dict[str, Any]:
     )
     settings["director_rank"] = str(
         st.session_state.get("manager_rank") or settings.get("director_rank") or ""
+    )
+    settings["investigator_job"] = str(
+        st.session_state.get("officer_report_title") or settings.get("investigator_job") or "ضابط الخفر"
+    )
+    settings["unit_head_job"] = str(
+        st.session_state.get("supervisor_report_title") or settings.get("unit_head_job") or "رئيس الحوادث"
+    )
+    settings["director_job"] = str(
+        st.session_state.get("manager_report_title") or settings.get("director_job") or "مدير القسم"
     )
     return settings

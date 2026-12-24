@@ -94,7 +94,7 @@ def officer_opening(case: dict[str, Any], settings: dict[str, Any], title: str) 
     meta = case.get("meta") or {}
     rank = meta.get("investigator_rank") or settings.get("investigator_rank") or ""
     name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
-    job = meta.get("investigator_job") or settings.get("investigator_job") or "مباشر الحادث"
+    job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
     date = meta.get("opened_date") or (case.get("report") or {}).get("accident_date") or "............... "
     time = meta.get("opened_time") or (case.get("report") or {}).get("accident_time") or "........"
     place = meta.get("place") or settings.get("department_name") or "قسم المرور"
@@ -117,37 +117,40 @@ def page_auth_lines(case: dict[str, Any], settings: dict[str, Any], extra_signer
     return lines
 
 
-def close_empty_lines(lines: list[str], closing_phrase: str, follow: bool = False) -> list[str]:
-    filled = list(lines[:LINES_PER_PAGE])
-    remaining = LINES_PER_PAGE - len(filled)
-    if remaining <= 0:
-        return filled[:LINES_PER_PAGE]
-    mark = "يتبع في الصفحة التالية" if follow else closing_phrase
-    bar = "ـ" * 18
-    filled.append(f"{bar} {mark} {bar}")
-    remaining -= 1
-    while remaining > 1:
-        filled.append("ـ" * 42)
-        remaining -= 1
-    if remaining == 1:
-        filled.append(closing_phrase if not follow else "يتبع...")
-    return filled[:LINES_PER_PAGE]
+def pad_lines(lines: list[str], count: int = LINES_PER_PAGE) -> list[str]:
+    filled = [str(item or "") for item in list(lines)[:count]]
+    while len(filled) < count:
+        filled.append("")
+    return filled
 
 
-def paginate_lines(lines: list[str], page_count: int, closing_phrase: str) -> list[list[str]]:
+def close_empty_lines(lines: list[str], closing_phrase: str = "", follow: bool = False) -> list[str]:
+    filled = [str(item or "") for item in list(lines)[:LINES_PER_PAGE]]
+    if closing_phrase and closing_phrase not in filled and len(filled) < LINES_PER_PAGE:
+        filled.append(closing_phrase)
+    return pad_lines(filled)
+
+
+def paginate_lines(lines: list[str], page_count: int, closing_phrase: str = "") -> list[list[str]]:
     pages: list[list[str]] = []
     cursor = 0
     total = len(lines)
     for index in range(page_count):
-        chunk = lines[cursor : cursor + LINES_PER_PAGE]
+        chunk = list(lines[cursor : cursor + LINES_PER_PAGE])
         cursor += len(chunk)
-        follow = cursor < total and index < page_count - 1
-        if len(chunk) < LINES_PER_PAGE:
-            chunk = close_empty_lines(chunk, closing_phrase, follow=False)
-        elif follow:
-            chunk = chunk[: LINES_PER_PAGE - 1] + [f"{'ـ' * 16} يتبع في الصفحة التالية {'ـ' * 16}"]
-        pages.append(chunk)
-    return pages
+        if index == page_count - 1 and closing_phrase and closing_phrase not in chunk:
+            if len(chunk) >= LINES_PER_PAGE:
+                chunk = chunk[: LINES_PER_PAGE - 1] + [closing_phrase]
+            else:
+                chunk.append(closing_phrase)
+        pages.append(pad_lines(chunk))
+        if cursor >= total and index < page_count - 1:
+            for _ in range(index + 1, page_count):
+                pages.append(pad_lines([]))
+            break
+    while len(pages) < page_count:
+        pages.append(pad_lines([]))
+    return pages[:page_count]
 
 
 def _css() -> str:
@@ -171,13 +174,13 @@ def _css() -> str:
         font-size: 15px; cursor: pointer; font-weight: 700;
     }
     .sheet-a4 { page: a4; width: 210mm; height: 297mm; margin: 8px auto; background: #fff;
-        position: relative; overflow: hidden; page-break-after: always; }
+        position: relative; overflow: hidden; box-sizing: border-box; page-break-after: always; }
     .sheet-a3 { page: a3; width: 420mm; height: 297mm; margin: 8px auto; background: #fff;
-        position: relative; overflow: hidden; page-break-after: always; direction: ltr; }
-    .sheet-a3 .slot { position: absolute; top: 0; width: 210mm; height: 297mm; overflow: hidden; }
+        position: relative; overflow: hidden; box-sizing: border-box; page-break-after: always; direction: ltr; }
+    .sheet-a3 .slot { position: absolute; top: 0; width: 210mm; height: 297mm; overflow: hidden; box-sizing: border-box; }
     .sheet-a3 .slot.left { left: 0; }
     .sheet-a3 .slot.right { left: 210mm; }
-    .face { width: 210mm; height: 297mm; position: relative; background: #fff; color: #111; overflow: hidden; }
+    .face { width: 210mm; height: 297mm; position: relative; background: #fff; color: #111; overflow: hidden; box-sizing: border-box; }
     .cover {
         padding-top: 10mm; padding-right: 18mm; padding-bottom: 8mm; padding-left: 12mm;
         direction: rtl;
@@ -221,30 +224,60 @@ def _css() -> str:
     .instructions p { margin: 0 0 2.2mm; text-align: justify; }
     .instructions ol { margin: 1mm 6mm 0 0; padding: 0 6mm 0 0; }
     .instructions li { margin: 0 0 1.4mm; text-align: justify; }
-    .lined-page { padding: 9mm 11mm 11mm; }
+    .lined-page { padding: 8mm 10mm 12mm; }
     .lined-frame {
-        border: 1.5px solid #111; height: 268mm; padding: 2.2mm 3mm 2mm;
-        display: flex; flex-direction: column;
+        border: 1.6px solid #111; height: 268mm; padding: 2mm 3mm 2mm;
+        display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
     }
-    .lines { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .lines {
+        flex: 0 0 auto; height: 244.8mm; display: flex; flex-direction: column;
+        background-image: repeating-linear-gradient(
+            to bottom,
+            transparent 0,
+            transparent calc(10.2mm - 0.25mm),
+            #222 calc(10.2mm - 0.25mm),
+            #222 10.2mm
+        );
+        background-size: 100% 10.2mm;
+        background-repeat: repeat;
+    }
     .ln {
-        flex: 1 1 0; border-bottom: 1px dotted #222; display: flex; align-items: flex-end;
-        font-size: 11.4pt; line-height: 1; padding: 0 1mm 0.55mm; overflow: hidden;
-        white-space: nowrap; color: #111;
+        height: 10.2mm; min-height: 10.2mm; max-height: 10.2mm;
+        line-height: 10.2mm; display: block; width: 100%;
+        font-size: 11.2pt; padding: 0 1.2mm; overflow: hidden;
+        white-space: nowrap; color: #111; box-sizing: border-box;
+        border: 0;
     }
-    .page-foot {
-        min-height: 14mm; padding-top: 1.2mm; font-size: 10.5pt; font-weight: 700;
-        display: flex; flex-direction: column; justify-content: flex-end; gap: 0.6mm;
+    .page-foot { display: none; }
+    .sign-row {
+        display: flex; flex-direction: row; direction: rtl;
+        justify-content: space-between; gap: 4mm;
+        margin-top: 1.5mm; min-height: 18mm;
     }
+    .sign-cell { flex: 1; text-align: center; font-size: 10pt; font-weight: 700; line-height: 1.35; }
     .page-num { position: absolute; bottom: 4.2mm; font-size: 13pt; font-weight: 800; }
     .page-num.odd { left: 12mm; }
     .page-num.even { right: 12mm; }
-    .sketch-box {
-        position: absolute; left: 16mm; right: 16mm; top: 78mm; height: 118mm;
-        border: 1px solid #111; background: rgba(255,255,255,0.92);
-        display: flex; align-items: center; justify-content: center; overflow: hidden;
+    .sketch-page { padding: 8mm 10mm 12mm; }
+    .sketch-frame {
+        border: 1.6px solid #111; height: 268mm; padding: 3mm;
+        display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
     }
-    .sketch-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .sketch-meta {
+        display: flex; flex-wrap: wrap; gap: 3mm 6mm; justify-content: space-between;
+        border-bottom: 1.2px solid #111; padding-bottom: 2mm; margin-bottom: 2mm;
+        font-size: 10.5pt; font-weight: 700;
+    }
+    .sketch-box {
+        flex: 1; border: 1.2px solid #111; background: #fff;
+        display: flex; align-items: center; justify-content: center; overflow: hidden;
+        min-height: 0;
+    }
+    .sketch-box img, .sketch-box svg { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .sketch-legend {
+        margin-top: 2mm; border-top: 1.2px solid #111; padding-top: 2mm;
+        font-size: 10pt; line-height: 1.45;
+    }
     .blank-face { background: #fff; }
     .back-cover { display: flex; flex-direction: column; align-items: center; }
     .back-cover .mid {
@@ -396,23 +429,43 @@ def face_back_cover() -> str:
     """
 
 
+def _signer_cells(settings: dict[str, Any], closing: dict[str, Any] | None = None) -> str:
+    closing = closing or {}
+    cells = []
+    specs = [
+        (closing.get("show_investigator", True), settings.get("investigator_job") or "ضابط الخفر", settings.get("investigator_rank"), settings.get("investigator_name")),
+        (closing.get("show_unit_head", True), settings.get("unit_head_job") or "رئيس الحوادث", settings.get("unit_head_rank"), settings.get("unit_head_name")),
+        (closing.get("show_director", True), settings.get("director_job") or "مدير القسم", settings.get("director_rank"), settings.get("director_name")),
+    ]
+    for show, job, rank, name in specs:
+        if not show:
+            continue
+        cells.append(
+            "<div class='sign-cell'>"
+            f"{esc(job)}<br>{esc(rank or '................')}<br>"
+            f"{esc(name or '................')}<br>التوقيع: ...................."
+            "</div>"
+        )
+    return f"<div class='sign-row'>{''.join(cells)}</div>" if cells else ""
+
+
 def face_lined(
     page_no: int,
     lines: list[str],
-    footer_lines: list[str],
+    footer_lines: list[str] | None = None,
     sketch_html: str = "",
+    signatures_html: str = "",
+    line_count: int = LINES_PER_PAGE,
 ) -> str:
-    padded = list(lines[:LINES_PER_PAGE])
-    while len(padded) < LINES_PER_PAGE:
-        padded.append("")
+    padded = pad_lines(lines, line_count)
     line_html = "".join(f'<div class="ln">{esc(line)}</div>' for line in padded)
-    footer_html = "".join(f"<div>{esc(item)}</div>" for item in footer_lines)
     num_class = "odd" if page_no % 2 else "even"
+    lines_style = f' style="height:{line_count * 10.2:.1f}mm"' if line_count != LINES_PER_PAGE else ""
     return f"""
     <div class="face lined-page">
       <div class="lined-frame">
-        <div class="lines">{line_html}</div>
-        <div class="page-foot">{footer_html}</div>
+        <div class="lines"{lines_style}>{line_html}</div>
+        {signatures_html}
       </div>
       {sketch_html}
       <div class="page-num {num_class}">{to_arabic_digits(page_no)}</div>
@@ -420,330 +473,236 @@ def face_lined(
     """
 
 
-def _opening_and_inspection_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
+def face_blank_lined(page_no: int) -> str:
+    return face_lined(page_no, [], line_count=LINES_PER_PAGE)
+
+
+def _security_number(cover: dict[str, Any]) -> str:
+    return "-".join(
+        [
+            str(cover.get("security_registry") or "......"),
+            str(cover.get("agency_code") or "...."),
+            str(cover.get("security_day") or ".."),
+            str(cover.get("security_month") or ".."),
+            str(cover.get("security_year") or ".."),
+        ]
+    )
+
+
+def _file_open_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
     report = case.get("report") or {}
     cover = case.get("cover") or {}
-    lines: list[str] = []
-    lines.append("محضر فتح ملف الاستدلال والبلاغ الأولي")
-    lines.extend(officer_opening(case, settings, "فتح ملف الاستدلال وتلقي البلاغ"))
+    meta = case.get("meta") or {}
+    parties = case.get("parties") or []
+    rank = meta.get("investigator_rank") or settings.get("investigator_rank") or ""
+    name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
+    job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
+    date = meta.get("opened_date") or report.get("accident_date") or "............"
+    time = meta.get("opened_time") or report.get("accident_time") or "........"
+    lines = ["محضر فتح ملف الاستدلال"]
+    lines.extend(
+        wrap_text(
+            f"إنه في يوم {date} الساعة {time}، فُتح ملف الاستدلال من قِبل {job} {rank} / {name}، "
+            f"وذلك لمباشرة إجراءات الاستدلال في الحادث المروري."
+        )
+    )
     lines.extend(
         wrap_text(
             f"رقم الحادث المروري: {ltr(cover.get('accident_number') or '...............')} — "
-            f"رقم الحالة الأمنية: {ltr((cover.get('security_registry') or '......') + '-' + (cover.get('agency_code') or '....') + '-' + (cover.get('security_day') or '..') + '-' + (cover.get('security_month') or '..') + '-' + (cover.get('security_year') or '..'))}"
+            f"رقم الحالة الأمنية: {ltr(_security_number(cover))}"
         )
     )
     lines.extend(
         wrap_text(
-            f"مصدر البلاغ: {report.get('report_source') or ''} — المبلّغ: {report.get('reporter_name') or ''} — "
-            f"الهاتف: {ltr(report.get('reporter_phone') or '')} — تاريخ البلاغ: {ltr(report.get('report_date') or '')} "
-            f"الساعة: {ltr(report.get('report_time') or '')}"
+            f"موجز البلاغ الأولي: ورد البلاغ بتاريخ {ltr(report.get('report_date') or date)} "
+            f"الساعة {ltr(report.get('report_time') or time)} ومصدره {report.get('report_source') or 'مباشرة ميدانية'}."
         )
     )
     lines.extend(
         wrap_text(
-            f"موقع الحادث: {report.get('city') or ''} / {report.get('road_name') or ''} / {report.get('location') or ''} — "
-            f"تاريخ الوقوع: {ltr(report.get('accident_date') or '')} الساعة {ltr(report.get('accident_time') or '')} — "
-            f"تصنيف الحادث: {report.get('accident_class') or ''}"
+            f"موقع الحادث: {report.get('city') or ''} / {report.get('road_name') or report.get('location') or ''} — "
+            f"تاريخ الوقوع {ltr(report.get('accident_date') or '')} الساعة {ltr(report.get('accident_time') or '')} — "
+            f"التصنيف: {report.get('accident_class') or ''}"
         )
     )
-    lines.extend(wrap_text(f"وصف البلاغ الأولي وكيفية العلم بالحادث: {report.get('narrative') or ''}"))
-    lines.append("محضر الانتقال والمعاينة الميدانية")
-    lines.extend(officer_opening(case, settings, "الانتقال والمعاينة الميدانية"))
-    lines.extend(
-        wrap_text(
-            f"حالة الطقس: {_join_list(report.get('weather'))} — حالة الطريق: {_join_list(report.get('road_condition'))} — "
-            f"الإنارة: {_join_list(report.get('lighting'))} — سطح الطريق: {report.get('road_surface') or ''}"
-        )
-    )
-    lines.extend(
-        wrap_text(
-            f"عدد المصابين: {to_arabic_digits(report.get('injuries_count') or 0)} — "
-            f"عدد الوفيات: {to_arabic_digits(report.get('deaths_count') or 0)} — "
-            f"تحريك المركبات قبل المباشرة: {'نعم' if report.get('vehicles_moved') else 'لا'}"
-        )
-    )
-    lines.extend(wrap_text(f"إجراءات السلامة في الموقع: {report.get('safety_measures') or ''}"))
-    lines.extend(wrap_text(f"ما تم العثور عليه من شهود: {report.get('witnesses_found') or ''}"))
-    lines.extend(wrap_text(f"المضبوطات: {report.get('seized_items') or 'لا يوجد'}"))
-    lines.extend(wrap_text(f"نتيجة المعاينة الميدانية: {report.get('inspection_notes') or ''}"))
+    if parties:
+        party_bits = []
+        for index, party in enumerate(parties, start=1):
+            party_bits.append(
+                f"الطرف ({to_arabic_digits(index)}) {party.get('role') or ''} / {party.get('name') or '................'}"
+            )
+        lines.extend(wrap_text("الأطراف لمباشرة إجراءات الاستدلال: " + " — ".join(party_bits)))
+    else:
+        lines.append("الأطراف: لم تُثبت بيانات الأطراف بعد.")
+    lines.extend(wrap_text(f"وصف البلاغ الأولي: {report.get('narrative') or report.get('inspection_notes') or ''}"))
+    lines.append(f"توقيع فاتح الملف ({job}): {rank} / {name}     التوقيع: ........................")
     return lines
 
 
-def _sketch_lines(case: dict[str, Any], settings: dict[str, Any]) -> tuple[list[str], str]:
-    sketch = case.get("sketch") or {}
+def _inspection_report_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
     report = case.get("report") or {}
-    lines = ["المخطط الكروكي الميداني للحادث"]
-    lines.extend(officer_opening(case, settings, "إعداد الرسم الكروكي"))
-    lines.extend(
-        wrap_text(
-            f"الموقع: {report.get('location') or ''} — الإحداثيات: خط العرض {ltr(sketch.get('latitude') or '..........')} "
-            f"/ خط الطول {ltr(sketch.get('longitude') or '..........')}"
-        )
-    )
-    lines.extend(
-        wrap_text(
-            f"اتجاه سير المركبة الأولى: {sketch.get('direction_v1') or '...............'} — "
-            f"اتجاه سير المركبة الثانية: {sketch.get('direction_v2') or '...............'}"
-        )
-    )
-    lines.extend(wrap_text(f"نقطة الالتقاء / الاصطدام: {sketch.get('impact_point') or ''}"))
-    lines.extend(wrap_text(f"ملاحظات الرسم الكروكي: {sketch.get('notes') or ''}"))
-    image = str(sketch.get("image_data_uri") or "")
-    if image.startswith("data:image"):
-        sketch_html = f'<div class="sketch-box"><img src="{esc(image)}" alt="الرسم الكروكي للحادث"></div>'
-        while len(lines) < 10:
-            lines.append("")
-        lines.append("موضع الرسم الكروكي موضح في الإطار أدناه وفق المعاينة الميدانية.")
-    else:
-        sketch_html = '<div class="sketch-box">موضع الرسم الكروكي الميداني</div>'
-        while len(lines) < 10:
-            lines.append("")
-        lines.append("يرفق الرسم الكروكي في الإطار المخصص بعد رفعه من تبويب الكروكي.")
-    return lines, sketch_html
-
-
-def _parties_vehicles_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
-    lines = ["محضر إثبات بيانات الأطراف والمركبات والرخص والتأمين والتلفيات"]
-    lines.extend(officer_opening(case, settings, "إثبات بيانات الأطراف والمركبات"))
+    opinion = case.get("technical_opinion") or {}
     parties = case.get("parties") or []
     vehicles = case.get("vehicles") or []
-    if not parties:
-        lines.append("لم تُثبت بيانات أطراف حتى تاريخه.")
-    for i, party in enumerate(parties, start=1):
+    lines = ["محضر البلاغ والانتقال والمعاينة والأسباب والنتائج"]
+    lines.extend(officer_opening(case, settings, "البلاغ والانتقال والمعاينة"))
+    lines.extend(
+        wrap_text(
+            f"البلاغ: تاريخ ورود البلاغ {ltr(report.get('report_date') or '')} "
+            f"الساعة {ltr(report.get('report_time') or '')} — المصدر: {report.get('report_source') or ''}"
+        )
+    )
+    lines.extend(
+        wrap_text(
+            f"الانتقال: وقت الانتقال للموقع {ltr(report.get('accident_time') or report.get('report_time') or '')} "
+            f"ومباشرته — الموقع الجغرافي: {report.get('location') or ''} / {report.get('road_name') or ''}"
+        )
+    )
+    lines.extend(
+        wrap_text(
+            f"حالة الطقس: {_join_list(report.get('weather'))} — الإضاءة: {_join_list(report.get('lighting'))} — "
+            f"طبيعة الطريق: {_join_list(report.get('road_condition')) or report.get('road_surface') or ''} — "
+            f"سرعة الطريق المحددة: {ltr(report.get('road_speed') or (case.get('sketch') or {}).get('road_speed') or '......')} كم/س"
+        )
+    )
+    lines.extend(wrap_text(f"المعاينة الميدانية للموقع والمركبات: {report.get('inspection_notes') or report.get('narrative') or ''}"))
+    for index, party in enumerate(parties, start=1):
         lines.extend(
             wrap_text(
-                f"الطرف ({to_arabic_digits(i)}): الصفة {party.get('role') or ''} — الاسم {party.get('name') or ''} — "
-                f"الهوية {ltr(party.get('id_number') or '')} — الجنسية {party.get('nationality') or ''} — "
-                f"الهاتف {ltr(party.get('phone') or '')} — الحالة الصحية {party.get('health_status') or ''}"
+                f"السائق/الطرف ({to_arabic_digits(index)}): {party.get('role') or ''} / {party.get('name') or ''} — "
+                f"الهوية {ltr(party.get('id_number') or '')} — الحالة الصحية {party.get('health_status') or ''}"
             )
         )
-        if party.get("role") == "سائق":
-            lines.extend(
-                wrap_text(
-                    f"رخصة القيادة: رقم {ltr(party.get('license_number') or '')} — النوع {party.get('license_type') or ''} — "
-                    f"العنوان {party.get('address') or ''}"
-                )
-            )
-    for i, vehicle in enumerate(vehicles, start=1):
+    for index, vehicle in enumerate(vehicles, start=1):
         lines.extend(
             wrap_text(
-                f"المركبة ({to_arabic_digits(i)}): اللوحة {ltr(vehicle.get('plate') or '')} — "
-                f"{vehicle.get('vehicle_type') or ''} {vehicle.get('make') or ''} {vehicle.get('model') or ''} "
-                f"{vehicle.get('year') or ''} اللون {vehicle.get('color') or ''} — المالك {vehicle.get('owner') or ''} — "
-                f"السائق {vehicle.get('driver_name') or ''}"
+                f"المركبة ({to_arabic_digits(index)}): اللوحة {ltr(vehicle.get('plate') or '')} — "
+                f"{vehicle.get('vehicle_type') or ''} — التلفيات: {vehicle.get('damages') or 'تُثبت حسب المعاينة'}"
             )
         )
+    lines.extend(wrap_text(f"أسباب الحادث وكيفية وقوعه: {opinion.get('how_occurred') or report.get('narrative') or ''}"))
+    lines.extend(wrap_text(f"الوصف الفني للأسباب: {opinion.get('causes') or report.get('narrative') or ''}"))
+    legal_texts = opinion.get("legal_texts") or []
+    if legal_texts:
+        lines.append("المواد النظامية المطبقة:")
+        for text in legal_texts:
+            lines.extend(wrap_text(text))
+    lines.append("تحديد المسؤولية ونسبتها:")
+    for item in opinion.get("liability") or []:
         lines.extend(
             wrap_text(
-                f"التأمين: {vehicle.get('insurance_company') or ''} وثيقة {ltr(vehicle.get('insurance_policy') or '')} "
-                f"الحالة {vehicle.get('insurance_status') or ''} الانتهاء {ltr(vehicle.get('insurance_expiry') or '')} — "
-                f"رخصة السير حتى {ltr(vehicle.get('registration_expiry') or '')}"
+                f"{item.get('party_name') or ''}: نسبة المسؤولية {item.get('percent')}٪ — "
+                f"{item.get('reasons') or item.get('cause_class') or ''}"
             )
         )
-        lines.extend(wrap_text(f"حصر التلفيات للمركبة ({to_arabic_digits(i)}): {vehicle.get('damages') or ''}"))
+    lines.extend(
+        wrap_text(
+            f"نتائج الحادث: الإصابات {to_arabic_digits(report.get('injuries_count') or 0)} — "
+            f"الوفيات {to_arabic_digits(report.get('deaths_count') or 0)} — "
+            f"التلفيات المادية وفق معاينة المركبات والموقع."
+        )
+    )
     return lines
+
+
+def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
+    sketch = case.get("sketch") or {}
+    report = case.get("report") or {}
+    cover = case.get("cover") or {}
+    accident_no = sketch.get("accident_number") or cover.get("accident_number") or "............"
+    road_name = sketch.get("road_name") or report.get("road_name") or report.get("location") or "............"
+    lat = sketch.get("latitude") or ".........."
+    lng = sketch.get("longitude") or ".........."
+    speed = sketch.get("road_speed") or report.get("road_speed") or "......"
+    svg = str(sketch.get("svg_markup") or "").strip()
+    image = str(sketch.get("image_data_uri") or "").strip()
+    if svg.lower().startswith("<svg") or "<svg" in svg.lower():
+        drawing = svg
+    elif image.startswith("data:image"):
+        drawing = f'<img src="{esc(image)}" alt="الرسم الكروكي الميداني للحادث">'
+    else:
+        drawing = "<div>يُدرج الرسم الكروكي بعد اعتماده من استوديو الكروكي.</div>"
+    legend_items = [str(item).strip() for item in (sketch.get("legend_keys") or []) if str(item).strip()]
+    if not legend_items:
+        legend_items = [
+            "المركبة الأولى (الطرف الأول)",
+            "المركبة الثانية (الطرف الثاني)",
+            "نقطة الاصطدام والالتقاء",
+            "اتجاه سير المركبات قبل الحادث",
+        ]
+    legend_html = " — ".join(
+        f"({to_arabic_digits(index)}) {esc(text)}" for index, text in enumerate(legend_items, start=1)
+    )
+    return f"""
+    <div class="face sketch-page">
+      <div class="sketch-frame">
+        <div class="sketch-meta">
+          <span>رقم الحادث: {esc(ltr(accident_no))}</span>
+          <span>اسم الطريق: {esc(road_name)}</span>
+          <span>الإحداثيات: {esc(ltr(lat))} / {esc(ltr(lng))}</span>
+          <span>سرعة الطريق: {esc(ltr(speed))} كم/س</span>
+        </div>
+        <div class="sketch-box">{drawing}</div>
+        <div class="sketch-legend"><strong>مفتاح الدلالات:</strong> {legend_html}</div>
+      </div>
+      <div class="page-num even">{to_arabic_digits(2)}</div>
+    </div>
+    """
 
 
 def _interrogation_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
-    lines = ["محاضر سماع الأقوال والاستجواب"]
+    lines: list[str] = []
     blocks = case.get("interrogations") or []
+    investigator = (
+        f"{(case.get('meta') or {}).get('investigator_rank') or settings.get('investigator_rank') or ''} / "
+        f"{(case.get('meta') or {}).get('investigator_name') or settings.get('investigator_name') or '................'}"
+    )
     if not blocks:
-        lines.extend(officer_opening(case, settings, "سماع الأقوال"))
-        lines.append("لم تُسمع أقوال حتى تاريخه.")
         return lines
     for block in blocks:
         name = block.get("party_name") or "المقر"
-        role = block.get("role") or ""
-        lines.append(f"محضر سماع أقوال {role} / {name}")
+        role = block.get("role") or "طرف"
+        lines.append(f"محضر تحقيق وسماع أقوال {role} / {name}")
         lines.extend(officer_opening(case, settings, f"سماع أقوال {name}"))
-        for item in block.get("qa") or []:
-            lines.extend(wrap_text(f"س: {item.get('q') or ''}"))
-            lines.extend(wrap_text(f"ج: {item.get('a') or ''}"))
-        lines.append(f"التوقيع / البصمة: ........................ ({name})")
-        lines.append("ـ" * 40)
-    return lines
-
-
-def _actions_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
-    actions = case.get("actions") or {}
-    lines = ["محضر الإجراءات الملحقة والمخاطبات"]
-    lines.extend(officer_opening(case, settings, "الإجراءات الملحقة والمخاطبات"))
-    flags = [
-        ("damage_estimate", "إحالة لتقدير الخسائر والتلفيات"),
-        ("medical_reports", "طلب التقارير الطبية"),
-        ("technical_inspection", "طلب الفحص الفني للمركبات"),
-        ("bail", "أخذ كفالة حضورية"),
-        ("temporary_detention", "توقيف مؤقت وفق المقتضى النظامي"),
-        ("waiver", "إثبات تنازل صاحب الحق الخاص"),
-    ]
-    selected = [label for key, label in flags if actions.get(key)]
-    if selected:
-        lines.extend(wrap_text("الإجراءات المتخذة: " + "، ".join(selected)))
-    else:
-        lines.append("لم تُتخذ إجراءات ملحقة إضافية خلاف ما أثبت في المحاضر السابقة.")
-    for i, letter in enumerate(actions.get("letters") or [], start=1):
-        if not any(str(letter.get(k) or "").strip() for k in ("title", "to", "body")):
-            continue
-        lines.extend(
-            wrap_text(
-                f"مخاطبة ({to_arabic_digits(i)}): {letter.get('title') or ''} — إلى {letter.get('to') or ''} — "
-                f"التاريخ {letter.get('date') or ''}"
-            )
-        )
-        lines.extend(wrap_text(letter.get("body") or ""))
-    lines.extend(wrap_text(f"ملاحظات الإجراءات الملحقة: {actions.get('notes') or ''}"))
-    return lines
-
-
-def _opinion_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
-    opinion = case.get("technical_opinion") or {}
-    report = case.get("report") or {}
-    lines = ["التقرير الفني النهائي وتحديد المسؤولية ونسبتها"]
-    lines.extend(officer_opening(case, settings, "إعداد التقرير الفني النهائي"))
-    lines.extend(wrap_text(f"كيفية وقوع الحادث: {opinion.get('how_occurred') or report.get('narrative') or ''}"))
-    lines.extend(wrap_text(f"أسباب الحادث: {opinion.get('causes') or ''}"))
-    lines.append("النصوص النظامية المستند إليها:")
-    legal_texts = opinion.get("legal_texts") or []
-    article_ids = opinion.get("legal_article_ids") or []
-    if legal_texts:
-        for text in legal_texts:
-            lines.extend(wrap_text(text))
-    elif article_ids:
-        for article_id in article_ids:
-            lines.extend(wrap_text(format_article(article_id)))
-    else:
-        lines.append("لم تُحدد مواد نظامية بعد.")
-    lines.append("تحديد المسؤولية ونسبتها:")
-    liability = opinion.get("liability") or []
-    if not liability:
-        lines.append("لم تُحدد نسب المسؤولية بعد.")
-    for item in liability:
-        lines.extend(
-            wrap_text(
-                f"الطرف {item.get('party_name') or ''}: نسبة المسؤولية {item.get('percent')}٪ — "
-                f"التصنيف: {item.get('cause_class') or ''} — التسبيب: {item.get('reasons') or ''}"
-            )
-        )
-    lines.extend(wrap_text(f"الرأي الفني: {opinion.get('opinion_text') or ''}"))
-    return lines
-
-
-def _index_and_close_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
-    closing = case.get("closing") or {}
-    actions = case.get("actions") or {}
-    lines = ["فهرس محتويات الملف والمرفقات"]
-    index_rows = [
-        ("محضر فتح الملف والبلاغ والمعاينة", "١ – ٢"),
-        ("المخطط الكروكي الميداني", "٣"),
-        ("بيانات الأطراف والمركبات والتلفيات", "٤ – ٥"),
-        ("محاضر سماع الأقوال والاستجواب", "٦ – ١١"),
-        ("الإجراءات الملحقة والمخاطبات", "١٢ – ١٣"),
-        ("التقرير الفني وتحديد المسؤولية ونسبتها", "١٤ – ١٥"),
-        ("الفهرس ومحضر إقفال الإجراءات", "١٦"),
-    ]
-    if actions.get("medical_reports"):
-        index_rows.append(("التقارير الطبية المرفقة", "١٢ – ١٣"))
-    if actions.get("damage_estimate"):
-        index_rows.append(("تقدير الخسائر والتلفيات", "١٢ – ١٣"))
-    if (case.get("sketch") or {}).get("image_data_uri"):
-        index_rows.append(("صورة الرسم الكروكي", "٣"))
-    for title, pages in index_rows:
-        lines.append(f"{title} ........ صفحة {pages}")
-    lines.append("محضر إقفال إجراءات الاستدلال والاعتماد")
-    lines.extend(officer_opening(case, settings, "إقفال إجراءات الاستدلال"))
-    close_date = closing.get("close_date") or (case.get("meta") or {}).get("opened_date") or "............"
-    close_time = closing.get("close_time") or "............"
-    lines.extend(
-        wrap_text(
-            f"أقفل ملف إجراءات الاستدلال في تمام الساعة {close_time} من تاريخ {close_date} "
-            f"بعد استكمال المحاضر والمرفقات وتحديد المسؤولية ونسبتها."
-        )
-    )
-    lines.extend(wrap_text(closing.get("notes") or ""))
-    signers = []
-    if closing.get("show_investigator", True):
-        signers.append(
-            (
-                settings.get("investigator_job") or "مباشر الحادث",
-                settings.get("investigator_rank") or "",
-                settings.get("investigator_name") or "",
-            )
-        )
-    if closing.get("show_unit_head"):
-        signers.append(
-            (
-                settings.get("unit_head_job") or "رئيس وحدة الحوادث",
-                settings.get("unit_head_rank") or "",
-                settings.get("unit_head_name") or "",
-            )
-        )
-    if closing.get("show_director"):
-        signers.append(
-            (
-                settings.get("director_job") or "مدير القسم",
-                settings.get("director_rank") or "",
-                settings.get("director_name") or "",
-            )
-        )
-    for job, rank, name in signers:
-        lines.append(f"{job}: {rank} / {name or '................'}     التوقيع: ........................")
+        for index, item in enumerate(block.get("qa") or [], start=1):
+            q_no = to_arabic_digits(index)
+            lines.extend(wrap_text(f"(س{q_no} / ج{q_no}) س{q_no}: {item.get('q') or ''}"))
+            lines.extend(wrap_text(f"ج{q_no}: {item.get('a') or ''}"))
+        lines.append(f"اسم المحقق: {investigator}")
+        lines.append(f"توقيع وبصمة الطرف ({name}): ........................")
     return lines
 
 
 def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
-    close_phrase_open = (
-        f"أقفل المحضر في تمام الساعة {(case.get('meta') or {}).get('opened_time') or '......'} "
-        f"بتاريخ {(case.get('meta') or {}).get('opened_date') or '..........'} بعد إثبات ما لزم."
-    )
     pages_html: list[str] = []
+    pages_html.append(face_lined(1, _file_open_lines(case, settings)))
+    pages_html.append(_sketch_page_html(case, settings))
 
-    open_pages = paginate_lines(
-        _opening_and_inspection_lines(case, settings),
-        2,
-        close_phrase_open,
-    )
-    for i, lines in enumerate(open_pages, start=1):
-        pages_html.append(face_lined(i, lines, page_auth_lines(case, settings)))
-
-    sketch_lines, sketch_html = _sketch_lines(case, settings)
-    sketch_page = close_empty_lines(sketch_lines, close_phrase_open)
-    pages_html.append(face_lined(3, sketch_page, page_auth_lines(case, settings), sketch_html=sketch_html))
-
-    party_pages = paginate_lines(_parties_vehicles_lines(case, settings), 2, close_phrase_open)
-    for offset, lines in enumerate(party_pages):
-        pages_html.append(face_lined(4 + offset, lines, page_auth_lines(case, settings)))
-
-    interrog_pages = paginate_lines(
-        _interrogation_lines(case, settings),
-        6,
-        (
-            f"أقفل محضر سماع الأقوال في تمام الساعة {(case.get('closing') or {}).get('close_time') or (case.get('meta') or {}).get('opened_time') or '......'} "
-            f"بتاريخ {(case.get('closing') or {}).get('close_date') or (case.get('meta') or {}).get('opened_date') or '..........'} "
-            "بعد تلاوته على المقر بما فيه."
-        ),
-    )
-    party_names = [str(p.get("name") or "") for p in (case.get("parties") or []) if p.get("name")]
-    for offset, lines in enumerate(interrog_pages):
-        pages_html.append(
-            face_lined(6 + offset, lines, page_auth_lines(case, settings, extra_signers=party_names[:2]))
+    inspection = _inspection_report_lines(case, settings)
+    page3 = inspection[:LINES_PER_PAGE]
+    rest = inspection[LINES_PER_PAGE:]
+    closing_phrase = "وحفظاً للواقع تم إعداد هذا المحضر وعليه جرى التوقيع ،،،"
+    page4_lines = [line for line in rest if line != closing_phrase][:19]
+    page4_lines.append(closing_phrase)
+    pages_html.append(face_lined(3, page3))
+    pages_html.append(
+        face_lined(
+            4,
+            page4_lines,
+            signatures_html=_signer_cells(settings, case.get("closing") or {}),
+            line_count=20,
         )
-
-    action_pages = paginate_lines(_actions_lines(case, settings), 2, close_phrase_open)
-    for offset, lines in enumerate(action_pages):
-        pages_html.append(face_lined(12 + offset, lines, page_auth_lines(case, settings)))
-
-    opinion_pages = paginate_lines(_opinion_lines(case, settings), 2, close_phrase_open)
-    for offset, lines in enumerate(opinion_pages):
-        pages_html.append(face_lined(14 + offset, lines, page_auth_lines(case, settings)))
-
-    index_page = close_empty_lines(
-        _index_and_close_lines(case, settings),
-        (
-            f"أقفل الملف في تمام الساعة {(case.get('closing') or {}).get('close_time') or '......'} "
-            f"بتاريخ {(case.get('closing') or {}).get('close_date') or '..........'}."
-        ),
     )
-    pages_html.append(face_lined(16, index_page, page_auth_lines(case, settings)))
+
+    interrog_lines = _interrogation_lines(case, settings)
+    cursor = 0
+    for page_no in range(5, 17):
+        chunk = interrog_lines[cursor : cursor + LINES_PER_PAGE]
+        cursor += len(chunk)
+        if chunk:
+            pages_html.append(face_lined(page_no, chunk))
+        else:
+            pages_html.append(face_blank_lined(page_no))
     return pages_html
 
 

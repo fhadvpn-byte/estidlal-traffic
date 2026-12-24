@@ -100,12 +100,19 @@ def _ensure_est_state() -> None:
         {
             "show_investigator": bool(settings.get("default_show_investigator", True)),
             "show_unit_head": bool(settings.get("default_show_unit_head", True)),
-            "show_director": bool(settings.get("default_show_director", False)),
+            "show_director": bool(settings.get("default_show_director", True)),
             "close_date": "",
             "close_time": "",
             "notes": "",
         },
     )
+    if not st.session_state.get("_est_signers_migrated"):
+        closing_now = dict(st.session_state.get("est_closing") or {})
+        closing_now["show_investigator"] = True
+        closing_now["show_unit_head"] = True
+        closing_now["show_director"] = True
+        st.session_state.est_closing = closing_now
+        st.session_state["_est_signers_migrated"] = True
     st.session_state.setdefault("est_print_mode", "a4")
     st.session_state.setdefault("est_latitude", "")
     st.session_state.setdefault("est_longitude", "")
@@ -313,18 +320,18 @@ def render_estidlal_file_tab() -> None:
 
     closing = dict(st.session_state.est_closing)
     closing["show_investigator"] = st.checkbox(
-        "إظهار مباشر الحادث في الاعتماد",
+        "إظهار ضابط الخفر في الاعتماد",
         value=bool(closing.get("show_investigator", True)),
         key="est_show_investigator",
     )
     closing["show_unit_head"] = st.checkbox(
-        "إظهار رئيس وحدة الحوادث في الاعتماد",
+        "إظهار رئيس الحوادث في الاعتماد",
         value=bool(closing.get("show_unit_head", True)),
         key="est_show_unit_head",
     )
     closing["show_director"] = st.checkbox(
         "إظهار مدير القسم في الاعتماد",
-        value=bool(closing.get("show_director", False)),
+        value=bool(closing.get("show_director", True)),
         key="est_show_director",
     )
     d1, d2 = st.columns(2)
