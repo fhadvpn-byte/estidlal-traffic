@@ -23,7 +23,6 @@ def format_article(article_id: str) -> str:
 
 ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 LINES_PER_PAGE = 24
-LINE_WRAP = 74
 
 INSTRUCTION_ITEMS = [
     "القيام بإجراءات السلامة اللازمة التي تكفل حماية مستخدمي الطريق جراء وقوع الحادث المروري.",
@@ -76,22 +75,24 @@ def _pad_boxes(value: Any, count: int, align: str = "right", fill_zeros: bool = 
     return cells
 
 
-def wrap_text(text: Any, width: int = LINE_WRAP) -> list[str]:
-    raw = " ".join(str(text or "").split())
-    if not raw:
-        return []
-    lines: list[str] = []
-    remaining = raw
-    while remaining:
-        if len(remaining) <= width:
-            lines.append(remaining)
-            break
-        cut = remaining.rfind(" ", 0, width + 1)
-        if cut <= 0:
-            cut = width
-        lines.append(remaining[:cut].strip())
-        remaining = remaining[cut:].strip()
-    return lines
+def prose_piece(value: Any) -> str:
+    """يفرغ النص في جملة واحدة دون قص وبدون أسطر جديدة."""
+    return " ".join(str(value or "").replace("\r", " ").replace("\n", " ").split())
+
+
+def join_prose(*parts: Any) -> str:
+    """يربط مقاطع المحضر بفواصل عربية في فقرة واحدة تملأ عرض السطر."""
+    pieces = [prose_piece(part) for part in parts]
+    pieces = [piece for piece in pieces if piece]
+    if not pieces:
+        return ""
+    merged = pieces[0]
+    for piece in pieces[1:]:
+        if merged[-1] in "،,.;:؛":
+            merged = f"{merged} {piece}"
+        else:
+            merged = f"{merged}، {piece}"
+    return merged
 
 
 def _join_list(values: Any) -> str:
@@ -105,7 +106,7 @@ def statement_opening(
     settings: dict[str, Any],
     title: str,
     capture: dict[str, Any] | None = None,
-) -> list[str]:
+) -> str:
     data = normalize_capture(capture)
     if data.get("place") != PLACE_HOSPITAL:
         return officer_opening(case, settings, f"سماع أقوال {title}")
@@ -124,10 +125,10 @@ def statement_opening(
         f"وذلك انتقالاً ميدانياً لاستكمال إجراءات الاستدلال. وبعد معاينة المصاب والتأكد من قدرته "
         f"الصحية على الإدلاء بأقواله،{bed_text} أفتح هذا المحضر وأثبت ما يلي:"
     )
-    return wrap_text(text)
+    return prose_piece(text)
 
 
-def officer_opening(case: dict[str, Any], settings: dict[str, Any], title: str) -> list[str]:
+def officer_opening(case: dict[str, Any], settings: dict[str, Any], title: str) -> str:
     meta = case.get("meta") or {}
     rank = meta.get("investigator_rank") or settings.get("investigator_rank") or ""
     name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
@@ -138,9 +139,9 @@ def officer_opening(case: dict[str, Any], settings: dict[str, Any], title: str) 
     mandate = meta.get("mandate") or "مباشرة حادث مروري واستكمال إجراءات الاستدلال"
     text = (
         f"إنه في يوم {date} الساعة {time} وبمقر/موقع {place}، أنا {rank} / {name} "
-        f"بصفتي {job}، وبناءً على {mandate}، أفتح هذا المحضر الخاص بـ{title}، وأثبت ما يلي:"
+        f"بصفتي {job}، وبناءً على {mandate}، أفتح هذا المحضر الخاص بـ {title}، وأثبت ما يلي:"
     )
-    return wrap_text(text)
+    return prose_piece(text)
 
 
 def page_auth_lines(case: dict[str, Any], settings: dict[str, Any], extra_signers: list[str] | None = None) -> list[str]:
@@ -155,39 +156,10 @@ def page_auth_lines(case: dict[str, Any], settings: dict[str, Any], extra_signer
 
 
 def pad_lines(lines: list[str], count: int = LINES_PER_PAGE) -> list[str]:
-    filled = [str(item or "") for item in list(lines)[:count]]
+    filled = [str(item or "") for item in lines]
     while len(filled) < count:
         filled.append("")
     return filled
-
-
-def close_empty_lines(lines: list[str], closing_phrase: str = "", follow: bool = False) -> list[str]:
-    filled = [str(item or "") for item in list(lines)[:LINES_PER_PAGE]]
-    if closing_phrase and closing_phrase not in filled and len(filled) < LINES_PER_PAGE:
-        filled.append(closing_phrase)
-    return pad_lines(filled)
-
-
-def paginate_lines(lines: list[str], page_count: int, closing_phrase: str = "") -> list[list[str]]:
-    pages: list[list[str]] = []
-    cursor = 0
-    total = len(lines)
-    for index in range(page_count):
-        chunk = list(lines[cursor : cursor + LINES_PER_PAGE])
-        cursor += len(chunk)
-        if index == page_count - 1 and closing_phrase and closing_phrase not in chunk:
-            if len(chunk) >= LINES_PER_PAGE:
-                chunk = chunk[: LINES_PER_PAGE - 1] + [closing_phrase]
-            else:
-                chunk.append(closing_phrase)
-        pages.append(pad_lines(chunk))
-        if cursor >= total and index < page_count - 1:
-            for _ in range(index + 1, page_count):
-                pages.append(pad_lines([]))
-            break
-    while len(pages) < page_count:
-        pages.append(pad_lines([]))
-    return pages[:page_count]
 
 
 def _css() -> str:
@@ -195,6 +167,7 @@ def _css() -> str:
     @page a4 { size: A4 portrait; margin: 0; }
     @page a3 { size: A3 landscape; margin: 0; }
     * { box-sizing: border-box; }
+    :root { --line-h: 10.2mm; }
     html, body {
         margin: 0; padding: 0; background: #d9d9d9; color: #111;
         font-family: "Traditional Arabic", "Sakkal Majalla", "Arial", "Tahoma", sans-serif;
@@ -263,30 +236,57 @@ def _css() -> str:
     .instructions li { margin: 0 0 1.4mm; text-align: justify; }
     .lined-page { padding: 8mm 10mm 12mm; }
     .lined-frame {
-        border: 1.6px solid #111; height: 268mm; padding: 2mm 3mm 2mm;
+        border: 1.6px solid #111; height: 268mm; padding: 2mm 0;
         display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
     }
-    .lines {
-        flex: 0 0 auto; height: 244.8mm; display: flex; flex-direction: column;
+    .lined-page-body {
+        width: 100% !important;
+        max-width: none !important;
+        box-sizing: border-box;
+        padding: 0 3mm;
+        height: calc(24 * var(--line-h));
+        overflow: hidden;
         background-image: repeating-linear-gradient(
             to bottom,
             transparent 0,
-            transparent calc(10.2mm - 0.25mm),
-            #222 calc(10.2mm - 0.25mm),
-            #222 10.2mm
+            transparent calc(var(--line-h) - 0.25mm),
+            #222 calc(var(--line-h) - 0.25mm),
+            #222 var(--line-h)
         );
-        background-size: 100% 10.2mm;
+        background-size: 100% var(--line-h);
         background-repeat: repeat;
     }
-    .ln {
-        height: 10.2mm; min-height: 10.2mm; max-height: 10.2mm;
-        line-height: 10.2mm; display: block; width: 100%;
-        font-size: 11.2pt; padding: 0 1.2mm; overflow: hidden;
-        white-space: nowrap; color: #111; box-sizing: border-box;
-        border: 0;
+    .lined-title {
+        display: block;
+        width: 100%;
+        height: var(--line-h);
+        line-height: var(--line-h);
+        margin: 0;
+        padding: 0;
+        text-align: center;
+        font-weight: 800;
+        font-size: 12pt;
+        color: #000;
+    }
+    .continuous-prose {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        direction: rtl !important;
+        text-align: justify !important;
+        text-justify: inter-word !important;
+        text-align-last: right !important;
+        line-height: var(--line-h) !important;
+        font-size: 11.2pt;
+        color: #000000 !important;
+        word-break: normal !important;
+        overflow-wrap: break-word !important;
+        white-space: normal !important;
     }
     .page-foot { display: none; }
-    .lines .auth-wrap { flex: 0 0 auto; width: 100%; }
+    .lined-page-body .auth-wrap { width: 100%; margin-top: 0; }
     .auth-wrap { margin-top: 1.4mm; }
     .auth-caption { font-size: 10pt; font-weight: 800; margin-bottom: 1mm; text-align: right; }
     .auth-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -508,74 +508,37 @@ def _signer_cells(settings: dict[str, Any], closing: dict[str, Any] | None = Non
     return f"<div class='sign-row'>{''.join(cells)}</div>" if cells else ""
 
 
-def face_lined(
+def face_lined_shell(
     page_no: int,
-    lines: list[str],
-    footer_lines: list[str] | None = None,
-    sketch_html: str = "",
+    flow_id: str,
+    role: str,
+    inner: str = "",
     signatures_html: str = "",
-    line_count: int = LINES_PER_PAGE,
+    marker: str = "",
 ) -> str:
-    padded = pad_lines(lines, line_count)
-    line_html = "".join(f'<div class="ln">{esc(line)}</div>' for line in padded)
     num_class = "odd" if page_no % 2 else "even"
-    lines_style = f' style="height:{line_count * 10.2:.1f}mm"' if line_count != LINES_PER_PAGE else ""
     return f"""
     <div class="face lined-page">
       <div class="lined-frame">
-        <div class="lines"{lines_style}>{line_html}</div>
+        <div class="lined-page-body" data-flow="{esc(flow_id)}" data-flow-role="{esc(role)}" data-flow-order="{page_no}">
+          {inner}
+        </div>
         {signatures_html}
       </div>
-      {sketch_html}
+      {marker}
       <div class="page-num {num_class}">{to_arabic_digits(page_no)}</div>
     </div>
     """
+
+
+def face_prose(page_no: int, flow_id: str, title: str, prose: str, role: str = "source", signatures_html: str = "") -> str:
+    title_html = f'<div class="lined-title">{esc(title)}</div>' if title and role == "source" else ""
+    prose_html = f'<div class="continuous-prose">{esc(prose)}</div>' if prose and role == "source" else ""
+    return face_lined_shell(page_no, flow_id, role, title_html + prose_html, signatures_html)
 
 
 def face_blank_lined(page_no: int) -> str:
-    return face_lined(page_no, [], line_count=LINES_PER_PAGE)
-
-
-AUTH_UNITS = 6
-
-
-def face_statement_flow(
-    page_no: int,
-    items: list[dict[str, Any]],
-    case: dict[str, Any],
-    settings: dict[str, Any],
-) -> str:
-    parts: list[str] = []
-    line_count = 0
-    auth_count = 0
-    for item in items:
-        if item.get("type") == "auth":
-            block = item.get("block") or {}
-            parts.append(
-                live_auth_table(
-                    str(block.get("auth_name") or ""),
-                    str(block.get("auth_id") or ""),
-                    settings,
-                    case,
-                    str(block.get("caption") or "توثيق الإقرار"),
-                    block.get("capture"),
-                )
-            )
-            auth_count += 1
-            continue
-        parts.append(f'<div class="ln">{esc(item.get("text") or "")}</div>')
-        line_count += 1
-    pad = max(0, LINES_PER_PAGE - line_count - (auth_count * AUTH_UNITS))
-    parts.extend('<div class="ln"></div>' for _ in range(pad))
-    num_class = "odd" if page_no % 2 else "even"
-    return f"""
-    <div class="face lined-page">
-      <div class="lined-frame">
-        <div class="lines">{''.join(parts)}</div>
-      </div>
-      <div class="page-num {num_class}">{to_arabic_digits(page_no)}</div>
-    </div>
-    """
+    return face_lined_shell(page_no, f"blank-{page_no}", "source")
 
 
 def _security_number(cover: dict[str, Any]) -> str:
@@ -590,7 +553,7 @@ def _security_number(cover: dict[str, Any]) -> str:
     )
 
 
-def _file_open_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
+def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
     report = case.get("report") or {}
     cover = case.get("cover") or {}
     meta = case.get("meta") or {}
@@ -600,94 +563,82 @@ def _file_open_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str
     job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
     date = meta.get("opened_date") or report.get("accident_date") or "............"
     time = meta.get("opened_time") or report.get("accident_time") or "........"
-    lines = ["محضر فتح ملف الاستدلال"]
-    lines.extend(
-        wrap_text(
-            f"إنه في يوم {date} الساعة {time}، فُتح ملف الاستدلال من قِبل {job} {rank} / {name}، "
-            f"وذلك لمباشرة إجراءات الاستدلال في الحادث المروري."
-        )
-    )
-    lines.extend(
-        wrap_text(
-            f"رقم الحادث المروري: {ltr(cover.get('accident_number') or '...............')} — "
-            f"رقم الحالة الأمنية: {ltr(_security_number(cover))}"
-        )
-    )
-    lines.extend(
-        wrap_text(
-            f"موجز البلاغ الأولي: ورد البلاغ بتاريخ {ltr(report.get('report_date') or date)} "
-            f"الساعة {ltr(report.get('report_time') or time)} ومصدره {report.get('report_source') or 'مباشرة ميدانية'}."
-        )
-    )
-    lines.extend(
-        wrap_text(
-            f"موقع الحادث: {report.get('city') or ''} / {report.get('road_name') or report.get('location') or ''} — "
-            f"تاريخ الوقوع {ltr(report.get('accident_date') or '')} الساعة {ltr(report.get('accident_time') or '')} — "
-            f"التصنيف: {report.get('accident_class') or ''}"
-        )
-    )
     if parties:
-        party_bits = []
-        for index, party in enumerate(parties, start=1):
-            party_bits.append(
-                f"الطرف ({to_arabic_digits(index)}) {party.get('role') or ''} / {party.get('name') or '................'}"
-            )
-        lines.extend(wrap_text("الأطراف لمباشرة إجراءات الاستدلال: " + " — ".join(party_bits)))
+        party_bits = [
+            f"الطرف ({to_arabic_digits(index)}) {party.get('role') or ''} / {party.get('name') or '................'}"
+            for index, party in enumerate(parties, start=1)
+        ]
+        parties_text = "والأطراف لمباشرة إجراءات الاستدلال هم " + "، ".join(party_bits)
     else:
-        lines.append("الأطراف: لم تُثبت بيانات الأطراف بعد.")
-    lines.extend(wrap_text(f"وصف البلاغ الأولي: {report.get('narrative') or report.get('inspection_notes') or ''}"))
-    lines.append(f"توقيع فاتح الملف ({job}): {rank} / {name}     التوقيع: ........................")
-    return lines
+        parties_text = "ولم تُثبت بيانات الأطراف بعد"
+    return join_prose(
+        f"إنه في يوم {date} الساعة {time} فُتح ملف الاستدلال من قِبل {job} {rank} / {name} وذلك لمباشرة إجراءات الاستدلال في الحادث المروري",
+        f"ورقم الحادث المروري {ltr(cover.get('accident_number') or '...............')} ورقم الحالة الأمنية {ltr(_security_number(cover))}",
+        (
+            f"وموجز البلاغ الأولي أنه ورد البلاغ بتاريخ {ltr(report.get('report_date') or date)} "
+            f"الساعة {ltr(report.get('report_time') or time)} ومصدره {report.get('report_source') or 'مباشرة ميدانية'}"
+        ),
+        (
+            f"وموقع الحادث {report.get('city') or ''} / {report.get('road_name') or report.get('location') or ''} "
+            f"وتاريخ الوقوع {ltr(report.get('accident_date') or '')} الساعة {ltr(report.get('accident_time') or '')} "
+            f"والتصنيف {report.get('accident_class') or ''}"
+        ),
+        parties_text,
+        f"ووصف البلاغ الأولي {report.get('narrative') or report.get('inspection_notes') or ''}",
+        f"وتوقيع فاتح الملف ({job}) {rank} / {name}",
+    )
 
 
-def _inspection_report_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
+def _inspection_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
     report = case.get("report") or {}
     parties = case.get("parties") or []
     vehicles = case.get("vehicles") or []
-    lines = ["محضر البلاغ والانتقال والمعاينة والأسباب والنتائج"]
-    lines.extend(officer_opening(case, settings, "البلاغ والانتقال والمعاينة"))
-    lines.extend(
-        wrap_text(
-            f"البلاغ: تاريخ ورود البلاغ {ltr(report.get('report_date') or '')} "
-            f"الساعة {ltr(report.get('report_time') or '')} — المصدر: {report.get('report_source') or ''}"
+    opinion = case.get("technical_opinion") or {}
+    party_bits = [
+        (
+            f"السائق/الطرف ({to_arabic_digits(index)}) {party.get('role') or ''} / {party.get('name') or ''} "
+            f"وهويته {ltr(party.get('id_number') or '')} وحالته الصحية {party.get('health_status') or ''}"
         )
+        for index, party in enumerate(parties, start=1)
+    ]
+    vehicle_bits = [
+        (
+            f"المركبة ({to_arabic_digits(index)}) لوحتها {ltr(vehicle.get('plate') or '')} "
+            f"ونوعها {vehicle.get('vehicle_type') or ''} وتلفياتها {vehicle.get('damages') or 'تُثبت حسب المعاينة'}"
+        )
+        for index, vehicle in enumerate(vehicles, start=1)
+    ]
+    liability_bits = []
+    for item in opinion.get("liability") or []:
+        liability_bits.append(
+            f"{item.get('party_name') or ''} بنسبة {to_arabic_digits(item.get('percent') or 0)}٪ {item.get('reasons') or ''}"
+        )
+    return join_prose(
+        officer_opening(case, settings, "البلاغ والانتقال والمعاينة"),
+        (
+            f"البلاغ تاريخ ورود البلاغ {ltr(report.get('report_date') or '')} "
+            f"الساعة {ltr(report.get('report_time') or '')} والمصدر {report.get('report_source') or ''}"
+        ),
+        (
+            f"والانتقال وقت الانتقال للموقع {ltr(report.get('accident_time') or report.get('report_time') or '')} "
+            f"ومباشرته والموقع الجغرافي {report.get('location') or ''} / {report.get('road_name') or ''}"
+        ),
+        (
+            f"وحالة الطقس {_join_list(report.get('weather'))} والإضاءة {_join_list(report.get('lighting'))} "
+            f"وطبيعة الطريق {_join_list(report.get('road_condition')) or report.get('road_surface') or ''} "
+            f"وسرعة الطريق المحددة {ltr(report.get('road_speed') or (case.get('sketch') or {}).get('road_speed') or '......')} كم/س"
+        ),
+        f"والمعاينة الميدانية للموقع والمركبات {report.get('inspection_notes') or report.get('narrative') or ''}",
+        "والأطراف " + "، ".join(party_bits) if party_bits else "",
+        "والمركبات والتلفيات " + "، ".join(vehicle_bits) if vehicle_bits else "",
+        f"وأسباب الحادث {opinion.get('causes') or ''} والمسؤولية " + "، ".join(liability_bits),
+        (
+            f"ونتائج الحادث الإصابات {to_arabic_digits(report.get('injuries_count') or 0)} "
+            f"والوفيات {to_arabic_digits(report.get('deaths_count') or 0)} "
+            f"والتلفيات المادية وفق معاينة المركبات والموقع"
+        ),
+        "وحفظاً للواقع تم إعداد هذا المحضر وعليه جرى التوقيع ،،،",
     )
-    lines.extend(
-        wrap_text(
-            f"الانتقال: وقت الانتقال للموقع {ltr(report.get('accident_time') or report.get('report_time') or '')} "
-            f"ومباشرته — الموقع الجغرافي: {report.get('location') or ''} / {report.get('road_name') or ''}"
-        )
-    )
-    lines.extend(
-        wrap_text(
-            f"حالة الطقس: {_join_list(report.get('weather'))} — الإضاءة: {_join_list(report.get('lighting'))} — "
-            f"طبيعة الطريق: {_join_list(report.get('road_condition')) or report.get('road_surface') or ''} — "
-            f"سرعة الطريق المحددة: {ltr(report.get('road_speed') or (case.get('sketch') or {}).get('road_speed') or '......')} كم/س"
-        )
-    )
-    lines.extend(wrap_text(f"المعاينة الميدانية للموقع والمركبات: {report.get('inspection_notes') or report.get('narrative') or ''}"))
-    for index, party in enumerate(parties, start=1):
-        lines.extend(
-            wrap_text(
-                f"السائق/الطرف ({to_arabic_digits(index)}): {party.get('role') or ''} / {party.get('name') or ''} — "
-                f"الهوية {ltr(party.get('id_number') or '')} — الحالة الصحية {party.get('health_status') or ''}"
-            )
-        )
-    for index, vehicle in enumerate(vehicles, start=1):
-        lines.extend(
-            wrap_text(
-                f"المركبة ({to_arabic_digits(index)}): اللوحة {ltr(vehicle.get('plate') or '')} — "
-                f"{vehicle.get('vehicle_type') or ''} — التلفيات: {vehicle.get('damages') or 'تُثبت حسب المعاينة'}"
-            )
-        )
-    lines.extend(
-        wrap_text(
-            f"نتائج الحادث: الإصابات {to_arabic_digits(report.get('injuries_count') or 0)} — "
-            f"الوفيات {to_arabic_digits(report.get('deaths_count') or 0)} — "
-            f"التلفيات المادية وفق معاينة المركبات والموقع."
-        )
-    )
-    return lines
 
 
 def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
@@ -788,112 +739,55 @@ def live_auth_table(
     """
 
 
-def _statement_blocks(case: dict[str, Any], settings: dict[str, Any]) -> list[dict[str, Any]]:
-    blocks: list[dict[str, Any]] = []
+def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
+    parts: list[str] = []
     interrogations, _changed = normalize_interrogation_blocks(case.get("interrogations") or [])
     for block in interrogations:
         name = block.get("party_name") or "المقر"
         role = block.get("role") or "طرف"
         capture = normalize_capture(block.get("capture"))
-        lines = [f"محضر تحقيق وسماع أقوال {role} / {name}"]
-        lines.extend(statement_opening(case, settings, name, capture))
-        for line in capture_context_lines(capture):
-            lines.extend(wrap_text(line) or [line])
-        if block.get("scenario"):
-            lines.append(f"سيناريو التحقيق: {block.get('scenario')}")
+        opening = join_prose(
+            statement_opening(case, settings, name, capture),
+            *capture_context_lines(capture),
+            f"وسيناريو التحقيق {block.get('scenario')}" if block.get("scenario") else "",
+        )
+        parts.append(f'<div class="lined-title">{esc(f"محضر تحقيق وسماع أقوال {role} / {name}")}</div>')
+        parts.append(f'<div class="continuous-prose">{esc(opening)}</div>')
         for index, item in enumerate(block.get("qa") or [], start=1):
             q_no = to_arabic_digits(index)
-            question = str(item.get("q") or "").strip()
-            answer = str(item.get("a") or "").strip()
-            lines.extend(wrap_text(f"س{q_no}: {question}") or [f"س{q_no}:"])
-            answer_lines = wrap_text(f"ج{q_no}: {answer}") if answer else [f"ج{q_no}:"]
-            lines.extend(answer_lines)
-        blocks.append(
-            {
-                "lines": lines,
-                "auth_name": name,
-                "auth_id": str(block.get("party_id") or ""),
-                "caption": f"توثيق محضر تحقيق {role} / {name}",
-                "capture": capture,
-            }
+            question = prose_piece(item.get("q") or "")
+            answer = prose_piece(item.get("a") or "")
+            parts.append(f'<div class="continuous-prose qa-line">{esc(f"س{q_no}: {question}")}</div>')
+            parts.append(f'<div class="continuous-prose qa-line">{esc(f"ج{q_no}: {answer}")}</div>')
+        parts.append(
+            live_auth_table(
+                str(name),
+                str(block.get("party_id") or ""),
+                settings,
+                case,
+                f"توثيق محضر تحقيق {role} / {name}",
+                capture,
+            )
         )
     for item in declaration_print_blocks(case.get("declarations") or {}):
-        lines = [item.get("title") or "إقرار"]
-        for raw in item.get("lines") or []:
-            lines.extend(wrap_text(raw) or [str(raw)])
-        blocks.append(
-            {
-                "lines": lines,
-                "auth_name": item.get("party_name") or "",
-                "auth_id": item.get("party_id") or "",
-                "caption": f"توثيق {item.get('title') or 'الإقرار'}",
-                "capture": normalize_capture(item.get("capture")),
-            }
+        title = str(item.get("title") or "إقرار")
+        body = join_prose(*(item.get("lines") or []))
+        parts.append(f'<div class="lined-title">{esc(title)}</div>')
+        parts.append(f'<div class="continuous-prose">{esc(body)}</div>')
+        parts.append(
+            live_auth_table(
+                str(item.get("party_name") or ""),
+                str(item.get("party_id") or ""),
+                settings,
+                case,
+                f"توثيق {title}",
+                normalize_capture(item.get("capture")),
+            )
         )
-    return blocks
+    return "".join(parts)
 
 
-def _page_units(items: list[dict[str, Any]]) -> int:
-    total = 0
-    for item in items:
-        total += AUTH_UNITS if item.get("type") == "auth" else 1
-    return total
-
-
-def _flow_statement_pages(blocks: list[dict[str, Any]], start_page: int, end_page: int) -> dict[int, dict[str, Any]]:
-    pages = {page_no: {"items": []} for page_no in range(start_page, end_page + 1)}
-    page_no = start_page
-
-    def room_on(current: int) -> int:
-        return LINES_PER_PAGE - _page_units(pages[current]["items"])
-
-    for block in blocks:
-        pending = list(block.get("lines") or [])
-        auth_placed = False
-        while page_no <= end_page and (pending or not auth_placed):
-            room = room_on(page_no)
-            if room <= 0:
-                page_no += 1
-                continue
-            if not pending and AUTH_UNITS <= room:
-                pages[page_no]["items"].append({"type": "auth", "block": block})
-                auth_placed = True
-                if room_on(page_no) <= 1:
-                    page_no += 1
-                break
-            if pending and len(pending) + AUTH_UNITS <= room:
-                for line in pending:
-                    pages[page_no]["items"].append({"type": "line", "text": line})
-                pages[page_no]["items"].append({"type": "auth", "block": block})
-                pending = []
-                auth_placed = True
-                if room_on(page_no) <= 1:
-                    page_no += 1
-                break
-            if pending:
-                take = min(len(pending), room)
-                if take <= 0:
-                    page_no += 1
-                    continue
-                for line in pending[:take]:
-                    pages[page_no]["items"].append({"type": "line", "text": line})
-                pending = pending[take:]
-                page_no += 1
-                continue
-            page_no += 1
-        if (pending or not auth_placed) and page_no > end_page:
-            last_items = pages[end_page]["items"]
-            space = max(0, LINES_PER_PAGE - AUTH_UNITS - _page_units(last_items))
-            if pending and space:
-                for line in pending[:space]:
-                    last_items.append({"type": "line", "text": line})
-            if not any(item.get("type") == "auth" and item.get("block") is block for item in last_items):
-                last_items.append({"type": "auth", "block": block})
-            break
-    return pages
-
-
-def _opinion_referral_lines(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
+def _opinion_referral_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
     opinion = case.get("technical_opinion") or {}
     review = case.get("chief_review") or {}
     meta = case.get("meta") or {}
@@ -901,83 +795,88 @@ def _opinion_referral_lines(case: dict[str, Any], settings: dict[str, Any]) -> l
     destination = str(review.get("destination") or "النيابة العامة")
     detail = str(review.get("destination_detail") or "").strip()
     target = destination if not detail else f"{destination} — {detail}"
-    lines = ["محضر الرأي الفني النهائي وتحديد المسؤولية ونسبتها"]
     rank = settings.get("unit_head_rank") or ""
     name = settings.get("unit_head_name") or meta.get("unit_head_name") or "................"
-    lines.extend(
-        wrap_text(
-            f"بعد دراسة ملف الاستدلال رقم {ltr(cover.get('accident_number') or '...............')}، "
-            f"أثبت رئيس الحوادث {rank} / {name} الرأي الفني التالي:"
-        )
-    )
-    lines.extend(wrap_text(f"الرأي الفني النهائي: {review.get('opinion_text') or opinion.get('opinion_text') or ''}"))
-    lines.extend(wrap_text(f"أسباب الحادث: {review.get('causes') or opinion.get('causes') or ''}"))
     legal = str(review.get("legal_texts") or "").strip()
     if not legal:
         legal = " ".join(str(item) for item in (opinion.get("legal_texts") or []) if str(item).strip())
-    lines.extend(wrap_text(f"المواد النظامية بنصها: {legal}"))
     liability = str(review.get("liability_text") or "").strip()
     if not liability:
         bits = []
         for item in opinion.get("liability") or []:
             bits.append(
-                f"{item.get('party_name') or ''}: نسبة المسؤولية {item.get('percent')}٪ — {item.get('reasons') or ''}"
+                f"{item.get('party_name') or ''} نسبة المسؤولية {to_arabic_digits(item.get('percent') or 0)}٪ {item.get('reasons') or ''}"
             )
-        liability = " ".join(bits)
-    lines.extend(wrap_text(f"تحديد المسؤولية ونسبتها: {liability}"))
-    lines.append("محضر الإحالة الرسمي")
-    lines.extend(
-        wrap_text(
-            f"يُحال هذا الملف إلى {target} لاستكمال ما يلزم نظاماً، "
-            "وذلك بعد اعتماد رئيس الحوادث ومدير القسم."
-        )
+        liability = "، ".join(bits)
+    return join_prose(
+        (
+            f"بعد دراسة ملف الاستدلال رقم {ltr(cover.get('accident_number') or '...............')} "
+            f"أثبت رئيس الحوادث {rank} / {name} الرأي الفني التالي"
+        ),
+        f"والرأي الفني النهائي {review.get('opinion_text') or opinion.get('opinion_text') or ''}",
+        f"وأسباب الحادث {review.get('causes') or opinion.get('causes') or ''}",
+        f"والمواد النظامية بنصها {legal}",
+        f"وتحديد المسؤولية ونسبتها {liability}",
+        f"ويُحال هذا الملف إلى {target} لاستكمال ما يلزم نظاماً وذلك بعد اعتماد رئيس الحوادث ومدير القسم",
+        f"وتوقيع رئيس الحوادث {settings.get('unit_head_rank') or ''} / {settings.get('unit_head_name') or '................'}",
+        f"واعتماد مدير القسم {settings.get('director_rank') or ''} / {settings.get('director_name') or '................'}",
     )
-    lines.append(
-        f"توقيع رئيس الحوادث: {settings.get('unit_head_rank') or ''} / {settings.get('unit_head_name') or '................'}"
-    )
-    lines.append(
-        f"اعتماد مدير القسم: {settings.get('director_rank') or ''} / {settings.get('director_name') or '................'}"
-    )
-    return lines
 
 
 def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
     pages_html: list[str] = []
-    pages_html.append(face_lined(1, _file_open_lines(case, settings)))
+    pages_html.append(
+        face_prose(1, "file-open", "محضر فتح ملف الاستدلال", _file_open_prose(case, settings))
+    )
     pages_html.append(_sketch_page_html(case, settings))
 
-    inspection = _inspection_report_lines(case, settings)
-    page3 = inspection[:LINES_PER_PAGE]
-    rest = inspection[LINES_PER_PAGE:]
-    closing_phrase = "وحفظاً للواقع تم إعداد هذا المحضر وعليه جرى التوقيع ،،،"
-    page4_lines = [line for line in rest if line != closing_phrase][:19]
-    page4_lines.append(closing_phrase)
-    pages_html.append(face_lined(3, page3))
     pages_html.append(
-        face_lined(
+        face_prose(
+            3,
+            "inspection",
+            "محضر البلاغ والانتقال والمعاينة والأسباب والنتائج",
+            _inspection_prose(case, settings),
+        )
+    )
+    pages_html.append(
+        face_prose(
             4,
-            page4_lines,
+            "inspection",
+            "",
+            "",
+            role="continue",
             signatures_html=_signer_cells(settings, case.get("closing") or {}),
-            line_count=20,
         )
     )
 
-    statement_pages = _flow_statement_pages(_statement_blocks(case, settings), 5, 14)
-    for page_no in range(5, 15):
-        packed = statement_pages[page_no]
-        items = packed.get("items") or []
-        if items:
-            pages_html.append(face_statement_flow(page_no, items, case, settings))
-        else:
-            pages_html.append(face_blank_lined(page_no))
+    statement_marker = "<!-- محضر تحقيق إقرار محضر استلام -->"
+    pages_html.append(
+        face_lined_shell(
+            5,
+            "statements",
+            "source",
+            _statement_source_html(case, settings),
+            marker=statement_marker,
+        )
+    )
+    for page_no in range(6, 15):
+        pages_html.append(
+            face_lined_shell(page_no, "statements", "continue", marker=statement_marker)
+        )
 
     workflow = case.get("workflow") or {}
     review = case.get("chief_review") or {}
     chief_ready = bool(review.get("approved")) or workflow.get("status") == FILE_STATUS_APPROVED
     if chief_ready:
-        opinion_lines = _opinion_referral_lines(case, settings)
-        pages_html.append(face_lined(15, opinion_lines[:LINES_PER_PAGE]))
-        pages_html.append(face_lined(16, opinion_lines[LINES_PER_PAGE:]))
+        pages_html.append(
+            face_prose(
+                15,
+                "opinion",
+                "محضر الرأي الفني وتحديد المسؤولية ونسبتها والإحالة",
+                _opinion_referral_prose(case, settings),
+            )
+        )
+        pages_html.append(face_prose(16, "opinion", "", "", role="continue"))
     else:
         pages_html.append(face_blank_lined(15))
         pages_html.append(face_blank_lined(16))
@@ -1018,6 +917,83 @@ def _document(title: str, body: str, page_css_name: str) -> str:
   {body}
   <script>
     (function () {{
+      function flowLinedPages() {{
+        var ids = {{}};
+        document.querySelectorAll("[data-flow]").forEach(function (body) {{
+          ids[body.getAttribute("data-flow")] = true;
+        }});
+        Object.keys(ids).forEach(function (flowId) {{
+          var bodies = Array.prototype.slice.call(document.querySelectorAll('[data-flow="' + flowId + '"]'));
+          bodies.sort(function (a, b) {{
+            return Number(a.getAttribute("data-flow-order") || 0) - Number(b.getAttribute("data-flow-order") || 0);
+          }});
+          if (bodies.length < 2) {{
+            var only = bodies[0];
+            if (only && only.scrollHeight > only.clientHeight + 1) {{
+              only.style.overflow = "visible";
+              var onlyFrame = only.closest(".lined-frame");
+              if (onlyFrame) onlyFrame.style.overflow = "visible";
+            }}
+            return;
+          }}
+          var queue = [];
+          bodies.forEach(function (body) {{
+            Array.prototype.forEach.call(body.children, function (node) {{ queue.push(node); }});
+            body.innerHTML = "";
+          }});
+          var index = 0;
+          for (var page = 0; page < bodies.length; page++) {{
+            var body = bodies[page];
+            while (index < queue.length) {{
+              var node = queue[index];
+              body.appendChild(node);
+              if (body.scrollHeight <= body.clientHeight + 1) {{
+                index++;
+                continue;
+              }}
+              var isProse = node.classList && node.classList.contains("continuous-prose");
+              if (isProse && String(node.textContent || "").trim()) {{
+                var original = String(node.textContent || "").replace(/\\s+/g, " ").trim();
+                var words = original.split(" ");
+                var lo = 0;
+                var hi = words.length;
+                while (lo < hi) {{
+                  var mid = Math.ceil((lo + hi) / 2);
+                  node.textContent = words.slice(0, mid).join(" ");
+                  if (body.scrollHeight <= body.clientHeight + 1) lo = mid;
+                  else hi = mid - 1;
+                }}
+                if (lo === 0) {{
+                  body.removeChild(node);
+                  node.textContent = original;
+                  break;
+                }}
+                node.textContent = words.slice(0, lo).join(" ");
+                var rest = words.slice(lo).join(" ");
+                if (rest) {{
+                  var clone = node.cloneNode(false);
+                  clone.textContent = rest;
+                  queue.splice(index + 1, 0, clone);
+                }}
+                index++;
+                break;
+              }}
+              body.removeChild(node);
+              break;
+            }}
+          }}
+          var last = bodies[bodies.length - 1];
+          while (index < queue.length) {{
+            last.appendChild(queue[index]);
+            index++;
+          }}
+          if (last.scrollHeight > last.clientHeight + 1) {{
+            last.style.overflow = "visible";
+            var frame = last.closest(".lined-frame");
+            if (frame) frame.style.overflow = "visible";
+          }}
+        }});
+      }}
       function fitPreview() {{
         document.body.style.zoom = "1";
         var sheet = document.querySelector(".sheet-a4, .sheet-a3");
@@ -1026,13 +1002,18 @@ def _document(title: str, body: str, page_css_name: str) -> str:
         var scale = Math.min(1, avail / sheet.getBoundingClientRect().width);
         document.body.style.zoom = String(scale);
       }}
-      window.addEventListener("resize", fitPreview);
-      window.addEventListener("beforeprint", function () {{ document.body.style.zoom = "1"; }});
-      window.addEventListener("afterprint", fitPreview);
-      if (document.readyState === "loading") {{
-        document.addEventListener("DOMContentLoaded", fitPreview);
-      }} else {{
+      function bootPrint() {{
+        flowLinedPages();
         fitPreview();
+      }}
+      window.addEventListener("resize", fitPreview);
+      window.addEventListener("beforeprint", function () {{ document.body.style.zoom = "1"; flowLinedPages(); }});
+      window.addEventListener("afterprint", fitPreview);
+      window.addEventListener("load", bootPrint);
+      if (document.readyState === "loading") {{
+        document.addEventListener("DOMContentLoaded", bootPrint);
+      }} else {{
+        bootPrint();
       }}
     }})();
   </script>
