@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+import html
 from datetime import datetime
 
 import pandas as pd
@@ -48,7 +49,7 @@ from investigation_engine import (
     normalize_declarations,
     seed_convictions,
 )
-from print_engine import build_preview_html
+from print_engine import build_preview_html, to_arabic_digits
 from signature_component import signature_pad
 from public_security_logo import custom_emblem_data_uri, save_uploaded_emblem
 
@@ -728,16 +729,25 @@ def render_estidlal_file_tab() -> None:
         with st.expander(title, expanded=b_index == 0):
             qa_list = block.get("qa") or []
             for q_index, item in enumerate(qa_list):
+                q_no = to_arabic_digits(q_index + 1)
+                question_text = html.escape(str(item.get("q") or ""), quote=True)
+                answer_text = html.escape(str(item.get("a") or ""), quote=True)
+                st.html(
+                    f'<div class="qa-question"><b>س{q_no}:</b> {question_text}</div>'
+                    f'<div class="qa-answer"><b>ج{q_no}:</b> {answer_text}</div>'
+                )
                 item["q"] = st.text_input(
-                    f"س{q_index + 1}",
+                    f"س{q_no}",
                     value=item.get("q", ""),
                     key=f"est_q_{qa_rev}_{b_index}_{q_index}",
+                    label_visibility="collapsed",
                 )
                 item["a"] = st.text_area(
-                    f"ج{q_index + 1}",
+                    f"ج{q_no}",
                     value=item.get("a", ""),
                     key=f"est_a_{qa_rev}_{b_index}_{q_index}",
                     height=90,
+                    label_visibility="collapsed",
                 )
             st.markdown("**مكان الأقوال وتوثيق التوقيع والبصمة**")
             block["capture"] = render_capture_panel(block.get("capture") or {}, f"est_cap_q_{qa_rev}_{b_index}")
@@ -1326,6 +1336,33 @@ input, textarea,
     background-image: none !important;
     color: #000000 !important;
     -webkit-text-fill-color: #000000 !important;
+}
+.qa-question,
+.qa-answer,
+.qa-question *,
+.qa-answer * {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+.qa-question {
+    background: #F8FAFC !important;
+    border: 1px solid #94A3B8 !important;
+    border-right: 4px solid #0F2537 !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+    margin: 10px 0 6px 0 !important;
+    font-weight: 600 !important;
+    line-height: 1.7 !important;
+}
+.qa-answer {
+    background: #FFFFFF !important;
+    border: 1px solid #94A3B8 !important;
+    border-right: 4px solid #1B3B5A !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+    margin: 0 0 8px 0 !important;
+    font-weight: 600 !important;
+    line-height: 1.7 !important;
 }
 .bayyinah-cmd-bar {
     display: flex !important;

@@ -801,7 +801,7 @@ def _statement_blocks(case: dict[str, Any], settings: dict[str, Any]) -> list[di
             lines.append(f"سيناريو التحقيق: {block.get('scenario')}")
         for index, item in enumerate(block.get("qa") or [], start=1):
             q_no = to_arabic_digits(index)
-            lines.extend(wrap_text(f"(س{q_no} / ج{q_no}) س{q_no}: {item.get('q') or ''}"))
+            lines.extend(wrap_text(f"س{q_no}: {item.get('q') or ''}"))
             lines.extend(wrap_text(f"ج{q_no}: {item.get('a') or ''}"))
         blocks.append(
             {
