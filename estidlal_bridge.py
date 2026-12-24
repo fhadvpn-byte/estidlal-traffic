@@ -7,7 +7,14 @@ from typing import Any
 
 import streamlit as st
 
-from database import get_settings
+from database import FILE_STATUS_DRAFT, get_settings
+from investigation_engine import (
+    empty_chief_review,
+    empty_declarations,
+    generate_interrogations,
+    infer_scenario,
+    normalize_declarations,
+)
 
 
 def _ss(key: str, default: Any = "") -> Any:
@@ -79,57 +86,52 @@ def _legal_texts() -> list[str]:
     return texts
 
 
+def _investigation_context() -> dict[str, Any]:
+    return {
+        "location": str(_ss("p1_acc_location") or "موقع الحادث"),
+        "date": str(_ss("p1_acc_date") or _ss("hijri_date") or ""),
+        "time": str(_ss("p1_acc_time") or ""),
+        "weather": str(_ss("p1_acc_weather_choice") or _ss("p1_acc_weather") or ""),
+        "cause": str(_ss("p1_acc_cause") or ""),
+        "accident_type": str(_ss("p1_acc_type_choice") or _ss("p1_acc_type") or ""),
+        "road_speed": str(_ss("p1_road_speed") or _ss("speed_p1_limit") or ""),
+        "injuries": int(_ss("p1_acc_injuries", 0) or 0),
+        "deaths": int(_ss("p1_acc_deaths", 0) or 0),
+    }
+
+
 def generate_interrogations_from_session() -> list[dict[str, Any]]:
-    parties = _party_rows()
-    vehicles = _vehicle_rows()
-    acc_type = str(_ss("p1_acc_type_choice") or _ss("p1_acc_type") or "تصادم")
-    location = str(_ss("p1_acc_location") or "موقع الحادث")
-    date = str(_ss("p1_acc_date") or _ss("hijri_date") or "")
-    time = str(_ss("p1_acc_time") or "")
-    weather = str(_ss("p1_acc_weather_choice") or _ss("p1_acc_weather") or "")
-    cause = str(_ss("p1_acc_cause") or "")
-    blocks: list[dict[str, Any]] = []
-    for index, party in enumerate(parties):
-        name = str(party.get("الاسم") or f"الطرف {index + 1}").strip() or f"الطرف {index + 1}"
-        role = str(party.get("المشاركة") or "طرف")
-        vehicle = vehicles[index] if index < len(vehicles) else {}
-        plate = str(vehicle.get("رقم اللوحة") or "")
-        vtype = str(vehicle.get("نوع المركبة") or "")
-        qa = [
+    parties = []
+    for row in _party_rows():
+        parties.append(
             {
-                "q": "ما اسمك ورقم هويتك وصفتك في هذا الحادث؟",
-                "a": f"أنا {name}، هويتي {party.get('الهوية') or 'غير مدونة'}، وصفتي {role}.",
-            },
-            {
-                "q": "أين ومتى وقع الحادث، وما حالة الطقس؟",
-                "a": f"وقع الحادث في {location} بتاريخ {date or 'غير مدون'} الساعة {time or 'غير مدونة'}، والطقس {weather or 'غير مدون'}.",
-            },
-            {
-                "q": "ما المركبة التي كنت تقودها أو تركبها، وما رقم لوحتها؟",
-                "a": f"المركبة {vtype or 'غير مدونة'} ولوحتها {plate or 'غير مدونة'}.",
-            },
-            {
-                "q": "كيف وقع الحادث وفق مشاهدتك؟",
-                "a": f"نوع الحادث {acc_type}. {cause or 'أذكر تفاصيل الوقوع كما عاينتها.'}",
-            },
-            {
-                "q": "ما حالتك الصحية بعد الحادث؟",
-                "a": str(party.get("الحالة") or "سليم"),
-            },
-            {
-                "q": "هل لديك أقوال أخرى؟",
-                "a": "هذه أقوالي وأنا مسؤول عنها.",
-            },
-        ]
-        blocks.append(
-            {
-                "party_index": index,
-                "party_name": name,
-                "role": role,
-                "qa": qa,
+                "name": str(row.get("الاسم") or ""),
+                "id_number": str(row.get("الهوية") or ""),
+                "role": str(row.get("المشاركة") or "طرف"),
+                "license_number": str(row.get("التأهيل") or ""),
+                "health_status": str(row.get("الحالة") or ""),
             }
         )
-    return blocks
+    vehicles = []
+    for row in _vehicle_rows():
+        vehicles.append(
+            {
+                "plate": str(row.get("رقم اللوحة") or ""),
+                "vehicle_type": str(row.get("نوع المركبة") or ""),
+                "owner": str(row.get("ملكية المركبة") or ""),
+                "insurance_status": str(row.get("التأمين") or ""),
+            }
+        )
+    context = _investigation_context()
+    selected = str(st.session_state.get("est_investigation_scenario") or "").strip()
+    scenario = selected or infer_scenario(
+        context["accident_type"],
+        context["injuries"],
+        context["deaths"],
+        context["cause"],
+    )
+    st.session_state.est_investigation_scenario = scenario
+    return generate_interrogations(parties, vehicles, scenario, context)
 
 
 def build_case_from_session() -> dict[str, Any]:
@@ -176,6 +178,10 @@ def build_case_from_session() -> dict[str, Any]:
     interrogations = list(st.session_state.get("est_interrogations") or [])
     if not interrogations:
         interrogations = generate_interrogations_from_session()
+    declarations = normalize_declarations(st.session_state.get("est_declarations"), parties)
+    chief_review = dict(st.session_state.get("est_chief_review") or empty_chief_review())
+    workflow = dict(st.session_state.get("est_workflow") or {})
+    workflow.setdefault("status", FILE_STATUS_DRAFT)
     actions = dict(st.session_state.get("est_actions") or {})
     closing = dict(st.session_state.get("est_closing") or {})
     p1_ratio = int(_ss("p1_ratio", 0) or 0)
@@ -257,6 +263,9 @@ def build_case_from_session() -> dict[str, Any]:
         "parties": parties,
         "vehicles": vehicles,
         "interrogations": interrogations,
+        "declarations": declarations,
+        "chief_review": chief_review,
+        "workflow": workflow,
         "actions": {
             "damage_estimate": bool(actions.get("damage_estimate")),
             "medical_reports": bool(actions.get("medical_reports")),

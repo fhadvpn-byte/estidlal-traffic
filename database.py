@@ -11,6 +11,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+FILE_STATUS_DRAFT = "مسودة — قيد استدلال ضابط الخفر"
+FILE_STATUS_REFERRED = "محال إلى رئيس الحوادث — بانتظار الرأي والمسؤولية"
+FILE_STATUS_APPROVED = "معتمد ومُقفل — جاهز للرفع"
+
 DB_PATH = Path(__file__).resolve().parent / "estidlal_records.db"
 SESSION_TTL_SEC = 60 * 60 * 24 * 45
 
@@ -35,6 +39,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "default_show_director": True,
     "logo_data_uri": "",
     "logo_grayscale": True,
+    "chief_approval_pin": "",
 }
 
 
@@ -79,8 +84,16 @@ def init_db() -> None:
             )
             """
         )
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(cases)").fetchall()}
+        if "status" not in columns:
+            conn.execute(
+                "ALTER TABLE cases ADD COLUMN status TEXT NOT NULL DEFAULT ''"
+            )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_cases_accident ON cases(accident_number)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_cases_status ON cases(status)"
         )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_cases_security ON cases(security_number)"
@@ -256,6 +269,12 @@ def case_title(payload: dict[str, Any]) -> str:
     return "ملف استدلال دون رقم"
 
 
+def case_status(payload: dict[str, Any]) -> str:
+    workflow = payload.get("workflow") or {}
+    status = str(workflow.get("status") or payload.get("status") or FILE_STATUS_DRAFT).strip()
+    return status or FILE_STATUS_DRAFT
+
+
 def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
     init_db()
     now = datetime.now().isoformat(timespec="seconds")
@@ -264,6 +283,11 @@ def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
     security_number = compose_security_number(cover)
     party_names = collect_party_names(payload)
     title = case_title(payload)
+    status = case_status(payload)
+    payload = dict(payload)
+    workflow = dict(payload.get("workflow") or {})
+    workflow["status"] = status
+    payload["workflow"] = workflow
     blob = json.dumps(payload, ensure_ascii=False)
     with _connect() as conn:
         if case_id:
@@ -271,7 +295,7 @@ def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
                 """
                 UPDATE cases
                 SET accident_number = ?, security_number = ?, party_names = ?,
-                    title = ?, payload = ?, updated_at = ?
+                    title = ?, payload = ?, status = ?, updated_at = ?
                 WHERE id = ?
                 """,
                 (
@@ -280,6 +304,7 @@ def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
                     party_names,
                     title,
                     blob,
+                    status,
                     now,
                     case_id,
                 ),
@@ -290,8 +315,8 @@ def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
             """
             INSERT INTO cases(
                 accident_number, security_number, party_names, title,
-                payload, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                payload, created_at, updated_at, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 accident_number,
@@ -301,6 +326,7 @@ def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
                 blob,
                 now,
                 now,
+                status,
             ),
         )
         conn.commit()
@@ -336,12 +362,39 @@ def list_cases(limit: int = 200) -> list[dict[str, Any]]:
         rows = conn.execute(
             """
             SELECT id, accident_number, security_number, party_names, title,
-                   created_at, updated_at
+                   status, created_at, updated_at
             FROM cases
             ORDER BY updated_at DESC
             LIMIT ?
             """,
             (limit,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def count_cases_by_status(status: str) -> int:
+    init_db()
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS total FROM cases WHERE status = ?",
+            (status,),
+        ).fetchone()
+    return int(row["total"] if row else 0)
+
+
+def list_cases_by_status(status: str, limit: int = 100) -> list[dict[str, Any]]:
+    init_db()
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, accident_number, security_number, party_names, title,
+                   status, created_at, updated_at
+            FROM cases
+            WHERE status = ?
+            ORDER BY updated_at DESC
+            LIMIT ?
+            """,
+            (status, limit),
         ).fetchall()
     return [dict(row) for row in rows]
 
@@ -356,7 +409,7 @@ def search_cases(query: str, limit: int = 200) -> list[dict[str, Any]]:
         rows = conn.execute(
             """
             SELECT id, accident_number, security_number, party_names, title,
-                   created_at, updated_at
+                   status, created_at, updated_at
             FROM cases
             WHERE accident_number LIKE ?
                OR security_number LIKE ?

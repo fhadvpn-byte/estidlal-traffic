@@ -11719,6 +11719,16 @@ with st.sidebar:
 header_slot = st.container()
 if st.session_state.pop("_open_estidlal_print_tab", False):
     st.session_state.active_tab = MAIN_TAB_OPTIONS[4]
+_pending_case = st.session_state.pop("_est_pending_open_case", None)
+if _pending_case:
+    from database import get_case
+    from estidlal_sections import apply_saved_case
+    _pending_payload = get_case(int(_pending_case))
+    if _pending_payload:
+        apply_saved_case(_pending_payload)
+    _pending_tab = str(st.session_state.pop("_est_pending_tab", "") or "").strip()
+    if _pending_tab:
+        st.session_state.active_tab = _pending_tab
 if "active_tab" not in st.session_state:
     st.session_state.active_tab = MAIN_TAB_OPTIONS[0]
 _normalize_active_tab()
@@ -16725,6 +16735,8 @@ with header_slot:
     _save_banner = st.session_state.pop("_save_success_banner", None)
     if _save_banner:
         st.success(f"تم الحفظ بنجاح — آخر حفظ: {_save_banner}")
+    from estidlal_sections import render_referred_cases_filter
+    render_referred_cases_filter("header")
 
 # --- MultiSelect كحلي مطفي بأعلى أولوية (واجهة فقط — لا يمس A4) ---
 st.markdown("""<style id="final-matte-multiselect-navy">

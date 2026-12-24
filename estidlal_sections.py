@@ -4,13 +4,39 @@
 from __future__ import annotations
 
 import base64
+from datetime import datetime
 
 import pandas as pd
 import streamlit as st
 
-from database import empty_assignment_row, get_settings, save_case, save_settings, search_cases
+from database import (
+    FILE_STATUS_APPROVED,
+    FILE_STATUS_DRAFT,
+    FILE_STATUS_REFERRED,
+    count_cases_by_status,
+    empty_assignment_row,
+    get_case,
+    get_settings,
+    list_cases_by_status,
+    save_case,
+    save_settings,
+    search_cases,
+)
 from estidlal_bridge import build_case_from_session, generate_interrogations_from_session, settings_for_print
-from print_engine import build_a3_html, build_a4_html
+from investigation_engine import (
+    CONVICTION_OPTIONS,
+    INVESTIGATION_SCENARIOS,
+    REFERRAL_DESTINATIONS,
+    empty_body_receipt,
+    empty_chief_review,
+    empty_declarations,
+    empty_heirs_waiver,
+    empty_injured_waiver,
+    infer_scenario,
+    normalize_declarations,
+    seed_convictions,
+)
+from print_engine import build_preview_html
 from public_security_logo import custom_emblem_data_uri, save_uploaded_emblem
 
 ACTION_OPTIONS = [
@@ -114,6 +140,10 @@ def _ensure_est_state() -> None:
         st.session_state.est_closing = closing_now
         st.session_state["_est_signers_migrated"] = True
     st.session_state.setdefault("est_print_mode", "a4")
+    st.session_state.setdefault("est_workflow", {"status": FILE_STATUS_DRAFT})
+    st.session_state.setdefault("est_investigation_scenario", "")
+    st.session_state.setdefault("est_declarations", empty_declarations())
+    st.session_state.setdefault("est_chief_review", empty_chief_review())
     st.session_state.setdefault("est_latitude", "")
     st.session_state.setdefault("est_longitude", "")
     st.session_state.setdefault("est_qa_rev", 0)
@@ -122,6 +152,18 @@ def _ensure_est_state() -> None:
 def render_public_security_sidebar_settings() -> None:
     _ensure_est_state()
     cover = dict(st.session_state.est_cover)
+    pin_settings = get_settings()
+    pin_value = st.text_input(
+        "رمز اعتماد رئيس الحوادث (اختياري)",
+        value=str(pin_settings.get("chief_approval_pin") or ""),
+        type="password",
+        key="est_settings_chief_pin",
+        help="اتركه فارغاً لفتح الاعتماد. المثال المرجعي 1122.",
+    )
+    if pin_value != str(pin_settings.get("chief_approval_pin") or ""):
+        pin_settings["chief_approval_pin"] = pin_value
+        save_settings(pin_settings)
+    render_referred_cases_filter("sidebar")
     st.markdown("**شعار الأمن العام للغلاف المطبوع**")
     logo = st.file_uploader(
         "رفع شعار الأمن العام",
@@ -132,6 +174,225 @@ def render_public_security_sidebar_settings() -> None:
         cover["logo_data_uri"] = _persist_uploaded_public_security_logo(logo)
         st.session_state.est_cover = cover
         st.caption("حُفظ الشعار في مجلد assets ويظهر مباشرة على الغلاف.")
+
+
+def _today_label() -> str:
+    dated = str(st.session_state.get("p1_acc_date") or st.session_state.get("hijri_date") or "").strip()
+    return dated or datetime.now().strftime("%Y-%m-%d")
+
+
+def _party_seed_rows() -> list[dict]:
+    rows = st.session_state.get("p1_parties_records") or st.session_state.get("parties") or []
+    seeded = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        seeded.append(
+            {
+                "name": str(row.get("الاسم") or ""),
+                "id_number": str(row.get("الهوية") or ""),
+                "role": str(row.get("المشاركة") or ""),
+            }
+        )
+    return seeded
+
+
+def _clear_statement_widgets() -> None:
+    for key in list(st.session_state.keys()):
+        text = str(key)
+        if text == "est_chief_review":
+            continue
+        if text.startswith(("est_q_", "est_a_", "est_decl_", "est_chief_")):
+            st.session_state.pop(key, None)
+
+
+def apply_saved_case(payload: dict) -> None:
+    if not payload:
+        return
+    st.session_state.est_case_id = payload.get("id")
+    cover = dict(payload.get("cover") or {})
+    while len(cover.get("assignments") or []) < 5:
+        cover.setdefault("assignments", [])
+        cover["assignments"].append(empty_assignment_row())
+    st.session_state.est_cover = cover
+    st.session_state.est_interrogations = list(payload.get("interrogations") or [])
+    st.session_state.est_declarations = normalize_declarations(payload.get("declarations"))
+    st.session_state.est_chief_review = dict(payload.get("chief_review") or empty_chief_review())
+    workflow = dict(payload.get("workflow") or {})
+    workflow.setdefault("status", FILE_STATUS_DRAFT)
+    st.session_state.est_workflow = workflow
+    st.session_state.est_actions = dict(payload.get("actions") or {})
+    st.session_state.est_closing = dict(payload.get("closing") or {})
+    scenario = ""
+    blocks = st.session_state.est_interrogations
+    if blocks:
+        scenario = str(blocks[0].get("scenario") or "")
+    st.session_state.est_investigation_scenario = scenario
+    report = payload.get("report") or {}
+    if report.get("accident_number") or (payload.get("cover") or {}).get("accident_number"):
+        st.session_state.p1_acc_number = (payload.get("cover") or {}).get("accident_number") or report.get("accident_number")
+    if report.get("location"):
+        st.session_state.p1_acc_location = report.get("location")
+    parties = []
+    for party in payload.get("parties") or []:
+        parties.append(
+            {
+                "الاسم": party.get("name") or "",
+                "الهوية": party.get("id_number") or "",
+                "المشاركة": party.get("role") or "",
+                "الحالة": party.get("health_status") or "",
+                "التأهيل": party.get("license_type") or "",
+            }
+        )
+    if parties:
+        st.session_state.p1_parties_records = parties
+        st.session_state.parties = parties
+    vehicles = []
+    for vehicle in payload.get("vehicles") or []:
+        vehicles.append(
+            {
+                "رقم اللوحة": vehicle.get("plate") or "",
+                "نوع المركبة": vehicle.get("vehicle_type") or "",
+                "ملكية المركبة": vehicle.get("owner") or "",
+                "التأمين": vehicle.get("insurance_status") or "",
+            }
+        )
+    if vehicles:
+        st.session_state.p1_vehicles_records = vehicles
+        st.session_state.vehicles = vehicles
+    st.session_state.est_qa_rev = int(st.session_state.get("est_qa_rev") or 0) + 1
+    _clear_statement_widgets()
+
+
+def request_open_case(case_id: int, tab: str = "") -> None:
+    st.session_state["_est_pending_open_case"] = int(case_id)
+    if tab:
+        st.session_state["_est_pending_tab"] = tab
+
+
+def render_referred_cases_filter(location: str = "main") -> None:
+    count = count_cases_by_status(FILE_STATUS_REFERRED)
+    title = f"📥 الملفات المحالة لرئيس الحوادث ({count})"
+    rows = list_cases_by_status(FILE_STATUS_REFERRED)
+    if location == "sidebar":
+        st.subheader(title)
+    else:
+        st.info(title, title="فلتر العرض السريع")
+    if not rows:
+        st.caption("لا توجد ملفات بانتظار رأي رئيس الحوادث.")
+        return
+    labels = []
+    mapping = {}
+    for row in rows:
+        label = f"{row.get('accident_number') or row.get('id')} — {row.get('title') or 'ملف استدلال'}"
+        labels.append(label)
+        mapping[label] = int(row["id"])
+    choice = st.selectbox(
+        "اختر ملفاً محالاً",
+        labels,
+        key=f"est_referred_choice_{location}",
+    )
+    if st.button("فتح الملف المحال", key=f"est_open_referred_{location}", width="stretch"):
+        request_open_case(mapping[choice], "4️⃣ الغلاف والاستجواب والإجراءات")
+        st.rerun()
+
+
+def _save_current_case() -> int:
+    case = build_case_from_session()
+    case_id = save_case(case, st.session_state.get("est_case_id"))
+    st.session_state.est_case_id = case_id
+    return case_id
+
+
+def _refer_case_to_chief() -> None:
+    today = _today_label()
+    cover = dict(st.session_state.get("est_cover") or {})
+    assignments = list(cover.get("assignments") or [])
+    while len(assignments) < 5:
+        assignments.append(empty_assignment_row())
+    officer = " ".join(
+        part
+        for part in (
+            str(st.session_state.get("officer_1_rank") or ""),
+            str(st.session_state.get("officer_1_name") or ""),
+        )
+        if part.strip()
+    ).strip()
+    chief = " ".join(
+        part
+        for part in (
+            str(st.session_state.get("officer_2_rank") or ""),
+            str(st.session_state.get("officer_2_name") or ""),
+        )
+        if part.strip()
+    ).strip()
+    first = dict(assignments[0])
+    first.update(
+        {
+            "rank_name": officer or first.get("rank_name") or "ضابط الخفر",
+            "assign_date": today,
+            "complete_date": today,
+        }
+    )
+    second = dict(assignments[1])
+    second.update(
+        {
+            "rank_name": chief or second.get("rank_name") or "رئيس الحوادث",
+            "assign_date": today,
+            "complete_date": "",
+        }
+    )
+    assignments[0] = first
+    assignments[1] = second
+    cover["assignments"] = assignments
+    st.session_state.est_cover = cover
+    workflow = dict(st.session_state.get("est_workflow") or {})
+    workflow["status"] = FILE_STATUS_REFERRED
+    workflow["referred_at"] = today
+    st.session_state.est_workflow = workflow
+    _save_current_case()
+
+
+def _approve_chief_review() -> None:
+    today = _today_label()
+    cover = dict(st.session_state.get("est_cover") or {})
+    assignments = list(cover.get("assignments") or [])
+    while len(assignments) < 5:
+        assignments.append(empty_assignment_row())
+    second = dict(assignments[1])
+    chief = " ".join(
+        part
+        for part in (
+            str(st.session_state.get("officer_2_rank") or ""),
+            str(st.session_state.get("officer_2_name") or ""),
+        )
+        if part.strip()
+    ).strip()
+    second["rank_name"] = second.get("rank_name") or chief or "رئيس الحوادث"
+    second["complete_date"] = today
+    assignments[1] = second
+    cover["assignments"] = assignments
+    st.session_state.est_cover = cover
+    review = dict(st.session_state.get("est_chief_review") or empty_chief_review())
+    review["approved"] = True
+    review["approved_date"] = today
+    st.session_state.est_chief_review = review
+    workflow = dict(st.session_state.get("est_workflow") or {})
+    workflow["status"] = FILE_STATUS_APPROVED
+    workflow["approved_at"] = today
+    st.session_state.est_workflow = workflow
+    closing = dict(st.session_state.get("est_closing") or {})
+    closing["close_date"] = closing.get("close_date") or today
+    st.session_state.est_closing = closing
+    _save_current_case()
+
+
+def _guard_conviction_word(text: str) -> str:
+    cleaned = str(text or "")
+    if "إدانة" in cleaned or "إدانه" in cleaned:
+        cleaned = cleaned.replace("إدانة", "تحديد المسؤولية").replace("إدانه", "تحديد المسؤولية")
+        st.warning("يُثبت الملف تحديد المسؤولية ونسبتها، ولا يُستخدم لفظ الإدانة.")
+    return cleaned
 
 
 def render_estidlal_file_tab() -> None:
@@ -267,20 +528,41 @@ def render_estidlal_file_tab() -> None:
             key="est_lng_input",
         )
 
-    st.subheader("محاضر الاستجواب وسماع الأقوال")
-    if st.button("توليد أسئلة وأجوبة الاستجواب من بيانات الأطراف", icon=":material/quiz:", key="est_generate_qa"):
+    workflow = dict(st.session_state.get("est_workflow") or {})
+    st.subheader("حالة الملف")
+    st.caption(str(workflow.get("status") or FILE_STATUS_DRAFT))
+
+    st.subheader("محاضر التحقيق وسماع الأقوال")
+    current_scenario = str(st.session_state.get("est_investigation_scenario") or "")
+    if current_scenario not in INVESTIGATION_SCENARIOS:
+        current_scenario = infer_scenario(
+            str(st.session_state.get("p1_acc_type_choice") or st.session_state.get("p1_acc_type") or ""),
+            int(st.session_state.get("p1_acc_injuries") or 0),
+            int(st.session_state.get("p1_acc_deaths") or 0),
+            str(st.session_state.get("p1_acc_cause") or ""),
+        )
+    scenario = st.selectbox(
+        "سيناريو التحقيق",
+        INVESTIGATION_SCENARIOS,
+        index=INVESTIGATION_SCENARIOS.index(current_scenario),
+        key="est_investigation_scenario_choice",
+    )
+    st.session_state.est_investigation_scenario = scenario
+    if st.button("توليد أسئلة التحقيق العميقة حسب السيناريو", icon=":material/quiz:", key="est_generate_qa"):
         st.session_state.est_interrogations = generate_interrogations_from_session()
+        declarations = normalize_declarations(st.session_state.get("est_declarations"), _party_seed_rows())
+        if not declarations.get("convictions"):
+            declarations["convictions"] = seed_convictions(_party_seed_rows())
+        st.session_state.est_declarations = declarations
         st.session_state.est_qa_rev = int(st.session_state.get("est_qa_rev") or 0) + 1
-        for key in list(st.session_state.keys()):
-            if str(key).startswith("est_q_") or str(key).startswith("est_a_"):
-                st.session_state.pop(key, None)
+        _clear_statement_widgets()
         st.rerun()
     blocks = list(st.session_state.get("est_interrogations") or [])
     qa_rev = int(st.session_state.get("est_qa_rev") or 0)
     if not blocks:
         st.info(
-            "ولّد الأسئلة من بيانات الأطراف ونوع الحادث المدخل، ثم عدّل الأقوال عند الحاجة.",
-            title="لا توجد محاضر أقوال بعد",
+            "اختر سيناريو التحقيق ثم ولّد الأسئلة من بيانات الأطراف.",
+            title="لا توجد محاضر تحقيق بعد",
         )
     for b_index, block in enumerate(blocks):
         title = f"{block.get('role') or 'طرف'} — {block.get('party_name') or ''}"
@@ -288,17 +570,129 @@ def render_estidlal_file_tab() -> None:
             qa_list = block.get("qa") or []
             for q_index, item in enumerate(qa_list):
                 item["q"] = st.text_input(
-                    f"س {q_index + 1}",
+                    f"س{q_index + 1}",
                     value=item.get("q", ""),
                     key=f"est_q_{qa_rev}_{b_index}_{q_index}",
                 )
                 item["a"] = st.text_area(
-                    f"ج {q_index + 1}",
+                    f"ج{q_index + 1}",
                     value=item.get("a", ""),
                     key=f"est_a_{qa_rev}_{b_index}_{q_index}",
+                    height=90,
                 )
-            st.caption("التوقيع / البصمة قرين أقوال هذا الطرف تُطبع في محضر سماع الأقوال.")
+            st.caption("تُطبع خانة الاسم والهوية والتوقيع الحي ومربع بصمة الإبهام وتوثيق ضابط الخفر في نهاية هذا المحضر.")
     st.session_state.est_interrogations = blocks
+
+    st.subheader("الإقرارات الختامية")
+    declarations = normalize_declarations(st.session_state.get("est_declarations"), _party_seed_rows())
+    declarations["conviction_enabled"] = st.checkbox(
+        "تفعيل إقرار القناعة",
+        value=bool(declarations.get("conviction_enabled", True)),
+        key="est_decl_conviction_enabled",
+    )
+    convictions = list(declarations.get("convictions") or [])
+    if declarations["conviction_enabled"]:
+        for index, row in enumerate(convictions):
+            st.markdown(f"**قناعة {row.get('role') or 'طرف'} — {row.get('party_name') or ''}**")
+            row["status"] = st.selectbox(
+                "حالة القناعة",
+                CONVICTION_OPTIONS,
+                index=CONVICTION_OPTIONS.index(row.get("status")) if row.get("status") in CONVICTION_OPTIONS else 0,
+                key=f"est_decl_conv_status_{qa_rev}_{index}",
+            )
+            if row["status"] == CONVICTION_OPTIONS[1]:
+                row["reason"] = st.text_area(
+                    "سبب عدم القناعة وطلب الإحالة",
+                    value=row.get("reason") or "",
+                    key=f"est_decl_conv_reason_{qa_rev}_{index}",
+                )
+    declarations["convictions"] = convictions
+
+    st.markdown("**إقرار تنازل مصاب**")
+    waivers = list(declarations.get("injured_waivers") or [])
+    add_col, _rest = st.columns([1, 2])
+    with add_col:
+        if st.button("إضافة بطاقة تنازل لمصاب", key="est_add_injured_waiver", width="stretch"):
+            waivers.append(empty_injured_waiver())
+            declarations["injured_waivers"] = waivers
+            st.session_state.est_declarations = declarations
+            st.rerun()
+    kept_waivers = []
+    for index, row in enumerate(waivers):
+        with st.container(border=True):
+            st.markdown(f"**بطاقة تنازل المصاب {index + 1}**")
+            c1, c2 = st.columns(2)
+            with c1:
+                row["injured_name"] = st.text_input("اسم المصاب", value=row.get("injured_name") or "", key=f"est_decl_inj_name_{qa_rev}_{index}")
+                row["injury_type"] = st.text_input("نوع الإصابة", value=row.get("injury_type") or "", key=f"est_decl_inj_type_{qa_rev}_{index}")
+                row["waived_to"] = st.text_input("اسم المتنازل له", value=row.get("waived_to") or "", key=f"est_decl_inj_to_{qa_rev}_{index}")
+                row["witness_1_name"] = st.text_input("اسم الشاهد الأول", value=row.get("witness_1_name") or "", key=f"est_decl_w1_name_{qa_rev}_{index}")
+            with c2:
+                row["injured_id"] = st.text_input("هوية المصاب", value=row.get("injured_id") or "", key=f"est_decl_inj_id_{qa_rev}_{index}")
+                row["hospital"] = st.text_input("المستشفى", value=row.get("hospital") or "", key=f"est_decl_inj_hosp_{qa_rev}_{index}")
+                row["witness_1_id"] = st.text_input("هوية الشاهد الأول", value=row.get("witness_1_id") or "", key=f"est_decl_w1_id_{qa_rev}_{index}")
+                row["witness_2_name"] = st.text_input("اسم الشاهد الثاني", value=row.get("witness_2_name") or "", key=f"est_decl_w2_name_{qa_rev}_{index}")
+                row["witness_2_id"] = st.text_input("هوية الشاهد الثاني", value=row.get("witness_2_id") or "", key=f"est_decl_w2_id_{qa_rev}_{index}")
+            row["waiver_text"] = st.text_area(
+                "نص التنازل الشرعي عن الحق الخاص والأرش والتعويض",
+                value=row.get("waiver_text") or "",
+                key=f"est_decl_inj_text_{qa_rev}_{index}",
+            )
+            if st.button("حذف هذه البطاقة", key=f"est_decl_inj_del_{qa_rev}_{index}"):
+                continue
+            kept_waivers.append(row)
+    declarations["injured_waivers"] = kept_waivers
+
+    heirs = dict(declarations.get("heirs_waiver") or empty_heirs_waiver())
+    heirs["enabled"] = st.checkbox(
+        "تفعيل إقرار تنازل ذوي المتوفى عن الحق الخاص",
+        value=bool(heirs.get("enabled")),
+        key="est_decl_heirs_enabled",
+    )
+    if heirs["enabled"]:
+        h1, h2 = st.columns(2)
+        with h1:
+            heirs["deceased_name"] = st.text_input("اسم المتوفى", value=heirs.get("deceased_name") or "", key="est_decl_heirs_name")
+            heirs["id_number"] = st.text_input("رقم هوية الوكيل أو الورثة", value=heirs.get("id_number") or "", key="est_decl_heirs_id")
+            heirs["heirs_deed_no"] = st.text_input("رقم صك حصر الورثة", value=heirs.get("heirs_deed_no") or "", key="est_decl_heirs_deed")
+            heirs["agency_no"] = st.text_input("رقم الوكالة الشرعية", value=heirs.get("agency_no") or "", key="est_decl_heirs_agency")
+        with h2:
+            heirs["agent_or_heirs"] = st.text_input("اسم الوكيل الشرعي أو الورثة", value=heirs.get("agent_or_heirs") or "", key="est_decl_heirs_agent")
+            heirs["heirs_deed_date"] = st.text_input("تاريخ صك حصر الورثة", value=heirs.get("heirs_deed_date") or "", key="est_decl_heirs_deed_date")
+            heirs["agency_date"] = st.text_input("تاريخ الوكالة الشرعية", value=heirs.get("agency_date") or "", key="est_decl_heirs_agency_date")
+        heirs["waiver_text"] = st.text_area(
+            "نص التنازل مع بقاء الحق العام",
+            value=heirs.get("waiver_text") or "",
+            key="est_decl_heirs_text",
+        )
+    declarations["heirs_waiver"] = heirs
+
+    body = dict(declarations.get("body_receipt") or empty_body_receipt())
+    body["enabled"] = st.checkbox(
+        "تفعيل محضر وإقرار استلام الجثمان",
+        value=bool(body.get("enabled")),
+        key="est_decl_body_enabled",
+    )
+    if body["enabled"]:
+        b1, b2 = st.columns(2)
+        with b1:
+            body["deceased_name"] = st.text_input("اسم المتوفى", value=body.get("deceased_name") or "", key="est_decl_body_name")
+            body["hospital_morgue"] = st.text_input("المستشفى أو الثلاجة", value=body.get("hospital_morgue") or "", key="est_decl_body_place")
+            body["recipient_name"] = st.text_input("اسم المستلم", value=body.get("recipient_name") or "", key="est_decl_body_recipient")
+            body["recipient_relation"] = st.text_input("صلة القرابة", value=body.get("recipient_relation") or "", key="est_decl_body_relation")
+        with b2:
+            body["deceased_id"] = st.text_input("هوية المتوفى", value=body.get("deceased_id") or "", key="est_decl_body_deceased_id")
+            body["delivery_letter_no"] = st.text_input("رقم خطاب التسليم", value=body.get("delivery_letter_no") or "", key="est_decl_body_letter")
+            body["burial_permit_no"] = st.text_input("رقم تصريح الدفن", value=body.get("burial_permit_no") or "", key="est_decl_body_permit")
+            body["recipient_id"] = st.text_input("هوية المستلم", value=body.get("recipient_id") or "", key="est_decl_body_recipient_id")
+            body["recipient_phone"] = st.text_input("جوال المستلم", value=body.get("recipient_phone") or "", key="est_decl_body_phone")
+        body["receipt_text"] = st.text_area(
+            "إقرار استلام الجثمان للدفن",
+            value=body.get("receipt_text") or "",
+            key="est_decl_body_text",
+        )
+    declarations["body_receipt"] = body
+    st.session_state.est_declarations = declarations
 
     st.subheader("الإجراءات الملحقة والاعتماد")
     actions = dict(st.session_state.est_actions)
@@ -354,6 +748,93 @@ def render_estidlal_file_tab() -> None:
     )
     st.session_state.est_closing = closing
 
+    if st.button(
+        "📤 إنهاء التحقيق وإحالة الملف إلى رئيس الحوادث",
+        key="est_refer_to_chief",
+        width="stretch",
+    ):
+        _refer_case_to_chief()
+        st.success("أُحيل الملف إلى رئيس الحوادث، وسُجّل التكليف في جدول الغلاف.")
+        st.rerun()
+
+    st.subheader("اعتماد رئيس الحوادث وجهة الرفع النهائية")
+    review = dict(st.session_state.get("est_chief_review") or empty_chief_review())
+    settings_now = get_settings()
+    pin = str(settings_now.get("chief_approval_pin") or "").strip()
+    locked = bool(review.get("approved")) and bool(pin) and not bool(st.session_state.get("est_chief_pin_ok"))
+    if pin:
+        entered = st.text_input(
+            "رمز اعتماد رئيس الحوادث",
+            value="",
+            type="password",
+            key="est_chief_pin_input",
+            help="رمز اختياري من إعدادات القسم. المثال المرجعي 1122.",
+        )
+        if entered and entered == pin:
+            st.session_state.est_chief_pin_ok = True
+            locked = False
+        elif entered:
+            st.error("رمز الاعتماد غير مطابق.")
+    if locked:
+        st.warning("الملف معتمد ومقفل. أدخل رمز الاعتماد لتعديله.")
+    else:
+        review["opinion_text"] = _guard_conviction_word(
+            st.text_area(
+                "الرأي الفني النهائي",
+                value=review.get("opinion_text") or "",
+                key="est_chief_opinion",
+            )
+        )
+        review["causes"] = _guard_conviction_word(
+            st.text_area(
+                "أسباب الحادث",
+                value=review.get("causes") or "",
+                key="est_chief_causes",
+            )
+        )
+        review["legal_texts"] = _guard_conviction_word(
+            st.text_area(
+                "المواد النظامية بنصها الحرفي",
+                value=review.get("legal_texts") or "",
+                key="est_chief_legal",
+            )
+        )
+        review["liability_text"] = _guard_conviction_word(
+            st.text_area(
+                "تحديد المسؤولية ونسبتها",
+                value=review.get("liability_text") or "",
+                key="est_chief_liability",
+            )
+        )
+        destination = review.get("destination") if review.get("destination") in REFERRAL_DESTINATIONS else REFERRAL_DESTINATIONS[0]
+        review["destination"] = st.selectbox(
+            "جهة الرفع النهائية",
+            REFERRAL_DESTINATIONS,
+            index=REFERRAL_DESTINATIONS.index(destination),
+            key="est_chief_destination",
+        )
+        detail_label = (
+            "تسمية الدائرة أو المحافظة"
+            if review["destination"] == REFERRAL_DESTINATIONS[0]
+            else "الوحدة المختصة"
+        )
+        detail_placeholder = (
+            "النيابة العامة بمحافظة العارضة"
+            if review["destination"] == REFERRAL_DESTINATIONS[0]
+            else "شعبة الحوادث / الهيئة المرورية"
+        )
+        review["destination_detail"] = st.text_input(
+            detail_label,
+            value=review.get("destination_detail") or "",
+            placeholder=detail_placeholder,
+            key="est_chief_destination_detail",
+        )
+        st.session_state.est_chief_review = review
+        if st.button("✅ اعتماد رئيس الحوادث وإقفال الملف للرفع", key="est_chief_approve", width="stretch"):
+            _approve_chief_review()
+            st.success("اعتُمد الملف وأُقفل للرفع، وسُجّل تاريخ إنجاز رئيس الحوادث في الغلاف.")
+            st.rerun()
+
     if st.button("حفظ إعدادات الغلاف", icon=":material/save:", key="est_save_cover_settings"):
         settings = get_settings()
         settings["region_police_1"] = cover.get("region_police_1", "")
@@ -368,24 +849,37 @@ def render_estidlal_file_tab() -> None:
         st.success("تم حفظ إعدادات الغلاف.")
 
 
+PRINT_MODE_LABELS = {
+    "a4": "طباعة A4 المتسلسلة",
+    "a3_full": "طباعة ملزمة A3 الكاملة (٥ أوراق وجهين)",
+    "a3_investigation": "طباعة أوراق التحقيق وتواقيع الأطراف فقط — للخفر (الورقتان ٤ و٥ — ص ٥ إلى ١٢)",
+    "a3_chief": "طباعة أوراق الغلاف والمعاينة والرأي والإحالة — لرئيس الحوادث (الأوراق ١ و٢ و٣)",
+}
+
+
 def render_estidlal_print_tab() -> None:
     _ensure_est_state()
     st.subheader("طباعة ملف الاستدلال الرسمي")
-    st.caption("المعاينة تشمل الغلاف وباقي أوجه ملف الاستدلال الرسمي قبل الطباعة.")
+    st.caption("صفحات ١–٤ للفتح والكروكي والمعاينة، وصفحات ٥–١٤ للتحقيق والإقرارات، وصفحتا ١٥–١٦ للرأي والإحالة بعد اعتماد رئيس الحوادث.")
+    current_mode = st.session_state.get("est_print_mode", "a4")
+    if current_mode not in PRINT_MODE_LABELS:
+        current_mode = "a4"
     mode = st.segmented_control(
-        "وضع الطباعة",
-        options=["a4", "a3"],
-        format_func=lambda m: "طباعة A4 متسلسلة" if m == "a4" else "طباعة ملزمة A3 مطوية",
-        default=st.session_state.get("est_print_mode", "a4"),
-        key="est_print_mode_control",
+        "خيارات الطباعة",
+        options=list(PRINT_MODE_LABELS),
+        format_func=lambda item: PRINT_MODE_LABELS[item],
+        default=current_mode,
+        key="est_print_mode_control_v2",
+        width="stretch",
+        wrap=True,
     )
     if mode:
         st.session_state.est_print_mode = mode
     else:
-        mode = st.session_state.est_print_mode
+        mode = current_mode
     case = build_case_from_session()
     settings = settings_for_print()
-    html_doc = build_a3_html(case, settings) if mode == "a3" else build_a4_html(case, settings)
+    html_doc = build_preview_html(case, settings, mode)
     c1, c2 = st.columns(2)
     with c1:
         if st.button("حفظ ملف الاستدلال في الأرشيف", icon=":material/save:", key="est_save_archive", width="stretch"):
@@ -396,7 +890,7 @@ def render_estidlal_print_tab() -> None:
         st.download_button(
             "تنزيل ملف الطباعة",
             data=html_doc.encode("utf-8"),
-            file_name="estidlal_booklet_a3.html" if mode == "a3" else "estidlal_a4.html",
+            file_name="estidlal_a4.html" if mode == "a4" else f"estidlal_{mode}.html",
             mime="text/html",
             icon=":material/download:",
             key="est_download_print",
@@ -411,6 +905,16 @@ def render_estidlal_print_tab() -> None:
             hide_index=True,
             alt="أرشيف ملفات الاستدلال المحفوظة",
         )
+        labels = []
+        mapping = {}
+        for row in rows:
+            label = f"{row.get('id')} — {row.get('accident_number') or ''} — {row.get('title') or 'ملف استدلال'}"
+            labels.append(label)
+            mapping[label] = int(row["id"])
+        choice = st.selectbox("فتح ملف محفوظ من الأرشيف", labels, key="est_archive_open_choice")
+        if st.button("فتح الملف المحدد من الأرشيف", key="est_archive_open_btn", width="stretch"):
+            request_open_case(mapping[choice])
+            st.rerun()
 
 
 ESTIDLAL_THEME_CSS = """
