@@ -1,0 +1,306 @@
+# -*- coding: utf-8 -*-
+"""ربط حالة جلسة «بينة» بقالب ملف الاستدلال دون تعديل مفاتيح بينة."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import streamlit as st
+
+from database import get_settings
+
+
+def _ss(key: str, default: Any = "") -> Any:
+    value = st.session_state.get(key, default)
+    return default if value is None else value
+
+
+def _party_rows() -> list[dict[str, Any]]:
+    rows = st.session_state.get("p1_parties_records") or st.session_state.get("parties") or []
+    return [dict(row) for row in rows if isinstance(row, dict)]
+
+
+def _vehicle_rows() -> list[dict[str, Any]]:
+    rows = st.session_state.get("p1_vehicles_records") or st.session_state.get("vehicles") or []
+    return [dict(row) for row in rows if isinstance(row, dict)]
+
+
+def _sketch_uri() -> str:
+    for key in ("sketch_data_url", "aerial_sketch_data_url", "aerial_data_url"):
+        value = str(st.session_state.get(key) or "").strip()
+        if value.startswith("data:image"):
+            return value
+    return ""
+
+
+def _legal_texts() -> list[str]:
+    texts: list[str] = []
+    keys = (
+        "p1_reasons",
+        "p2_reasons",
+        "saved_p1_reasons_text",
+        "saved_p2_reasons_text",
+        "_persisted_p1_reasons",
+        "_persisted_p2_reasons",
+    )
+    seen: set[str] = set()
+    for key in keys:
+        raw = str(_ss(key) or "").strip()
+        if not raw:
+            continue
+        for line in raw.splitlines():
+            line = line.strip()
+            if line and line not in seen:
+                seen.add(line)
+                texts.append(line)
+    return texts
+
+
+def generate_interrogations_from_session() -> list[dict[str, Any]]:
+    parties = _party_rows()
+    vehicles = _vehicle_rows()
+    acc_type = str(_ss("p1_acc_type_choice") or _ss("p1_acc_type") or "تصادم")
+    location = str(_ss("p1_acc_location") or "موقع الحادث")
+    date = str(_ss("p1_acc_date") or _ss("hijri_date") or "")
+    time = str(_ss("p1_acc_time") or "")
+    weather = str(_ss("p1_acc_weather_choice") or _ss("p1_acc_weather") or "")
+    cause = str(_ss("p1_acc_cause") or "")
+    blocks: list[dict[str, Any]] = []
+    for index, party in enumerate(parties):
+        name = str(party.get("الاسم") or f"الطرف {index + 1}").strip() or f"الطرف {index + 1}"
+        role = str(party.get("المشاركة") or "طرف")
+        vehicle = vehicles[index] if index < len(vehicles) else {}
+        plate = str(vehicle.get("رقم اللوحة") or "")
+        vtype = str(vehicle.get("نوع المركبة") or "")
+        qa = [
+            {
+                "q": "ما اسمك ورقم هويتك وصفتك في هذا الحادث؟",
+                "a": f"أنا {name}، هويتي {party.get('الهوية') or 'غير مدونة'}، وصفتي {role}.",
+            },
+            {
+                "q": "أين ومتى وقع الحادث، وما حالة الطقس؟",
+                "a": f"وقع الحادث في {location} بتاريخ {date or 'غير مدون'} الساعة {time or 'غير مدونة'}، والطقس {weather or 'غير مدون'}.",
+            },
+            {
+                "q": "ما المركبة التي كنت تقودها أو تركبها، وما رقم لوحتها؟",
+                "a": f"المركبة {vtype or 'غير مدونة'} ولوحتها {plate or 'غير مدونة'}.",
+            },
+            {
+                "q": "كيف وقع الحادث وفق مشاهدتك؟",
+                "a": f"نوع الحادث {acc_type}. {cause or 'أذكر تفاصيل الوقوع كما عاينتها.'}",
+            },
+            {
+                "q": "ما حالتك الصحية بعد الحادث؟",
+                "a": str(party.get("الحالة") or "سليم"),
+            },
+            {
+                "q": "هل لديك أقوال أخرى؟",
+                "a": "هذه أقوالي وأنا مسؤول عنها.",
+            },
+        ]
+        blocks.append(
+            {
+                "party_index": index,
+                "party_name": name,
+                "role": role,
+                "qa": qa,
+            }
+        )
+    return blocks
+
+
+def build_case_from_session() -> dict[str, Any]:
+    settings = get_settings()
+    parties_src = _party_rows()
+    vehicles_src = _vehicle_rows()
+    parties = []
+    for row in parties_src:
+        parties.append(
+            {
+                "role": str(row.get("المشاركة") or "طرف"),
+                "name": str(row.get("الاسم") or ""),
+                "id_number": str(row.get("الهوية") or ""),
+                "nationality": "",
+                "phone": "",
+                "license_number": "",
+                "license_type": str(row.get("التأهيل") or ""),
+                "health_status": str(row.get("الحالة") or ""),
+                "vehicle_index": 0,
+                "address": "",
+            }
+        )
+    vehicles = []
+    for row in vehicles_src:
+        vehicles.append(
+            {
+                "plate": str(row.get("رقم اللوحة") or ""),
+                "vehicle_type": str(row.get("نوع المركبة") or ""),
+                "make": "",
+                "model": "",
+                "year": "",
+                "color": "",
+                "owner": str(row.get("ملكية المركبة") or ""),
+                "insurance_company": "",
+                "insurance_policy": "",
+                "insurance_expiry": "",
+                "insurance_status": str(row.get("التأمين") or ""),
+                "registration_expiry": str(row.get("نوع الترخيص") or ""),
+                "damages": "",
+                "driver_name": "",
+            }
+        )
+    cover = dict(st.session_state.get("est_cover") or {})
+    interrogations = list(st.session_state.get("est_interrogations") or [])
+    if not interrogations:
+        interrogations = generate_interrogations_from_session()
+    actions = dict(st.session_state.get("est_actions") or {})
+    closing = dict(st.session_state.get("est_closing") or {})
+    p1_ratio = int(_ss("p1_ratio", 0) or 0)
+    p2_ratio = int(_ss("p2_ratio", 0) or 0)
+    p1_name = parties[0]["name"] if parties else "الطرف الأول"
+    p2_name = parties[1]["name"] if len(parties) > 1 else "الطرف الثاني"
+    liability = [
+        {
+            "party_name": p1_name or "الطرف الأول",
+            "percent": p1_ratio,
+            "cause_class": "تحديد المسؤولية ونسبتها",
+            "reasons": str(_ss("p1_reasons") or ""),
+        },
+        {
+            "party_name": p2_name or "الطرف الثاني",
+            "percent": p2_ratio,
+            "cause_class": "تحديد المسؤولية ونسبتها",
+            "reasons": str(_ss("p2_reasons") or ""),
+        },
+    ]
+    opinion_text = str(_ss("liability_html") or "")
+    if "<" in opinion_text:
+        opinion_text = (
+            f"تحديد المسؤولية ونسبتها: {p1_name} بنسبة {p1_ratio}٪، "
+            f"و{p2_name} بنسبة {p2_ratio}٪."
+        )
+    return {
+        "cover": {
+            "security_registry": cover.get("security_registry", ""),
+            "agency_code": cover.get("agency_code") or settings.get("agency_code") or "",
+            "security_day": cover.get("security_day") or str(_ss("p1_acc_day") or ""),
+            "security_month": cover.get("security_month") or str(_ss("p1_acc_month") or ""),
+            "security_year": cover.get("security_year") or str(_ss("p1_acc_year") or "")[-2:],
+            "accident_number": cover.get("accident_number") or str(_ss("p1_acc_number") or ""),
+            "criminal_case_number": cover.get("criminal_case_number", ""),
+            "assignments": cover.get("assignments") or [],
+        },
+        "report": {
+            "report_date": str(_ss("p1_hdr_date") or ""),
+            "report_time": str(_ss("p1_acc_time") or ""),
+            "report_source": "مباشرة ميدانية",
+            "reporter_name": "",
+            "reporter_phone": "",
+            "location": str(_ss("p1_acc_location") or ""),
+            "city": str(_ss("p1_dept_branch") or settings.get("department_name") or ""),
+            "road_name": "",
+            "accident_date": str(_ss("p1_acc_date") or _ss("hijri_date") or ""),
+            "accident_time": str(_ss("p1_acc_time") or ""),
+            "accident_class": str(_ss("accident_nature") or _ss("p1_acc_type") or ""),
+            "scenario_id": str(_ss("p1_acc_type_choice") or ""),
+            "weather": [str(_ss("p1_acc_weather_choice") or _ss("p1_acc_weather") or "")],
+            "road_condition": [],
+            "lighting": [],
+            "road_surface": "",
+            "injuries_count": int(_ss("p1_acc_injuries", 0) or 0),
+            "deaths_count": int(_ss("p1_acc_deaths", 0) or 0),
+            "narrative": str(_ss("technical_description") or _ss("p1_acc_cause") or ""),
+            "inspection_notes": str(_ss("accident_results") or ""),
+            "vehicles_moved": False,
+            "seized_items": "",
+            "safety_measures": "",
+            "witnesses_found": "",
+        },
+        "sketch": {
+            "image_data_uri": _sketch_uri(),
+            "latitude": str(st.session_state.get("est_latitude") or ""),
+            "longitude": str(st.session_state.get("est_longitude") or ""),
+            "direction_v1": str(st.session_state.get("narrative_travel_direction") or ""),
+            "direction_v2": "",
+            "impact_point": str(st.session_state.get("narrative_impact_point") or ""),
+            "notes": str(_ss("p1_acc_location") or ""),
+        },
+        "parties": parties,
+        "vehicles": vehicles,
+        "interrogations": interrogations,
+        "actions": {
+            "damage_estimate": bool(actions.get("damage_estimate")),
+            "medical_reports": bool(actions.get("medical_reports")),
+            "technical_inspection": bool(actions.get("technical_inspection")),
+            "bail": bool(actions.get("bail")),
+            "temporary_detention": bool(actions.get("temporary_detention")),
+            "waiver": bool(actions.get("waiver")),
+            "letters": actions.get("letters") or [],
+            "notes": actions.get("notes") or "",
+        },
+        "technical_opinion": {
+            "causes": str(_ss("p1_acc_cause") or ""),
+            "how_occurred": str(_ss("technical_description") or ""),
+            "legal_article_ids": [],
+            "legal_texts": _legal_texts(),
+            "liability": liability,
+            "opinion_text": opinion_text
+            or (
+                f"بعد استكمال المعاينة والكروكي وأقوال الأطراف، يتقرر تحديد المسؤولية ونسبتها "
+                f"على {p1_name} بنسبة {p1_ratio}٪ وعلى {p2_name} بنسبة {p2_ratio}٪."
+            ),
+        },
+        "closing": {
+            "show_investigator": bool(closing.get("show_investigator", True)),
+            "show_unit_head": bool(closing.get("show_unit_head", True)),
+            "show_director": bool(closing.get("show_director", False)),
+            "close_date": closing.get("close_date") or str(_ss("p1_acc_date") or ""),
+            "close_time": closing.get("close_time") or str(_ss("p1_acc_time") or ""),
+            "notes": closing.get("notes") or "",
+        },
+        "meta": {
+            "investigator_rank": str(_ss("officer_1_rank") or settings.get("investigator_rank") or ""),
+            "investigator_name": str(_ss("officer_1_name") or settings.get("investigator_name") or ""),
+            "investigator_job": "مباشر الحادث",
+            "opened_date": str(_ss("p1_acc_date") or ""),
+            "opened_time": str(_ss("p1_acc_time") or ""),
+            "place": str(_ss("p1_acc_location") or settings.get("department_name") or ""),
+            "mandate": "مباشرة حادث مروري واستكمال إجراءات الاستدلال",
+        },
+    }
+
+
+def settings_for_print() -> dict[str, Any]:
+    settings = get_settings()
+    cover = dict(st.session_state.get("est_cover") or {})
+    settings["region_police_1"] = cover.get("region_police_1", settings.get("region_police_1") or "")
+    settings["region_police_2"] = cover.get("region_police_2", settings.get("region_police_2") or "")
+    settings["region_police_3"] = cover.get("region_police_3", settings.get("region_police_3") or "")
+    settings["admin_line"] = cover.get("admin_line") or settings.get("admin_line") or (
+        "للمرور / مرور منطقة جازان / قسم مرور العارضة"
+    )
+    if cover.get("logo_data_uri"):
+        settings["logo_data_uri"] = cover.get("logo_data_uri")
+    if "logo_grayscale" in cover:
+        settings["logo_grayscale"] = bool(cover.get("logo_grayscale"))
+    elif "logo_grayscale" not in settings:
+        settings["logo_grayscale"] = True
+    settings["investigator_name"] = str(
+        st.session_state.get("officer_1_name") or settings.get("investigator_name") or ""
+    )
+    settings["investigator_rank"] = str(
+        st.session_state.get("officer_1_rank") or settings.get("investigator_rank") or ""
+    )
+    settings["unit_head_name"] = str(
+        st.session_state.get("officer_2_name") or settings.get("unit_head_name") or ""
+    )
+    settings["unit_head_rank"] = str(
+        st.session_state.get("officer_2_rank") or settings.get("unit_head_rank") or ""
+    )
+    settings["director_name"] = str(
+        st.session_state.get("manager_name") or settings.get("director_name") or ""
+    )
+    settings["director_rank"] = str(
+        st.session_state.get("manager_rank") or settings.get("director_rank") or ""
+    )
+    return settings

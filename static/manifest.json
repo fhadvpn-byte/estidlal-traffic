@@ -1,0 +1,25 @@
+{
+  "name": "استدلال — منظومة محاضر الاستدلال المروري",
+  "short_name": "استدلال",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#000926",
+  "theme_color": "#000926",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "app_icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

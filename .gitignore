@@ -1,0 +1,34 @@
+# قواعد البيانات والملفات المؤقتة
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite*
+__pycache__/
+*.py[cod]
+*$py.class
+
+# الأسرار والبيئة
+.env
+.env.*
+.streamlit/secrets.toml
+
+# مسودات التشغيل المحلي ومجلدات الأقسام
+.bayyinah_persistence/
+.p1_autosave_draft.json
+.p1_autosave_draft_*.json
+.bayyinah_saved_state.json
+bayyinah_saved_state.json
+.bayyinah_dept_staff.json
+.bayyinah_dept_staff_*.json
+draft_*.json
+saved_accident_images/
+workspace_*/
+download/
+
+# بيئات بايثون وأدوات النظام
+.venv/
+venv/
+env/
+.DS_Store
+Thumbs.db
+*.log
