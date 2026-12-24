@@ -14,6 +14,7 @@ from investigation_engine import (
     capture_context_lines,
     declaration_print_blocks,
     normalize_capture,
+    normalize_interrogation_blocks,
 )
 from public_security_logo import resolve_print_logo_data_uri
 
@@ -789,7 +790,8 @@ def live_auth_table(
 
 def _statement_blocks(case: dict[str, Any], settings: dict[str, Any]) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = []
-    for block in case.get("interrogations") or []:
+    interrogations, _changed = normalize_interrogation_blocks(case.get("interrogations") or [])
+    for block in interrogations:
         name = block.get("party_name") or "المقر"
         role = block.get("role") or "طرف"
         capture = normalize_capture(block.get("capture"))
@@ -801,8 +803,11 @@ def _statement_blocks(case: dict[str, Any], settings: dict[str, Any]) -> list[di
             lines.append(f"سيناريو التحقيق: {block.get('scenario')}")
         for index, item in enumerate(block.get("qa") or [], start=1):
             q_no = to_arabic_digits(index)
-            lines.extend(wrap_text(f"س{q_no}: {item.get('q') or ''}"))
-            lines.extend(wrap_text(f"ج{q_no}: {item.get('a') or ''}"))
+            question = str(item.get("q") or "").strip()
+            answer = str(item.get("a") or "").strip()
+            lines.extend(wrap_text(f"س{q_no}: {question}") or [f"س{q_no}:"])
+            answer_lines = wrap_text(f"ج{q_no}: {answer}") if answer else [f"ج{q_no}:"]
+            lines.extend(answer_lines)
         blocks.append(
             {
                 "lines": lines,

@@ -14,6 +14,7 @@ from investigation_engine import (
     generate_interrogations,
     infer_scenario,
     normalize_declarations,
+    normalize_interrogation_blocks,
 )
 
 
@@ -110,6 +111,11 @@ def generate_interrogations_from_session() -> list[dict[str, Any]]:
                 "role": str(row.get("المشاركة") or "طرف"),
                 "license_number": str(row.get("التأهيل") or ""),
                 "health_status": str(row.get("الحالة") or ""),
+                "nationality": str(row.get("الجنسية") or ""),
+                "age": str(row.get("العمر") or ""),
+                "occupation": str(row.get("المهنة") or ""),
+                "address": str(row.get("السكن") or row.get("مقر السكن") or ""),
+                "phone": str(row.get("الجوال") or row.get("رقم الجوال") or ""),
             }
         )
     vehicles = []
@@ -178,6 +184,8 @@ def build_case_from_session() -> dict[str, Any]:
     interrogations = list(st.session_state.get("est_interrogations") or [])
     if not interrogations:
         interrogations = generate_interrogations_from_session()
+    interrogations, _changed = normalize_interrogation_blocks(interrogations)
+    st.session_state.est_interrogations = interrogations
     declarations = normalize_declarations(st.session_state.get("est_declarations"), parties)
     chief_review = dict(st.session_state.get("est_chief_review") or empty_chief_review())
     workflow = dict(st.session_state.get("est_workflow") or {})

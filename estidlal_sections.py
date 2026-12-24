@@ -47,6 +47,7 @@ from investigation_engine import (
     infer_scenario,
     normalize_capture,
     normalize_declarations,
+    normalize_interrogation_blocks,
     seed_convictions,
 )
 from print_engine import build_preview_html, to_arabic_digits
@@ -229,7 +230,8 @@ def apply_saved_case(payload: dict) -> None:
         cover.setdefault("assignments", [])
         cover["assignments"].append(empty_assignment_row())
     st.session_state.est_cover = cover
-    st.session_state.est_interrogations = list(payload.get("interrogations") or [])
+    loaded_interrogations, _changed = normalize_interrogation_blocks(payload.get("interrogations") or [])
+    st.session_state.est_interrogations = loaded_interrogations
     st.session_state.est_declarations = normalize_declarations(payload.get("declarations"))
     st.session_state.est_chief_review = dict(payload.get("chief_review") or empty_chief_review())
     workflow = dict(payload.get("workflow") or {})
@@ -717,7 +719,12 @@ def render_estidlal_file_tab() -> None:
         st.session_state.est_qa_rev = int(st.session_state.get("est_qa_rev") or 0) + 1
         _clear_statement_widgets()
         st.rerun()
-    blocks = list(st.session_state.get("est_interrogations") or [])
+    blocks, qa_changed = normalize_interrogation_blocks(st.session_state.get("est_interrogations") or [])
+    if qa_changed:
+        st.session_state.est_interrogations = blocks
+        st.session_state.est_qa_rev = int(st.session_state.get("est_qa_rev") or 0) + 1
+        _clear_statement_widgets()
+        st.rerun()
     qa_rev = int(st.session_state.get("est_qa_rev") or 0)
     if not blocks:
         st.info(
@@ -742,11 +749,18 @@ def render_estidlal_file_tab() -> None:
                     key=f"est_q_{qa_rev}_{b_index}_{q_index}",
                     label_visibility="collapsed",
                 )
+                answer_height = 140 if q_index == 1 else 90
+                answer_placeholder = (
+                    "دوّن رواية الطرف التفصيلية لكيفية وقوع الحادث بحرية كاملة..."
+                    if q_index == 1
+                    else None
+                )
                 item["a"] = st.text_area(
                     f"ج{q_no}",
                     value=item.get("a", ""),
                     key=f"est_a_{qa_rev}_{b_index}_{q_index}",
-                    height=90,
+                    height=answer_height,
+                    placeholder=answer_placeholder,
                     label_visibility="collapsed",
                 )
             st.markdown("**مكان الأقوال وتوثيق التوقيع والبصمة**")

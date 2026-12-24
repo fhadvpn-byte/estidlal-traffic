@@ -37,6 +37,10 @@ REFERRAL_DESTINATIONS = [
 ]
 
 CLOSING_QUESTION = "هل لديك أقوال أخرى؟"
+NARRATIVE_QUESTION = "اشرح كيف وقع الحادث بالتفصيل؟"
+IDENTITY_QUESTION = (
+    "ما اسمك الكامل وجنسيتك ورقم هويتك وعمرك ومهنتك ومقر سكنك ورقم جوالك؟"
+)
 
 STATEMENT_PLACES = [
     "مقر قسم المرور",
@@ -276,6 +280,69 @@ def _qa(question: str, answer: str = "") -> dict[str, str]:
     return {"q": question, "a": answer}
 
 
+def _party_field(party: dict[str, Any], *keys: str) -> str:
+    for key in keys:
+        value = str(party.get(key) or "").strip()
+        if value:
+            return value
+    return ""
+
+
+def _identity_answer(party: dict[str, Any]) -> str:
+    name = _party_field(party, "name", "الاسم") or "................"
+    nationality = _party_field(party, "nationality", "الجنسية") or "................"
+    ident = _party_field(party, "id_number", "الهوية") or "................"
+    age = _party_field(party, "age", "العمر") or "................"
+    job = _party_field(party, "occupation", "profession", "المهنة") or "................"
+    address = _party_field(party, "address", "residence", "السكن", "مقر السكن") or "................"
+    phone = _party_field(party, "phone", "mobile", "الجوال", "رقم الجوال") or "................"
+    return (
+        f"الاسم: {name} — الجنسية: {nationality} — الهوية: {ident} — "
+        f"العمر: {age} — المهنة: {job} — السكن: {address} — الجوال: {phone}."
+    )
+
+
+def _is_narrative_question(question: str) -> bool:
+    return str(question or "").strip().startswith("اشرح كيف وقع الحادث بالتفصيل")
+
+
+def ensure_narrative_question(qa: list[Any] | None) -> tuple[list[dict[str, str]], bool]:
+    items: list[dict[str, str]] = []
+    for raw in qa or []:
+        if isinstance(raw, dict):
+            items.append({"q": str(raw.get("q") or ""), "a": str(raw.get("a") or "")})
+    if len(items) > 1 and _is_narrative_question(items[1].get("q") or ""):
+        items[1]["q"] = NARRATIVE_QUESTION
+        return items, False
+    found_index = next(
+        (index for index, item in enumerate(items) if _is_narrative_question(item.get("q") or "")),
+        None,
+    )
+    if found_index is not None:
+        narrative = items.pop(found_index)
+        narrative["q"] = NARRATIVE_QUESTION
+        insert_at = 1 if items else 0
+        items.insert(insert_at, narrative)
+        return items, True
+    insert_at = 1 if items else 0
+    items.insert(insert_at, _qa(NARRATIVE_QUESTION, ""))
+    return items, True
+
+
+def normalize_interrogation_blocks(blocks: list[Any] | None) -> tuple[list[dict[str, Any]], bool]:
+    normalized: list[dict[str, Any]] = []
+    changed = False
+    for raw in blocks or []:
+        if not isinstance(raw, dict):
+            continue
+        block = dict(raw)
+        qa, qa_changed = ensure_narrative_question(block.get("qa") or [])
+        block["qa"] = qa
+        changed = changed or qa_changed
+        normalized.append(block)
+    return normalized, changed
+
+
 def _role_kind(role: str) -> str:
     text = str(role or "")
     if "شاهد" in text:
@@ -290,17 +357,14 @@ def _role_kind(role: str) -> str:
 
 
 def _foundation_questions(party: dict[str, Any], vehicle: dict[str, Any], role_kind: str) -> list[dict[str, str]]:
-    name = str(party.get("name") or party.get("الاسم") or "").strip()
-    ident = str(party.get("id_number") or party.get("الهوية") or "").strip()
-    role = str(party.get("role") or party.get("المشاركة") or "طرف").strip()
     license_no = str(party.get("license_number") or party.get("التأهيل") or "").strip()
     owner = str(vehicle.get("owner") or vehicle.get("ملكية المركبة") or "").strip()
     plate = str(vehicle.get("plate") or vehicle.get("رقم اللوحة") or "").strip()
     insurance = str(vehicle.get("insurance_status") or vehicle.get("التأمين") or "").strip()
     items = [
         _qa(
-            "ما اسمك الرباعي ورقم هويتك وجنسيتك وصفتك في هذا الحادث؟",
-            f"أنا {name or '................'}، هويتي {ident or 'غير مدونة'}، وصفتي {role}.",
+            IDENTITY_QUESTION,
+            _identity_answer(party),
         )
     ]
     if role_kind == "driver":
@@ -495,6 +559,7 @@ def generate_party_interrogation(
     qa.extend(_occurrence_questions(context, role_kind))
     qa.extend(_scenario_questions(scenario, role_kind, context))
     qa.append(_qa(CLOSING_QUESTION, "ليست لدي أقوال أخرى، وهذه أقوالي وأنا مسؤول عنها."))
+    qa, _changed = ensure_narrative_question(qa)
     return {
         "party_index": index,
         "party_name": name,

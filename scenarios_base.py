@@ -10,6 +10,8 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Callable
 
+from investigation_engine import ensure_narrative_question
+
 LIABILITY_PERCENTS = (0, 25, 50, 75, 100)
 
 LEGAL_ARTICLES: dict[str, dict[str, str]] = {
@@ -376,7 +378,8 @@ def generate_interrogations(case: dict[str, Any]) -> list[dict[str, Any]]:
         mapping["self_v"] = ctx["v1"] if order == 0 else ctx["v2"]
         mapping["other_v"] = ctx["v2"] if order == 0 else ctx["v1"]
         pairs = [(_fill(q, mapping), _fill(a, mapping)) for q, a in pairs_src]
-        blocks.append(_qa_block(index, name, str(party.get("role") or "سائق"), pairs))
+        qa, _changed = ensure_narrative_question([{"q": q, "a": a} for q, a in pairs])
+        blocks.append(_qa_block(index, name, str(party.get("role") or "سائق"), [(item["q"], item["a"]) for item in qa]))
     for role, template_key in (("مصاب", "injured"), ("راكب", "passenger"), ("شاهد", "witness"), ("مشاة", "pedestrian")):
         for index, party in _by_role(parties, role):
             pairs_src = templates.get(template_key) or templates.get("witness") or []
@@ -384,7 +387,8 @@ def generate_interrogations(case: dict[str, Any]) -> list[dict[str, Any]]:
             mapping = dict(ctx)
             mapping["self"] = name
             pairs = [(_fill(q, mapping), _fill(a, mapping)) for q, a in pairs_src]
-            blocks.append(_qa_block(index, name, role, pairs))
+            qa, _changed = ensure_narrative_question([{"q": q, "a": a} for q, a in pairs])
+            blocks.append(_qa_block(index, name, role, [(item["q"], item["a"]) for item in qa]))
     return blocks
 
 
