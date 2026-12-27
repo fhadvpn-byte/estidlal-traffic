@@ -639,22 +639,48 @@ def purge_ineligible_statements(
     return kept, data, changed
 
 
-def death_proof_prose(party: dict[str, Any], record: dict[str, Any] | None = None) -> str:
+def death_proof_prose(
+    party: dict[str, Any],
+    record: dict[str, Any] | None = None,
+    context: dict[str, Any] | None = None,
+) -> str:
     info = record or {}
-    name = party_display_name(party) or str(info.get("deceased_name") or "................")
+    ctx = context or {}
+    name = party_display_name(party) or str(info.get("deceased_name") or "").strip() or "المتوفى"
     role = party_display_role(party) or str(info.get("deceased_role") or "طرف")
-    ident = party_display_id(party) or str(info.get("deceased_id") or "............")
-    hospital = str(info.get("hospital_morgue") or "").strip() or "المستشفى المختص"
-    report_no = str(info.get("death_report_no") or "").strip()
-    report_date = str(info.get("death_report_date") or "").strip()
-    report_text = ""
-    if report_no or report_date:
-        report_text = f" ورقم التقرير الطبي للوفاة {report_no or '............'} وتاريخه {report_date or '............'}."
+    ident = party_display_id(party) or str(info.get("deceased_id") or "").strip()
+    nationality = str(
+        (party or {}).get("nationality")
+        or (party or {}).get("الجنسية")
+        or info.get("nationality")
+        or ""
+    ).strip()
+    hospital = str(info.get("hospital_morgue") or ctx.get("hospital_name") or "").strip() or DEFAULT_HOSPITAL
+    date = str(ctx.get("date") or info.get("opened_date") or "").strip() or "تاريخ المباشرة"
+    time = str(ctx.get("time") or "").strip() or "وقت المباشرة"
+    officer = str(ctx.get("officer") or "").strip() or "ضابط الخفر"
+    accident_no = str(ctx.get("accident_number") or info.get("accident_number") or "").strip() or "المقيد بالملف"
+    road = str(ctx.get("road_name") or info.get("road_name") or "").strip() or "موقع الحادث"
+    vehicle = str(ctx.get("vehicle") or "").strip() or "المركبة المشتركة في الحادث"
+    party_label = str(ctx.get("party_label") or "").strip() or "الطرف"
+    role_phrase = str(ctx.get("role_phrase") or "").strip() or role
+    identity_bits = []
+    if nationality:
+        identity_bits.append(nationality)
+    if ident:
+        identity_bits.append(f"حامل الهوية رقم ({ident})")
+    identity = f" ({' — '.join(identity_bits)})" if identity_bits else ""
     return (
-        f"ثبت لمعاين الواقعة وفاة الطرف ({role}) / {name} حامل الهوية {ident} "
-        f"جراء الحادث المروري، وأُودع جثمانه في {hospital}، "
-        f"وتعذر سماع أقواله لوفاته جراء الحادث، ولا يُستجوب ولا يُؤخذ منه توقيع أو بصمة."
-        f"{report_text} وجرى إثبات ذلك بتوقيع ضابط الخفر."
+        f"إنه في يوم {date} الساعة {time}، وبمقر قسم مرور محافظة العارضة، أنا ضابط الخفر {officer}، "
+        f"وبناءً على مباشرتنا الميدانية لإجراءات الاستدلال في الحادث المروري رقم ({accident_no}) "
+        f"الواقع على ({road})، والذي اشتركت فيه المركبة ({vehicle})؛ "
+        f"أُثبت بموجب هذا المحضر أنه بالوقوف الميداني على مسرح الحادث وإجراء المعاينة الأولية "
+        f"والتثبت من الحالة الصحية للأطراف المشتركين، تبيّن وفاة {role_phrase} / {party_label} "
+        f"المدعو / {name}{identity} متأثراً بالإصابات البالغة التي لحقت به جراء هذا الحادث المروري، "
+        f"حيث جرى نقل وإيداع جثمانه في ثلاجة الموتى بـ ({hospital}) وفق الإجراءات الرسمية المتبعة؛ "
+        f"وعليه فقد تعذر نظاماً وواقعاً استجوابه أو سماع أقواله في محضر التحقيق المروري لوفاته ـ رحمه الله ـ، "
+        f"وجرى استكمال إجراءات إشعار ذويه وولي دمه وتوثيق إقرار القناعة بسبب الوفاة وسند استلام الجثمان ضمن أوراق هذا الملف. "
+        f"وحفظاً للواقع وإثباتاً لحالة الوفاة وتعذر الاستجواب جرى تحرير هذا المحضر والتوقيع عليه في حينه ،،،"
     )
 
 
@@ -722,6 +748,37 @@ def ensure_narrative_question(qa: list[Any] | None) -> tuple[list[dict[str, str]
     return items, True
 
 
+def _interrogation_identity_key(block: dict[str, Any] | None) -> str:
+    row = block or {}
+    name = " ".join(str(row.get("party_name") or row.get("name") or "").split())
+    role = " ".join(str(row.get("role") or "").split())
+    index = row.get("party_index")
+    try:
+        index_key = str(int(index))
+    except (TypeError, ValueError):
+        index_key = ""
+    ident = str(row.get("party_id") or row.get("id_number") or "").strip()
+    if index_key:
+        return f"idx:{index_key}|{name}|{role}"
+    if ident:
+        return f"id:{ident}|{name}|{role}"
+    return f"name:{name}|{role}"
+
+
+def deduplicate_interrogation_blocks(blocks: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    kept: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for block in blocks or []:
+        if not isinstance(block, dict):
+            continue
+        key = _interrogation_identity_key(block)
+        if key in seen:
+            continue
+        seen.add(key)
+        kept.append(block)
+    return kept
+
+
 def normalize_interrogation_blocks(blocks: list[Any] | None) -> tuple[list[dict[str, Any]], bool]:
     normalized: list[dict[str, Any]] = []
     changed = False
@@ -740,7 +797,10 @@ def normalize_interrogation_blocks(blocks: list[Any] | None) -> tuple[list[dict[
         block["qa"] = qa
         changed = changed or qa_changed
         normalized.append(block)
-    return normalized, changed
+    unique = deduplicate_interrogation_blocks(normalized)
+    if len(unique) != len(normalized):
+        changed = True
+    return unique, changed
 
 
 def _role_kind(role: str) -> str:

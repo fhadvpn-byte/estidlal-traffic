@@ -573,7 +573,7 @@ def new_case(settings: dict[str, Any] | None = None) -> dict[str, Any]:
             "inspection_notes": "",
             "results_text": "",
             "cause": "",
-            "saher_status": "لا يوجد رصد آلي (ساهر) في موقع الحادث",
+            "saher_status": "لا يوجد رصد آلي في موقع الحادث",
             "saher_notes": "",
             "vehicles_moved": False,
             "seized_items": "",

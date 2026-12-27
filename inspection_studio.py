@@ -446,7 +446,7 @@ def collect_inspection_context() -> dict[str, Any]:
         "road_speed": _road_speed_text(),
         "weather": _clean(_ss("p1_acc_weather_choice") or _ss("p1_acc_weather")) or "صحو",
         "lighting": _clean(_ss("p1_acc_lighting")) or "نهار",
-        "saher_status": _clean(_ss("p1_saher_status")) or "لا يوجد رصد آلي (ساهر) في موقع الحادث",
+        "saher_status": _clean(_ss("p1_saher_status")) or "لا يوجد رصد آلي في موقع الحادث",
         "saher_notes": _clean(_ss("p1_saher_notes")),
         "geometry": _clean(_ss("p1_scene_geometry")) or SCENE_GEOMETRY_OPTIONS[0],
         "surface": _clean(_ss("p1_road_surface")) or ROAD_SURFACE_OPTIONS[0],

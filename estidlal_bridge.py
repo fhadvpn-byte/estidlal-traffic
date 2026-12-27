@@ -282,7 +282,7 @@ def generate_interrogations_from_session() -> list[dict[str, Any]]:
 
 
 def build_case_from_session() -> dict[str, Any]:
-    settings = get_settings()
+    settings = settings_for_print()
     parties_src = _party_rows()
     vehicles_src = _vehicle_rows()
     parties = []
@@ -434,7 +434,7 @@ def build_case_from_session() -> dict[str, Any]:
             "inspection_notes": str(_ss("p1_inspection_notes") or ""),
             "results_text": str(_ss("accident_results") or _ss("saved_accident_results_text") or ""),
             "cause": str(_ss("p1_acc_cause") or ""),
-            "saher_status": str(_ss("p1_saher_status") or "لا يوجد رصد آلي (ساهر) في موقع الحادث"),
+            "saher_status": str(_ss("p1_saher_status") or "لا يوجد رصد آلي في موقع الحادث"),
             "saher_notes": str(_ss("p1_saher_notes") or ""),
             "vehicles_moved": False,
             "seized_items": "",
@@ -495,8 +495,17 @@ def build_case_from_session() -> dict[str, Any]:
         },
         "meta": {
             "investigator_rank": str(_ss("officer_1_rank") or settings.get("investigator_rank") or ""),
-            "investigator_name": str(_ss("officer_1_name") or settings.get("investigator_name") or ""),
+            "investigator_name": str(
+                _ss("officer_1_name")
+                or settings.get("investigator_name")
+                or _staff_fallback().get("officer_name")
+                or ""
+            ),
             "investigator_job": str(_ss("officer_report_title") or "ضابط الخفر"),
+            "unit_head_rank": str(_ss("officer_2_rank") or settings.get("unit_head_rank") or ""),
+            "unit_head_name": str(_ss("officer_2_name") or settings.get("unit_head_name") or ""),
+            "director_rank": str(_ss("manager_rank") or settings.get("director_rank") or ""),
+            "director_name": str(_ss("manager_name") or settings.get("director_name") or ""),
             "opened_date": str(_ss("p1_file_open_date") or _ss("p1_acc_date") or ""),
             "opened_time": str(_ss("p1_acc_time") or ""),
             "place": str(_ss("p1_acc_location") or settings.get("department_name") or ""),
@@ -507,8 +516,25 @@ def build_case_from_session() -> dict[str, Any]:
     }
 
 
+def _staff_fallback() -> dict[str, Any]:
+    try:
+        from pathlib import Path
+        import json
+
+        dept = str(st.session_state.get("active_dept_id") or "ardah").strip() or "ardah"
+        root = Path(__file__).resolve().parent
+        path = root / ".bayyinah_dept_staff.json" if dept == "ardah" else root / dept / ".bayyinah_dept_staff.json"
+        if not path.is_file():
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
 def settings_for_print() -> dict[str, Any]:
     settings = get_settings()
+    staff = _staff_fallback()
     cover = dict(st.session_state.get("est_cover") or {})
     settings["region_police_1"] = cover.get("region_police_1", settings.get("region_police_1") or "")
     settings["region_police_2"] = cover.get("region_police_2", settings.get("region_police_2") or "")
@@ -523,22 +549,40 @@ def settings_for_print() -> dict[str, Any]:
     elif "logo_grayscale" not in settings:
         settings["logo_grayscale"] = True
     settings["investigator_name"] = str(
-        st.session_state.get("officer_1_name") or settings.get("investigator_name") or ""
+        st.session_state.get("officer_1_name")
+        or settings.get("investigator_name")
+        or staff.get("officer_name")
+        or ""
     )
     settings["investigator_rank"] = str(
-        st.session_state.get("officer_1_rank") or settings.get("investigator_rank") or ""
+        st.session_state.get("officer_1_rank")
+        or settings.get("investigator_rank")
+        or staff.get("officer_rank")
+        or ""
     )
     settings["unit_head_name"] = str(
-        st.session_state.get("officer_2_name") or settings.get("unit_head_name") or ""
+        st.session_state.get("officer_2_name")
+        or settings.get("unit_head_name")
+        or staff.get("supervisor_name")
+        or ""
     )
     settings["unit_head_rank"] = str(
-        st.session_state.get("officer_2_rank") or settings.get("unit_head_rank") or ""
+        st.session_state.get("officer_2_rank")
+        or settings.get("unit_head_rank")
+        or staff.get("supervisor_rank")
+        or ""
     )
     settings["director_name"] = str(
-        st.session_state.get("manager_name") or settings.get("director_name") or ""
+        st.session_state.get("manager_name")
+        or settings.get("director_name")
+        or staff.get("director_name")
+        or ""
     )
     settings["director_rank"] = str(
-        st.session_state.get("manager_rank") or settings.get("director_rank") or ""
+        st.session_state.get("manager_rank")
+        or settings.get("director_rank")
+        or staff.get("director_rank")
+        or ""
     )
     branch = str(st.session_state.get("p1_dept_branch") or "").strip()
     if branch:

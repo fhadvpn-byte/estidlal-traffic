@@ -7557,7 +7557,7 @@ def _seed_araq_accident_memory() -> None:
         "p1_acc_type_choice": "تصادم مركبتين",
         "p1_acc_weather": "صحو",
         "p1_acc_weather_choice": "صحو",
-        "p1_saher_status": "لا يوجد رصد آلي (ساهر) في موقع الحادث",
+        "p1_saher_status": "لا يوجد رصد آلي في موقع الحادث",
         "p1_saher_notes": "",
         "p1_acc_time": acc_time,
         "p1_acc_time_manual": acc_time,
@@ -13000,26 +13000,36 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[1]:
         key="p1_road_speed",
     )
     _saher_status_options = [
-        "لا يوجد رصد آلي (ساهر) في موقع الحادث",
-        "يوجد رصد آلي (ساهر) ثابت في موقع الحادث",
-        "يوجد رصد آلي (ساهر) متحرك في موقع الحادث",
-        "موقع الحادث مغطى بكاميرات مراقبة مرورية",
+        "لا يوجد رصد آلي في موقع الحادث",
+        "يوجد رصد آلي ثابت في موقع الحادث",
+        "يوجد رصد آلي متحرك في موقع الحادث",
+        "موقع الحادث مغطى بكاميرات الرصد والمراقبة المرورية",
     ]
-    if st.session_state.get("p1_saher_status") not in _saher_status_options:
-        st.session_state.p1_saher_status = _saher_status_options[0]
+    _saher_legacy = {
+        "لا يوجد رصد آلي (ساهر) في موقع الحادث": _saher_status_options[0],
+        "يوجد رصد آلي (ساهر) ثابت في موقع الحادث": _saher_status_options[1],
+        "يوجد رصد آلي (ساهر) متحرك في موقع الحادث": _saher_status_options[2],
+        "موقع الحادث مغطى بكاميرات مراقبة مرورية": _saher_status_options[3],
+    }
+    current_saher = str(st.session_state.get("p1_saher_status") or "")
+    if current_saher in _saher_legacy:
+        st.session_state.p1_saher_status = _saher_legacy[current_saher]
+    elif current_saher not in _saher_status_options:
+        cleaned_saher = current_saher.replace("(ساهر)", "").replace("ساهر", "").replace("  ", " ").strip()
+        st.session_state.p1_saher_status = cleaned_saher if cleaned_saher in _saher_status_options else _saher_status_options[0]
     if "p1_saher_notes" not in st.session_state:
         st.session_state.p1_saher_notes = ""
     saher_c1, saher_c2 = st.columns(2, gap="medium")
     with saher_c1:
         st.selectbox(
-            "الرصد الآلي (ساهر)",
+            "الرصد الآلي",
             _saher_status_options,
             key="p1_saher_status",
             persist_state="session",
         )
     with saher_c2:
         st.text_input(
-            "تفاصيل وملاحظات الرصد (ساهر)",
+            "تفاصيل وملاحظات الرصد الآلي",
             key="p1_saher_notes",
             placeholder="رقم الكاميرا أو السرعة المرصودة أو ملاحظة المعاينة حول الرصد",
             persist_state="session",
