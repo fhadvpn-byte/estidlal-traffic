@@ -375,9 +375,24 @@ def saher_status_text(report: dict[str, Any]) -> str:
 
 def saher_notes_text(report: dict[str, Any]) -> str:
     notes = dedupe_prose(report.get("saher_notes") or "")
+    status = saher_status_text(report)
+    default_notes = SAHER_NOTES_DEFAULTS.get(status, SAHER_NOTES_DEFAULTS[SAHER_STATUS_NONE])
+    compact_notes = re.sub(r"\s+", "", notes)
+    compact_status = re.sub(r"\s+", "", status)
+    compact_default = re.sub(r"\s+", "", default_notes)
+    if not notes or compact_notes in {compact_status, compact_default}:
+        return ""
+    if compact_status and compact_status in compact_notes and len(compact_notes) <= len(compact_status) + 12:
+        return ""
+    return notes
+
+
+def saher_section_text(report: dict[str, Any]) -> str:
+    status = saher_status_text(report)
+    notes = saher_notes_text(report)
     if notes:
-        return notes
-    return SAHER_NOTES_DEFAULTS.get(saher_status_text(report), SAHER_NOTES_DEFAULTS[SAHER_STATUS_NONE])
+        return join_prose(status, notes)
+    return status
 
 
 def statement_opening(
@@ -591,10 +606,11 @@ def _css() -> str:
         white-space: nowrap !important;
     }
     .closing-line { font-weight: 700; }
-    .duty-sign {
+    .duty-sign, .officer-sign {
+        position: static;
         width: 75mm;
         max-width: 75mm;
-        margin-top: var(--line-h);
+        margin-top: var(--line-h) !important;
         margin-inline-start: auto;
         margin-inline-end: 0;
         text-align: right;
@@ -623,8 +639,12 @@ def _css() -> str:
         line-height: var(--line-h) !important;
     }
     .page-foot { display: none; }
-    .lined-page-body .auth-wrap { width: 100%; margin-top: 0; }
-    .auth-wrap { margin-top: 1.4mm; }
+    .lined-page-body .auth-wrap,
+    .auth-wrap {
+        position: static;
+        width: 100%;
+        margin-top: var(--line-h) !important;
+    }
     .auth-caption { font-size: 10pt; font-weight: 800; margin-bottom: 1mm; text-align: right; }
     .auth-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     .auth-table th, .auth-table td {
@@ -653,9 +673,10 @@ def _css() -> str:
     }
     .thumb-box img { width: 3.3cm; height: 2.7cm; object-fit: contain; padding-top: 0; }
     .sign-row {
+        position: static;
         display: flex; flex-direction: row; direction: rtl;
         justify-content: space-between; gap: 4mm;
-        margin-top: 1.5mm; min-height: 18mm;
+        margin-top: var(--line-h) !important; min-height: 18mm;
     }
     .sign-cell { flex: 1; text-align: center; font-size: 10pt; font-weight: 700; line-height: 1.35; }
     .page-num { position: absolute; bottom: 4.2mm; font-size: 13pt; font-weight: 800; }
@@ -858,7 +879,9 @@ def _signer_cells(settings: dict[str, Any], closing: dict[str, Any] | None = Non
             f"{esc(job)}<br>{esc(_signer_identity(rank, name))}<br>التوقيع: ...................."
             "</div>"
         )
-    return f"<div class='sign-row'>{''.join(cells)}</div>" if cells else ""
+    if not cells:
+        return ""
+    return f"<div class='sign-row' data-sign-close='1' data-force-page='4'>{''.join(cells)}</div>"
 
 
 def face_lined_shell(
@@ -875,8 +898,8 @@ def face_lined_shell(
       <div class="lined-frame">
         <div class="lined-page-body" data-flow="{esc(flow_id)}" data-flow-role="{esc(role)}" data-flow-order="{page_no}">
           {inner}
+          {signatures_html}
         </div>
-        {signatures_html}
       </div>
       {marker}
       <div class="page-num {num_class}">{to_arabic_digits(page_no)}</div>
@@ -990,7 +1013,7 @@ def _duty_officer_sign_html(case: dict[str, Any], settings: dict[str, Any]) -> s
     rank_line = f"{rank} /" if rank else "/"
     name_line = f"الاسم / {name}" if name else "الاسم /"
     return (
-        '<div class="duty-sign">'
+        '<div class="duty-sign" data-sign-close="1">'
         f'<div class="duty-sign-line">ضابط الخفر {esc(station)}</div>'
         f'<div class="duty-sign-line">{esc(rank_line)}</div>'
         f'<div class="duty-sign-line">{esc(name_line)}</div>'
@@ -1188,10 +1211,7 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
     weather_body = join_prose(
         f"حالة الطقس وقت الحادث والمعاينة {weather}",
     )
-    saher_body = join_prose(
-        saher_status_text(report),
-        saher_notes_text(report),
-    )
+    saher_body = saher_section_text(report)
     parts = [
         '<div class="lined-title">محضر البلاغ والانتقال والمعاينة والأسباب والنتائج</div>',
         f'<div class="continuous-prose">{esc(officer_opening(case, settings, "البلاغ والانتقال والمعاينة"))}</div>',
@@ -1204,6 +1224,7 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
         _inspection_section_html("حالة الطقس :", weather_body, force_page4=True),
         _inspection_section_html("الرصد (ساهر) :", saher_body, force_page4=True),
         '<div class="closing-line" data-force-page="4">وحفظاً للواقع تم إعداد هذا المحضر وعليه جرى التوقيع ،،،</div>',
+        _signer_cells(settings, case.get("closing") or {}),
     ]
     return "".join(parts)
 
@@ -1317,7 +1338,7 @@ def live_auth_table(
     thumb = fingerprint or "بصمة الإبهام"
     pen = signature or ""
     return f"""
-    <div class="auth-wrap">
+    <div class="auth-wrap" data-sign-close="1">
       <div class="auth-caption">{esc(caption)}</div>
       <table class="auth-table">
         <thead>
@@ -1347,7 +1368,9 @@ def _officer_only_sign(case: dict[str, Any], settings: dict[str, Any]) -> str:
     name = meta.get("investigator_name") or settings.get("investigator_name") or ""
     job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
     return (
-        f'<div class="continuous-prose">{esc(f"توقيع {job}: {_signer_identity(rank, name)}")}</div>'
+        '<div class="officer-sign" data-sign-close="1">'
+        f'<div class="duty-sign-line">{esc(f"توقيع {job}: {_signer_identity(rank, name)}")}</div>'
+        "</div>"
     )
 
 
@@ -1564,8 +1587,21 @@ def _opinion_referral_prose(case: dict[str, Any], settings: dict[str, Any]) -> s
         f"والمواد النظامية بنصها {legal}",
         f"وتحديد المسؤولية ونسبتها {liability}",
         f"ويُحال هذا الملف إلى {target} لاستكمال ما يلزم نظاماً وذلك بعد اعتماد رئيس الحوادث ومدير القسم",
-        f"وتوقيع رئيس الحوادث {settings.get('unit_head_rank') or ''} / {settings.get('unit_head_name') or '................'}",
-        f"واعتماد مدير القسم {settings.get('director_rank') or ''} / {settings.get('director_name') or '................'}",
+    )
+
+
+def _opinion_sign_html(settings: dict[str, Any]) -> str:
+    head = _signer_identity(settings.get("unit_head_rank"), settings.get("unit_head_name"))
+    director = _signer_identity(settings.get("director_rank"), settings.get("director_name"))
+    return (
+        "<div class='sign-row' data-sign-close='1'>"
+        "<div class='sign-cell'>"
+        f"{esc(settings.get('unit_head_job') or 'رئيس الحوادث')}<br>{esc(head)}<br>التوقيع: ...................."
+        "</div>"
+        "<div class='sign-cell'>"
+        f"{esc(settings.get('director_job') or 'مدير القسم')}<br>{esc(director)}<br>الاعتماد: ...................."
+        "</div>"
+        "</div>"
     )
 
 
@@ -1589,7 +1625,6 @@ def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[st
             4,
             "inspection",
             "continue",
-            signatures_html=_signer_cells(settings, case.get("closing") or {}),
         )
     )
 
@@ -1618,6 +1653,7 @@ def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[st
                 "opinion",
                 "محضر الرأي الفني وتحديد المسؤولية ونسبتها والإحالة",
                 _opinion_referral_prose(case, settings),
+                signatures_html=_opinion_sign_html(settings),
             )
         )
         pages_html.append(face_prose(16, "opinion", "", "", role="continue"))
@@ -1687,20 +1723,69 @@ def _document(title: str, body: str, page_css_name: str) -> str:
             body.innerHTML = "";
           }});
           var index = 0;
+          function isSignClose(node) {{
+            if (!node) return false;
+            if (node.getAttribute && node.getAttribute("data-sign-close") === "1") return true;
+            return !!(node.querySelector && node.querySelector("[data-sign-close='1']"));
+          }}
+          function pageHasSign(body) {{
+            if (!body || !body.children.length) return false;
+            return isSignClose(body.children[body.children.length - 1]);
+          }}
+          function takeLastTextLine(body) {{
+            var prev = body.lastElementChild;
+            if (!prev) return null;
+            var lineH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-h")) || 38;
+            var isProse = prev.classList && prev.classList.contains("continuous-prose");
+            if (isProse && String(prev.textContent || "").trim()) {{
+              var original = String(prev.textContent || "").replace(/\\s+/g, " ").trim();
+              var words = original.split(" ");
+              if (words.length > 1 && prev.scrollHeight > lineH + 2) {{
+                var cut = words.length;
+                var originalHeight = prev.scrollHeight;
+                while (cut > 1) {{
+                  prev.textContent = words.slice(0, cut - 1).join(" ");
+                  if (originalHeight - prev.scrollHeight >= lineH * 0.55) {{
+                    var lastLine = prev.cloneNode(false);
+                    lastLine.textContent = words.slice(cut - 1).join(" ");
+                    return lastLine;
+                  }}
+                  cut--;
+                }}
+                prev.textContent = original;
+              }}
+            }}
+            body.removeChild(prev);
+            return prev;
+          }}
           for (var page = 0; page < bodies.length; page++) {{
             var body = bodies[page];
             while (index < queue.length) {{
+              if (pageHasSign(body)) break;
               var node = queue[index];
               var lineH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-h")) || 38;
               var remaining = body.clientHeight - body.scrollHeight;
               var mustBreak = node.getAttribute && node.getAttribute("data-break-before") === "1" && body.children.length > 0;
               var keepTogether = node.getAttribute && node.getAttribute("data-keep-together") === "1";
-              if (body.children.length > 0 && (mustBreak || remaining < lineH * 4 && mustBreak || (keepTogether && remaining < 114))) {{
+              var signNode = isSignClose(node);
+              if (body.children.length > 0 && (mustBreak || (keepTogether && remaining < 114))) {{
+                break;
+              }}
+              if (signNode && body.children.length > 0) {{
+                body.appendChild(node);
+                if (body.scrollHeight <= body.clientHeight + 1) {{
+                  index++;
+                  break;
+                }}
+                body.removeChild(node);
+                var carried = takeLastTextLine(body);
+                if (carried) queue.splice(index, 0, carried);
                 break;
               }}
               body.appendChild(node);
               if (body.scrollHeight <= body.clientHeight + 1) {{
                 index++;
+                if (signNode) break;
                 continue;
               }}
               if (keepTogether && body.children.length > 1) {{
@@ -1739,9 +1824,28 @@ def _document(title: str, body: str, page_css_name: str) -> str:
             }}
           }}
           var last = bodies[bodies.length - 1];
+          for (var back = bodies.length - 1; back >= 0; back--) {{
+            if (!pageHasSign(bodies[back])) {{
+              last = bodies[back];
+              break;
+            }}
+          }}
           while (index < queue.length) {{
+            if (pageHasSign(last) && last !== bodies[bodies.length - 1]) {{
+              last = bodies[bodies.length - 1];
+            }}
             last.appendChild(queue[index]);
             index++;
+            if (isSignClose(last.lastElementChild) && index < queue.length) {{
+              var nextEmpty = null;
+              for (var look = 0; look < bodies.length; look++) {{
+                if (!bodies[look].children.length) {{
+                  nextEmpty = bodies[look];
+                  break;
+                }}
+              }}
+              if (nextEmpty) last = nextEmpty;
+            }}
           }}
           if (last.scrollHeight > last.clientHeight + 1) {{
             last.style.overflow = "visible";
@@ -1817,6 +1921,19 @@ def _document(title: str, body: str, page_css_name: str) -> str:
         while (queue.length) {{
           var node = queue[0];
           var next = queue[1];
+          var closingPair = node.classList && node.classList.contains("closing-line") && next && next.classList && next.classList.contains("sign-row");
+          if (closingPair) {{
+            body.appendChild(node);
+            body.appendChild(next);
+            if (fitsBody(body)) {{
+              queue.shift();
+              queue.shift();
+              continue;
+            }}
+            body.removeChild(next);
+            body.removeChild(node);
+            return;
+          }}
           var pairHead = node.classList && node.classList.contains("section-head") && next && next.classList && next.classList.contains("continuous-prose");
           if (pairHead) {{
             body.appendChild(node);
@@ -1916,6 +2033,13 @@ def _document(title: str, body: str, page_css_name: str) -> str:
         while (body.scrollHeight > body.clientHeight + 1 && size > 8) {{
           size = Math.round((size - 0.5) * 10) / 10;
           apply(size);
+        }}
+        var sign = body.querySelector(".duty-sign");
+        var closing = body.querySelector(".closing-line");
+        if (sign && closing) {{
+          var gap = sign.getBoundingClientRect().top - closing.getBoundingClientRect().bottom;
+          var lineH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-h")) || 38;
+          if (gap + 1 < lineH * 0.6) sign.style.marginTop = "var(--line-h)";
         }}
       }}
       function bootPrint() {{
