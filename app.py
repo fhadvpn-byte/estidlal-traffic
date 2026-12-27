@@ -206,18 +206,21 @@ html body .st-key-p1_casualty_arrival [data-baseweb="select"] * {
 [class*="st-key-dt_box_"] [data-testid="stPopover"] button,
 [class*="st-key-dt_box_"] [data-testid="stPopover"] > div > button,
 [class*="st-key-dt_box_"] [data-testid="stPopoverButton"] {
-    width: 36px !important;
-    min-width: 36px !important;
-    height: 34px !important;
-    min-height: 34px !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 36px !important;
+    min-height: 36px !important;
     padding: 0 !important;
-    border-radius: 7px !important;
+    border-radius: 8px !important;
     background: #0F2537 !important;
     background-color: #0F2537 !important;
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
     border: none !important;
     box-shadow: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
 }
 [class*="st-key-dt_box_"] [data-testid="stPopover"] button *,
 [class*="st-key-dt_box_"] [data-testid="stPopover"] > div > button *,
@@ -226,10 +229,31 @@ html body .st-key-p1_casualty_arrival [data-baseweb="select"] * {
     -webkit-text-fill-color: #FFFFFF !important;
     background: transparent !important;
 }
-[class*="st-key-dt_box_"] [data-testid="stPopover"] button svg,
-[class*="st-key-dt_box_"] [data-testid="stPopover"] button [data-testid="stIconMaterial"],
-[class*="st-key-dt_box_"] [data-testid="stPopover"] button [kind="icon"] {
+[class*="st-key-dt_box_"] [data-testid="stPopover"] button [data-testid="stMarkdownContainer"],
+[class*="st-key-dt_box_"] [data-testid="stPopover"] button [data-testid="stMarkdownContainer"] * {
     display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    overflow: hidden !important;
+}
+[class*="st-key-dt_box_"] [data-testid="stPopover"] button div[aria-hidden="true"] {
+    display: none !important;
+}
+[class*="st-key-dt_box_"] [data-testid="stPopover"] button [data-testid="stIconMaterial"] {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 20px !important;
+    height: 20px !important;
+    font-family: "Material Symbols Rounded" !important;
+    font-weight: 400 !important;
+    font-style: normal !important;
+    font-size: 20px !important;
+    line-height: 1 !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
 }
 [class*="st-key-dt_box_"] [data-testid="stPopover"] [data-baseweb="popover"],
 [class*="st-key-dt_box_"] [data-testid="stPopover"] [data-baseweb="popover"] * {
@@ -10144,7 +10168,7 @@ st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap');
     html, body, [class*="css"] {
-        font-family: 'Tajawal', sans-serif;
+        font-family: 'Tajawal', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif;
         direction: rtl;
         text-align: right;
     }
@@ -10341,17 +10365,21 @@ st.markdown("""
         fill: #f87171 !important;
     }
     [data-testid="stSelectbox"] svg,
-    [data-testid="stDateInput"] svg,
-    [data-testid="stNumberInput"] svg {
-        fill: #67e8f9 !important;
+    [data-testid="stDateInput"] svg {
+        fill: #0F2537 !important;
+    }
+    [data-testid="stNumberInput"] svg,
+    [data-testid="stNumberInput"] button svg {
+        fill: #FFFFFF !important;
+        color: #FFFFFF !important;
     }
     [data-testid="stMultiSelect"] svg {
-        fill: #93c5fd !important;
+        fill: #0F2537 !important;
     }
     [data-testid="stNumberInput"] button {
-        background: #1d6ec4 !important;
-        color: #f7fcff !important;
-        border: 1px solid #7ad7ff !important;
+        background: #0F2537 !important;
+        color: #FFFFFF !important;
+        border: 1px solid #64748B !important;
     }
     [data-baseweb="popover"],
     [data-baseweb="menu"],
@@ -10554,7 +10582,7 @@ st.markdown("""
         border-radius: 10px !important;
         font-weight: 800 !important;
         font-size: 15px !important;
-        font-family: 'Tajawal', sans-serif !important;
+        font-family: 'Tajawal', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif !important;
         text-shadow: 0 1px 2px rgba(0,0,0,0.45) !important;
         box-shadow: 0 4px 14px rgba(15, 118, 110, 0.35);
         transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
@@ -10573,7 +10601,7 @@ st.markdown("""
         border-radius: 10px !important;
         font-weight: 800 !important;
         font-size: 15px !important;
-        font-family: 'Tajawal', sans-serif !important;
+        font-family: 'Tajawal', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif !important;
         text-shadow: 0 1px 2px rgba(0,0,0,0.45) !important;
         box-shadow: 0 2px 10px rgba(15, 41, 58, 0.45);
         transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
@@ -13661,4 +13689,38 @@ input, textarea, select,
     unsafe_allow_html=True,
 )
 st.markdown(_ESTIDLAL_BLACK_TEXT_CSS, unsafe_allow_html=True)
+st.markdown(
+    """
+<style id="estidlal-icon-font">
+[data-testid="stIconMaterial"],
+.material-symbols-rounded,
+[class*="material-icons"],
+span[translate="no"] {
+    font-family: "Material Symbols Rounded" !important;
+    font-weight: 400 !important;
+    font-style: normal !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+    line-height: 1 !important;
+    font-feature-settings: "liga" 1 !important;
+    -webkit-font-feature-settings: "liga" 1 !important;
+}
+[class*="st-key-dt_box_"] [data-testid="stPopover"] button div[aria-hidden="true"] {
+    display: none !important;
+}
+[data-testid="stSelectbox"] [data-testid="stIconMaterial"],
+[data-testid="stMultiSelect"] [data-testid="stIconMaterial"],
+[data-testid="stDateInput"] [data-testid="stIconMaterial"] {
+    color: #0F2537 !important;
+    -webkit-text-fill-color: #0F2537 !important;
+}
+[data-testid="stNumberInput"] button [data-testid="stIconMaterial"],
+[data-testid="stNumberInput"] button span[translate="no"] {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+</style>
+    """,
+    unsafe_allow_html=True,
+)
 

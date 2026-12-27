@@ -357,7 +357,13 @@ def render_hijri_date_input(label, state_key, default_val="") -> str:
                 args=(state_key,),
             )
         with btn_col:
-            with st.popover("📅", width=36, key=f"{state_key}_date_pop"):
+            with st.popover(
+                " ",
+                icon=":material/calendar_month:",
+                help="اختيار التاريخ",
+                width=36,
+                key=f"{state_key}_date_pop",
+            ):
                 st.selectbox(
                     "اليوم",
                     HIJRI_DAY_OPTIONS,
@@ -417,7 +423,13 @@ def render_time_input(label, state_key, default_val="") -> str:
                 args=(state_key,),
             )
         with btn_col:
-            with st.popover("🕒", width=36, key=f"{state_key}_time_pop"):
+            with st.popover(
+                " ",
+                icon=":material/schedule:",
+                help="اختيار الوقت",
+                width=36,
+                key=f"{state_key}_time_pop",
+            ):
                 st.selectbox(
                     "الساعة",
                     TIME_HOUR_OPTIONS,
