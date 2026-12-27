@@ -15,6 +15,7 @@ from investigation_engine import (
     PLACE_HOSPITAL,
     capture_context_lines,
     death_proof_prose,
+    align_interrogation_block,
     declaration_print_blocks,
     fleeing_proof_prose,
     injured_consciousness,
@@ -300,7 +301,12 @@ def _css() -> str:
     }
     .sec-group { text-align: center; }
     .sec-group .lbl { font-size: 8.5pt; font-weight: 700; min-height: 8mm; display: flex; align-items: flex-end; justify-content: center; }
-    .boxes { display: flex; flex-direction: row; direction: ltr; }
+    .boxes, .case-boxes {
+        display: flex !important;
+        flex-direction: row !important;
+        direction: ltr !important;
+        unicode-bidi: isolate;
+    }
     .box {
         width: 7.2mm; height: 8.2mm; border: 1.2px solid #111; border-right: 0;
         display: flex; align-items: center; justify-content: center;
@@ -312,7 +318,7 @@ def _css() -> str:
     .assign th, .assign td { border: 1.2px solid #111; height: 11mm; text-align: center; padding: 1mm; color: #111; background: #fff; }
     .assign th { font-weight: 800; background: #f3f3f3; }
     .case-no-title { text-align: center; font-weight: 800; font-size: 13.5pt; margin-top: 6mm; }
-    .case-boxes { display: flex; flex-direction: row; direction: ltr; justify-content: center; margin-top: 2mm; }
+    .case-boxes { justify-content: flex-start; margin-top: 2mm; }
     .case-boxes .box { width: 8.4mm; height: 9mm; }
     .instructions { padding: 12mm 14mm; font-size: 12.2pt; line-height: 1.55; }
     .instructions h1 { text-align: center; font-size: 20pt; margin: 0 0 4mm; }
@@ -330,7 +336,8 @@ def _css() -> str:
         max-width: none !important;
         box-sizing: border-box;
         padding: 0 3mm;
-        height: calc(24 * var(--line-h));
+        height: calc(24 * var(--line-h)) !important;
+        min-height: calc(24 * var(--line-h)) !important;
         overflow: hidden;
         background-image: repeating-linear-gradient(
             to bottom,
@@ -345,10 +352,10 @@ def _css() -> str:
     .lined-title {
         display: block;
         width: 100%;
-        height: var(--line-h);
-        line-height: var(--line-h);
-        margin: 0;
-        padding: 0;
+        height: auto !important;
+        line-height: var(--line-h) !important;
+        margin: 0 !important;
+        padding: 0 !important;
         text-align: center;
         font-weight: 800;
         font-size: 12pt;
@@ -364,7 +371,10 @@ def _css() -> str:
         text-align: justify !important;
         text-justify: inter-word !important;
         text-align-last: right !important;
+        height: auto !important;
         line-height: var(--line-h) !important;
+        margin: 0 !important;
+        padding: 0 !important;
         font-size: 11.2pt;
         color: #000000 !important;
         word-break: normal !important;
@@ -398,13 +408,20 @@ def _css() -> str:
     .auth-caption { font-size: 10pt; font-weight: 800; margin-bottom: 1mm; text-align: right; }
     .auth-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     .auth-table th, .auth-table td {
-        border: 1.3px solid #111; vertical-align: top; text-align: center;
-        padding: 1.2mm; font-size: 9.4pt; font-weight: 700; background: #fff; color: #111;
+        border: 1.3px solid #111; vertical-align: middle; text-align: center;
+        padding: 0; font-size: 9.4pt; font-weight: 700; background: #FFFFFF !important; color: #111;
+        height: calc(3 * var(--line-h));
     }
-    .auth-table th { background: #f3f3f3; font-weight: 800; }
+    .auth-table th { background: #FFFFFF !important; font-weight: 800; height: var(--line-h); }
     .pen-space {
-        min-height: 3cm; display: flex; align-items: center; justify-content: center;
+        min-height: calc(3 * var(--line-h)); height: calc(3 * var(--line-h));
+        display: flex; align-items: center; justify-content: center; background: #FFFFFF;
     }
+    .qa-blank {
+        display: block; width: 100%; height: var(--line-h); margin: 0; padding: 0;
+        border-bottom: 1px dotted #222; line-height: var(--line-h);
+    }
+    .decl-card { break-inside: avoid; page-break-inside: avoid; }
     .pen-space img, .thumb-box img {
         width: 100%; height: 2.8cm; object-fit: contain; display: block;
     }
@@ -439,7 +456,7 @@ def _css() -> str:
         display: flex; align-items: center; justify-content: center; overflow: hidden;
         min-height: 0;
     }
-    .sketch-box img, .sketch-box svg { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .sketch-box img, .sketch-box svg { width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; }
     .sketch-legend {
         margin-top: 2mm; border-top: 1.2px solid #111; padding-top: 2mm;
         font-size: 10pt; line-height: 1.45;
@@ -494,7 +511,7 @@ def _security_boxes(cover: dict[str, Any]) -> str:
     for label, cells, is_sep in groups:
         html_parts.append('<div class="sec-group">')
         html_parts.append(f'<div class="lbl">{esc(label)}</div>')
-        html_parts.append('<div class="boxes">')
+        html_parts.append('<div class="boxes" style="direction:ltr !important;display:flex;flex-direction:row;">')
         for cell in cells:
             cls = "box sep" if is_sep else "box"
             shown = "-" if is_sep else esc(cell)
@@ -529,7 +546,7 @@ def face_front_cover(case: dict[str, Any], settings: dict[str, Any]) -> str:
             f"<td>{esc(row.get('complete_sign'))}</td>"
             "</tr>"
         )
-    accident_cells = _pad_boxes(cover.get("accident_number") or cover.get("criminal_case_number"), 18)
+    accident_cells = _pad_boxes(cover.get("accident_number") or cover.get("criminal_case_number"), 18, align="left")
     accident_html = "".join(f'<div class="box">{esc(cell)}</div>' for cell in accident_cells)
     return f"""
     <div class="face cover">
@@ -561,7 +578,7 @@ def face_front_cover(case: dict[str, Any], settings: dict[str, Any]) -> str:
         </tbody>
       </table>
       <div class="case-no-title">( رقم القضية الجنائية / رقم الحادث المروري )</div>
-      <div class="case-boxes">{accident_html}</div>
+      <div class="case-boxes" style="direction:ltr !important;display:flex;flex-direction:row;">{accident_html}</div>
     </div>
     """
 
@@ -595,6 +612,16 @@ def face_back_cover() -> str:
     """
 
 
+def _signer_identity(rank: Any, name: Any) -> str:
+    rank_text = str(rank or "").strip()
+    name_text = str(name or "").strip()
+    if rank_text and name_text:
+        return f"{rank_text} / {name_text}"
+    if name_text:
+        return name_text
+    return "...................."
+
+
 def _signer_cells(settings: dict[str, Any], closing: dict[str, Any] | None = None) -> str:
     closing = closing or {}
     cells = []
@@ -608,8 +635,7 @@ def _signer_cells(settings: dict[str, Any], closing: dict[str, Any] | None = Non
             continue
         cells.append(
             "<div class='sign-cell'>"
-            f"{esc(job)}<br>{esc(rank or '................')}<br>"
-            f"{esc(name or '................')}<br>التوقيع: ...................."
+            f"{esc(job)}<br>{esc(_signer_identity(rank, name))}<br>التوقيع: ...................."
             "</div>"
         )
     return f"<div class='sign-row'>{''.join(cells)}</div>" if cells else ""
@@ -740,15 +766,19 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
     if how_occurred and how_occurred in {causes, inspection_notes, narrative}:
         how_occurred = ""
     results_text = dedupe_prose(report.get("results_text") or "")
+    if results_text and ("الوفيات: 0" in results_text or "الوفيات : 0" in results_text):
+        results_text = results_text.replace("الوفيات: 0", "").replace("الوفيات : 0", "")
     place = unique_place(report.get("location"), report.get("road_name"), sketch.get("road_name"))
-    road_speed = ltr(report.get("road_speed") or sketch.get("road_speed") or "......")
+    road_speed_raw = str(report.get("road_speed") or sketch.get("road_speed") or "").strip()
+    road_speed_digits = _digits_only(road_speed_raw)
+    speed_unset = (not road_speed_raw) or road_speed_raw in {"0", "0.0", "......", "—"} or road_speed_digits in {"", "0"}
     weather = _join_list(report.get("weather")) or "صحو"
     lighting = _join_list(report.get("lighting"))
     road_nature = _join_list(report.get("road_condition")) or report.get("road_surface") or ""
     report_body = join_prose(
         f"ورد البلاغ بتاريخ {ltr(report.get('report_date') or '')} الساعة {ltr(report.get('report_time') or '')}",
         f"ومصدر البلاغ {report.get('report_source') or 'مباشرة ميدانية'}",
-        f"وموجز البلاغ {narrative}" if narrative else "",
+        f"وموقع البلاغ {place}" if place else "",
     )
     dispatch_body = join_prose(
         f"تم الانتقال إلى موقع الحادث الساعة {ltr(report.get('dispatch_time') or report.get('accident_time') or report.get('report_time') or '')}",
@@ -762,19 +792,26 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
         "والأطراف " + "، ".join(party_bits) if party_bits else "",
         "والمركبات والتلفيات " + "، ".join(vehicle_bits) if vehicle_bits else "",
     )
+    legal_texts = " ".join(str(item) for item in (opinion.get("legal_texts") or []) if str(item).strip())
     causes_body = join_prose(
         causes or "تُحدد أسباب الحادث وفق المعاينة وأقوال الأطراف.",
-        f"وكيفية الوقوع {how_occurred}" if how_occurred else "",
-        "والمسؤولية " + "، ".join(liability_bits) if liability_bits else "",
+        f"وكيفية الوقوع {how_occurred}" if how_occurred and how_occurred != causes else "",
+        f"والمواد النظامية {legal_texts}" if legal_texts else "",
+        "ونسب المسؤولية " + "، ".join(liability_bits) if liability_bits else "",
     )
+    from investigation_engine import sync_death_count, sync_injury_count
+    injuries_n = sync_injury_count(parties, report.get("injuries_count") or 0)
+    deaths_n = sync_death_count(parties, report.get("deaths_count") or 0)
     results_body = join_prose(
-        f"الإصابات {to_arabic_digits(report.get('injuries_count') or 0)}",
-        f"والوفيات {to_arabic_digits(report.get('deaths_count') or 0)}",
+        f"الإصابات {to_arabic_digits(injuries_n)}",
+        f"والوفيات {to_arabic_digits(deaths_n)}",
         results_text,
         "والتلفيات المادية وفق معاينة المركبات والموقع" if not results_text else "",
     )
-    speed_body = join_prose(
-        f"سرعة الطريق المحددة في موقع الحادث {road_speed} كم/س",
+    speed_body = (
+        "سرعة الطريق غير محددة بلوحة إرشادية بالموقع"
+        if speed_unset
+        else f"سرعة الطريق المحددة في موقع الحادث {ltr(road_speed_raw)} كم/س"
     )
     weather_body = join_prose(
         f"حالة الطقس وقت الحادث والمعاينة {weather}",
@@ -799,6 +836,37 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
     return "".join(parts)
 
 
+def build_kroky_svg(case: dict[str, Any]) -> str:
+    sketch = case.get("sketch") or {}
+    report = case.get("report") or {}
+    vehicles = [row for row in (case.get("vehicles") or []) if isinstance(row, dict)]
+    road = esc(sketch.get("road_name") or report.get("road_name") or report.get("location") or "موقع الحادث")
+    cards = []
+    for index, vehicle in enumerate(vehicles[:4]):
+        x = 70 + (index % 2) * 250
+        y = 150 + (index // 2) * 120
+        plate = esc(vehicle.get("plate") or "بدون لوحة")
+        kind = esc(vehicle.get("vehicle_type") or f"المركبة {index + 1}")
+        cards.append(
+            f'<rect x="{x}" y="{y}" width="150" height="70" rx="8" fill="#f8fafc" stroke="#111" stroke-width="2"/>'
+            f'<text x="{x + 75}" y="{y + 30}" text-anchor="middle" font-size="14" font-weight="700">{kind}</text>'
+            f'<text x="{x + 75}" y="{y + 52}" text-anchor="middle" font-size="13">{plate}</text>'
+        )
+    if not cards:
+        cards.append('<text x="320" y="220" text-anchor="middle" font-size="16">تُثبت مواقع المركبات وفق المعاينة</text>')
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" role="img" aria-label="الرسم الكروكي">'
+        '<rect x="8" y="8" width="624" height="404" fill="#ffffff" stroke="#111" stroke-width="2"/>'
+        '<rect x="40" y="70" width="560" height="280" fill="#e5e7eb" stroke="#111" stroke-width="2"/>'
+        '<line x1="40" y1="210" x2="600" y2="210" stroke="#111" stroke-width="2" stroke-dasharray="16 12"/>'
+        f'<text x="320" y="48" text-anchor="middle" font-size="18" font-weight="700">{road}</text>'
+        '<circle cx="320" cy="210" r="10" fill="#b91c1c"/>'
+        '<text x="320" y="250" text-anchor="middle" font-size="13">نقطة الاصطدام</text>'
+        + "".join(cards)
+        + "</svg>"
+    )
+
+
 def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
     sketch = case.get("sketch") or {}
     report = case.get("report") or {}
@@ -807,15 +875,19 @@ def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
     road_name = sketch.get("road_name") or report.get("road_name") or report.get("location") or "............"
     lat = sketch.get("latitude") or ".........."
     lng = sketch.get("longitude") or ".........."
-    speed = sketch.get("road_speed") or report.get("road_speed") or "......"
+    speed_raw = str(sketch.get("road_speed") or report.get("road_speed") or "").strip()
+    speed = "غير محددة بلوحة إرشادية بالموقع" if (not speed_raw or _digits_only(speed_raw) in {"", "0"}) else f"{speed_raw} كم/س"
     svg = str(sketch.get("svg_markup") or "").strip()
     image = str(sketch.get("image_data_uri") or "").strip()
-    if svg.lower().startswith("<svg") or "<svg" in svg.lower():
-        drawing = svg
+    uploaded = str(sketch.get("uploaded_image_data_uri") or "").strip()
+    if uploaded.startswith("data:image"):
+        drawing = f'<img src="{esc(uploaded)}" alt="الرسم الكروكي المرفوع">'
     elif image.startswith("data:image"):
         drawing = f'<img src="{esc(image)}" alt="الرسم الكروكي الميداني للحادث">'
+    elif svg.lower().startswith("<svg") or "<svg" in svg.lower():
+        drawing = svg
     else:
-        drawing = "<div>يُدرج الرسم الكروكي بعد اعتماده من استوديو الكروكي.</div>"
+        drawing = build_kroky_svg(case)
     legend_items = [str(item).strip() for item in (sketch.get("legend_keys") or []) if str(item).strip()]
     if not legend_items:
         legend_items = [
@@ -834,7 +906,7 @@ def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
           <span>رقم الحادث: {esc(ltr(accident_no))}</span>
           <span>اسم الطريق: {esc(road_name)}</span>
           <span>الإحداثيات: {esc(ltr(lat))} / {esc(ltr(lng))}</span>
-          <span>سرعة الطريق: {esc(ltr(speed))} كم/س</span>
+          <span>سرعة الطريق: {esc(speed)}</span>
         </div>
         <div class="sketch-box">{drawing}</div>
         <div class="sketch-legend"><strong>مفتاح الدلالات:</strong> {legend_html}</div>
@@ -900,10 +972,10 @@ def live_auth_table(
 def _officer_only_sign(case: dict[str, Any], settings: dict[str, Any]) -> str:
     meta = case.get("meta") or {}
     rank = meta.get("investigator_rank") or settings.get("investigator_rank") or "................"
-    name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
+    name = meta.get("investigator_name") or settings.get("investigator_name") or ""
     job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
     return (
-        f'<div class="continuous-prose">{esc(f"توقيع {job}: {rank} / {name} ....................")}</div>'
+        f'<div class="continuous-prose">{esc(f"توقيع {job}: {_signer_identity(rank, name)}")}</div>'
     )
 
 
@@ -916,7 +988,13 @@ def _qa_lines_html(qa_items: list[Any]) -> list[str]:
         question = prose_piece(item.get("q") or "")
         answer = prose_piece(item.get("a") or "")
         parts.append(f'<div class="continuous-prose qa-line">{esc(f"س{q_no}: {question}")}</div>')
-        parts.append(f'<div class="continuous-prose qa-line">{esc(f"ج{q_no}: {answer}")}</div>')
+        if answer and "......" not in answer and "................" not in answer:
+            parts.append(f'<div class="continuous-prose qa-line">{esc(f"ج{q_no}: {answer}")}</div>')
+        else:
+            blanks = 3 if index == 2 else 1
+            parts.append(f'<div class="continuous-prose qa-line">{esc(f"ج{q_no}:")}</div>')
+            for _ in range(blanks):
+                parts.append('<div class="qa-blank"></div>')
     return parts
 
 
@@ -947,10 +1025,10 @@ def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> st
                 heir_id = str(record.get("heir_id") or "")
                 capture = normalize_capture(record.get("heir_capture"))
                 parts.append(
-                    f'<div class="lined-title">{esc(f"محضر إفادة ولي الدم / الوكيل الشرعي / {heir_name}")}</div>'
+                    f'<div class="lined-title" data-break-before="1">{esc(f"محضر إفادة ولي الدم / الوكيل الشرعي / {heir_name}")}</div>'
                 )
                 parts.append(
-                    f'<div class="continuous-prose">{esc(statement_opening(case, settings, heir_name, capture))}</div>'
+                    f'<div class="continuous-prose statement-opening">{esc(statement_opening(case, settings, heir_name, capture))}</div>'
                 )
                 parts.extend(_qa_lines_html(record.get("heir_qa") or []))
                 parts.append(
@@ -1000,6 +1078,7 @@ def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> st
         )
         if not block:
             continue
+        block = align_interrogation_block(block, party)
         printed_names.add(name)
         capture = normalize_capture(block.get("capture"))
         opening = join_prose(
@@ -1007,8 +1086,8 @@ def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> st
             *capture_context_lines(capture),
             f"وسيناريو التحقيق {block.get('scenario')}" if block.get("scenario") else "",
         )
-        parts.append(f'<div class="lined-title">{esc(f"محضر تحقيق وسماع أقوال {role} / {name}")}</div>')
-        parts.append(f'<div class="continuous-prose">{esc(opening)}</div>')
+        parts.append(f'<div class="lined-title" data-break-before="1">{esc(f"محضر تحقيق وسماع أقوال {role} / {name}")}</div>')
+        parts.append(f'<div class="continuous-prose statement-opening">{esc(opening)}</div>')
         parts.extend(_qa_lines_html(block.get("qa") or []))
         parts.append(
             live_auth_table(
@@ -1029,6 +1108,9 @@ def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> st
             continue
         if party and is_deceased_party(party):
             continue
+        if not party and any(is_deceased_party(row) and str(row.get("name") or "") == name for row in parties):
+            continue
+        block = align_interrogation_block(block, party)
         role = block.get("role") or "طرف"
         capture = normalize_capture(block.get("capture"))
         opening = join_prose(
@@ -1036,8 +1118,8 @@ def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> st
             *capture_context_lines(capture),
             f"وسيناريو التحقيق {block.get('scenario')}" if block.get("scenario") else "",
         )
-        parts.append(f'<div class="lined-title">{esc(f"محضر تحقيق وسماع أقوال {role} / {name}")}</div>')
-        parts.append(f'<div class="continuous-prose">{esc(opening)}</div>')
+        parts.append(f'<div class="lined-title" data-break-before="1">{esc(f"محضر تحقيق وسماع أقوال {role} / {name}")}</div>')
+        parts.append(f'<div class="continuous-prose statement-opening">{esc(opening)}</div>')
         parts.extend(_qa_lines_html(block.get("qa") or []))
         parts.append(
             live_auth_table(
@@ -1049,16 +1131,20 @@ def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> st
                 capture,
             )
         )
-    for item in declaration_print_blocks(declarations):
+    declaration_items = declaration_print_blocks(declarations)
+    for decl_index, item in enumerate(declaration_items):
         title = str(item.get("title") or "إقرار")
         item_name = str(item.get("party_name") or "")
         item_id = str(item.get("party_id") or "")
         matched = match_party_for_statement(parties, item_name, item_id)
-        if item.get("kind") == "conviction" and matched and is_deceased_party(matched):
+        deceased_names = {str(row.get("name") or row.get("الاسم") or "") for row in parties if is_deceased_party(row)}
+        if item.get("kind") == "conviction" and ((matched and is_deceased_party(matched)) or item_name in deceased_names):
             continue
         if item.get("kind") == "injured_waiver" and matched and is_deceased_party(matched):
             continue
         body = join_prose(*(item.get("lines") or []))
+        break_attr = ' data-break-before="1"' if decl_index == 0 else ""
+        parts.append(f'<div class="decl-card" data-keep-together="1"{break_attr}>')
         parts.append(f'<div class="lined-title">{esc(title)}</div>')
         parts.append(f'<div class="continuous-prose">{esc(body)}</div>')
         parts.append(
@@ -1071,6 +1157,7 @@ def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> st
                 normalize_capture(item.get("capture")),
             )
         )
+        parts.append("</div>")
     return "".join(parts)
 
 
@@ -1232,10 +1319,21 @@ def _document(title: str, body: str, page_css_name: str) -> str:
             var body = bodies[page];
             while (index < queue.length) {{
               var node = queue[index];
+              var lineH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-h")) || 38;
+              var remaining = body.clientHeight - body.scrollHeight;
+              var mustBreak = node.getAttribute && node.getAttribute("data-break-before") === "1" && body.children.length > 0;
+              var keepTogether = node.getAttribute && node.getAttribute("data-keep-together") === "1";
+              if (body.children.length > 0 && (mustBreak || remaining < lineH * 4 && mustBreak || (keepTogether && remaining < 114))) {{
+                break;
+              }}
               body.appendChild(node);
               if (body.scrollHeight <= body.clientHeight + 1) {{
                 index++;
                 continue;
+              }}
+              if (keepTogether && body.children.length > 1) {{
+                body.removeChild(node);
+                break;
               }}
               var isProse = node.classList && node.classList.contains("continuous-prose");
               if (isProse && String(node.textContent || "").trim()) {{

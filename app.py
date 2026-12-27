@@ -5933,7 +5933,7 @@ def build_accident_results_text() -> str:
     for idx, party in enumerate(parties, start=1):
         if not isinstance(party, dict):
             continue
-        health = str(party.get("الحالة") or "").strip()
+        health = str(party.get("الحالة") or party.get("الحالة الصحية") or party.get("health") or party.get("status") or party.get("injury") or "").strip()
         health_norm = health.replace("ى", "ي")
         label = _party_result_role_name(idx, party)
         if health_norm in ("متوفي", "وفاة") or "متوف" in health_norm:
@@ -12106,12 +12106,20 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
             key="p1_acc_type_choice",
         ) or ""
     with r1_c3:
+        try:
+            from investigation_engine import sync_injury_count
+            _injury_parties = st.session_state.get("parties") or st.session_state.get("p1_parties_records") or []
+            _synced_injuries = sync_injury_count(_injury_parties, st.session_state.get("p1_acc_injuries") or 0)
+            if int(st.session_state.get("p1_acc_injuries") or 0) != int(_synced_injuries):
+                st.session_state.p1_acc_injuries = int(_synced_injuries)
+        except Exception:
+            pass
         acc_injuries = st.number_input("عدد الإصابات", min_value=0, key="p1_acc_injuries")
     try:
         from investigation_engine import sync_death_count
         _death_parties = st.session_state.get("parties") or st.session_state.get("p1_parties_records") or []
         _synced_deaths = sync_death_count(_death_parties, st.session_state.get("p1_acc_deaths") or 0)
-        if _synced_deaths and int(st.session_state.get("p1_acc_deaths") or 0) != int(_synced_deaths):
+        if int(st.session_state.get("p1_acc_deaths") or 0) != int(_synced_deaths):
             st.session_state.p1_acc_deaths = int(_synced_deaths)
     except Exception:
         pass

@@ -18,6 +18,7 @@ from investigation_engine import (
     normalize_interrogation_blocks,
     purge_ineligible_statements,
     sync_death_count,
+    sync_injury_count,
 )
 
 
@@ -112,9 +113,9 @@ def generate_interrogations_from_session() -> list[dict[str, Any]]:
             {
                 "name": str(row.get("الاسم") or ""),
                 "id_number": str(row.get("الهوية") or ""),
-                "role": str(row.get("المشاركة") or "طرف"),
+                "role": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
                 "license_number": str(row.get("التأهيل") or ""),
-                "health_status": str(row.get("الحالة") or ""),
+                "health_status": str(row.get("الحالة") or row.get("الحالة الصحية") or row.get("health") or row.get("status") or row.get("injury") or ""),
                 "consciousness": str(consciousness.get(str(index)) or consciousness.get(index) or row.get("حالة الوعي") or ""),
                 "nationality": str(row.get("الجنسية") or ""),
                 "age": str(row.get("العمر") or ""),
@@ -155,14 +156,14 @@ def build_case_from_session() -> dict[str, Any]:
     for index, row in enumerate(parties_src):
         parties.append(
             {
-                "role": str(row.get("المشاركة") or "طرف"),
+                "role": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
                 "name": str(row.get("الاسم") or ""),
                 "id_number": str(row.get("الهوية") or ""),
                 "nationality": "",
                 "phone": "",
                 "license_number": "",
                 "license_type": str(row.get("التأهيل") or ""),
-                "health_status": str(row.get("الحالة") or ""),
+                "health_status": str(row.get("الحالة") or row.get("الحالة الصحية") or row.get("health") or row.get("status") or row.get("injury") or ""),
                 "consciousness": str(consciousness.get(str(index)) or consciousness.get(index) or ""),
                 "vehicle_index": 0,
                 "address": "",
@@ -264,8 +265,8 @@ def build_case_from_session() -> dict[str, Any]:
             "road_condition": [],
             "lighting": [str(_ss("p1_acc_lighting") or "")] if str(_ss("p1_acc_lighting") or "").strip() else [],
             "road_surface": "",
-            "injuries_count": int(_ss("p1_acc_injuries", 0) or 0),
-            "deaths_count": int(synced_deaths or 0),
+            "injuries_count": int(sync_injury_count(parties, _ss("p1_acc_injuries", 0) or 0)),
+            "deaths_count": int(sync_death_count(parties, synced_deaths or 0)),
             "narrative": str(_ss("technical_description") or _ss("p1_acc_cause") or ""),
             "inspection_notes": str(_ss("p1_inspection_notes") or ""),
             "results_text": str(_ss("accident_results") or _ss("saved_accident_results_text") or ""),

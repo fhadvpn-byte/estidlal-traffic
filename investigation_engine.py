@@ -312,7 +312,11 @@ def normalize_health_text(value: Any) -> str:
 
 def party_health_status(party: dict[str, Any] | None) -> str:
     row = party or {}
-    return str(row.get("health_status") or row.get("الحالة") or "").strip()
+    for key in ("health_status", "الحالة", "الحالة الصحية", "health", "status", "injury", "الإصابة"):
+        value = str(row.get(key) or "").strip()
+        if value:
+            return value
+    return ""
 
 
 def party_display_name(party: dict[str, Any] | None) -> str:
@@ -324,7 +328,7 @@ def party_display_id(party: dict[str, Any] | None) -> str:
 
 
 def party_display_role(party: dict[str, Any] | None) -> str:
-    return _party_field(party or {}, "role", "المشاركة", "الطرف") or "طرف"
+    return _party_field(party or {}, "role", "المشاركة", "نوع المشاركة", "الطرف") or "طرف"
 
 
 def is_deceased_party(party: dict[str, Any] | None) -> bool:
@@ -374,14 +378,23 @@ def deceased_count(parties: list[dict[str, Any]] | None) -> int:
     return sum(1 for party in parties or [] if isinstance(party, dict) and is_deceased_party(party))
 
 
-def sync_death_count(parties: list[dict[str, Any]] | None, current_deaths: Any = 0) -> int:
-    count = deceased_count(parties)
-    if count:
-        return count
+def injured_count(parties: list[dict[str, Any]] | None) -> int:
+    return sum(1 for party in parties or [] if isinstance(party, dict) and is_injured_party(party) and not is_deceased_party(party))
+
+
+def _as_count(value: Any) -> int:
     try:
-        return int(current_deaths or 0)
+        return max(0, int(value or 0))
     except (TypeError, ValueError):
         return 0
+
+
+def sync_death_count(parties: list[dict[str, Any]] | None, current_deaths: Any = 0) -> int:
+    return max(_as_count(current_deaths), deceased_count(parties))
+
+
+def sync_injury_count(parties: list[dict[str, Any]] | None, current_injuries: Any = 0) -> int:
+    return max(_as_count(current_injuries), injured_count(parties))
 
 
 def _same_person(name: str, ident: str, party: dict[str, Any]) -> bool:
@@ -577,17 +590,17 @@ def injured_unable_prose(party: dict[str, Any], capture: dict[str, Any] | None =
 
 
 def _identity_answer(party: dict[str, Any]) -> str:
-    name = _party_field(party, "name", "الاسم") or "................"
-    nationality = _party_field(party, "nationality", "الجنسية") or "................"
-    ident = _party_field(party, "id_number", "الهوية") or "................"
-    age = _party_field(party, "age", "العمر") or "................"
-    job = _party_field(party, "occupation", "profession", "المهنة") or "................"
-    address = _party_field(party, "address", "residence", "السكن", "مقر السكن") or "................"
-    phone = _party_field(party, "phone", "mobile", "الجوال", "رقم الجوال") or "................"
-    return (
-        f"الاسم: {name} — الجنسية: {nationality} — الهوية: {ident} — "
-        f"العمر: {age} — المهنة: {job} — السكن: {address} — الجوال: {phone}."
+    fields = (
+        ("الاسم", _party_field(party, "name", "الاسم")),
+        ("الجنسية", _party_field(party, "nationality", "الجنسية")),
+        ("الهوية", _party_field(party, "id_number", "الهوية")),
+        ("العمر", _party_field(party, "age", "العمر")),
+        ("المهنة", _party_field(party, "occupation", "profession", "المهنة")),
+        ("السكن", _party_field(party, "address", "residence", "السكن", "مقر السكن")),
+        ("الجوال", _party_field(party, "phone", "mobile", "الجوال", "رقم الجوال")),
     )
+    bits = [f"{label}: {value}" for label, value in fields if value and set(value) - set(".…- ")]
+    return " — ".join(bits) + ("." if bits else "")
 
 
 def _is_narrative_question(question: str) -> bool:
@@ -600,7 +613,6 @@ def ensure_narrative_question(qa: list[Any] | None) -> tuple[list[dict[str, str]
         if isinstance(raw, dict):
             items.append({"q": str(raw.get("q") or ""), "a": str(raw.get("a") or "")})
     if len(items) > 1 and _is_narrative_question(items[1].get("q") or ""):
-        items[1]["q"] = NARRATIVE_QUESTION
         return items, False
     found_index = next(
         (index for index, item in enumerate(items) if _is_narrative_question(item.get("q") or "")),
@@ -608,7 +620,6 @@ def ensure_narrative_question(qa: list[Any] | None) -> tuple[list[dict[str, str]
     )
     if found_index is not None:
         narrative = items.pop(found_index)
-        narrative["q"] = NARRATIVE_QUESTION
         insert_at = 1 if items else 0
         items.insert(insert_at, narrative)
         return items, True
@@ -624,6 +635,13 @@ def normalize_interrogation_blocks(blocks: list[Any] | None) -> tuple[list[dict[
         if not isinstance(raw, dict):
             continue
         block = dict(raw)
+        aligned = align_interrogation_block(block)
+        if aligned.get("qa") != block.get("qa"):
+            changed = True
+        block = aligned
+        if role_question_bank(_role_kind(str(block.get("role") or ""))):
+            normalized.append(block)
+            continue
         qa, qa_changed = ensure_narrative_question(block.get("qa") or [])
         block["qa"] = qa
         changed = changed or qa_changed
@@ -644,6 +662,89 @@ def _role_kind(role: str) -> str:
     return "driver"
 
 
+PASSENGER_QUESTIONS = (
+    IDENTITY_QUESTION,
+    "اشرح كيف وقع الحادث بالتفصيل حسب مشاهدتك؟",
+    "في أي مركبة كنت راكباً وقت الحادث، وفي أي مقعد كنت تجلس، ومن كان يقودها، وما صلة علاقتك به؟",
+    "كيف كانت قيادة سائق المركبة التي كنت بداخلها وسرعته التقديرية ومدى التزامه بمساره قبل وقوع الحادث؟",
+    "هل كنت رابطاً لحزام الأمان وقت الحادث، وما الإصابات التي لحقت بك وفي أي مستشفى تلقيت العلاج؟",
+    "هل لاحظت انشغال السائق بالجوال أو وجود تسابق أو خلاف سابق قبل وقوع الحادث؟",
+    "هل تطالب بشيء في الحق الخاص تجاه المتسبب في الحادث أم ترغب بالتنازل؟",
+    CLOSING_QUESTION,
+)
+PEDESTRIAN_QUESTIONS = (
+    IDENTITY_QUESTION,
+    NARRATIVE_QUESTION,
+    "من أي اتجاه كنت تعبر الطريق وقت الحادث؟",
+    "هل كان عبورك من ممر مشاة أو جسر أو نفق، أم من موضع آخر؟",
+    "كيف كانت إضاءة الموقع وقت العبور؟",
+    "هل توقف السائق بعد الحادث، وما الذي شاهدته من حركته؟",
+    "ما الإصابات التي لحقت بك، وفي أي مستشفى تلقيت العلاج؟",
+    "هل تطالب بالحق الخاص أم ترغب بالتنازل؟",
+    CLOSING_QUESTION,
+)
+WITNESS_QUESTIONS = (
+    IDENTITY_QUESTION,
+    "اشرح كيف وقع الحادث بالتفصيل حسب مشاهدتك؟",
+    "أين كان موقع مشاهدتك لحظة وقوع الحادث؟",
+    "ما المسافة التي كانت تفصلك عن موقع الحادث، وكيف كانت الرؤية؟",
+    "ما علاقتك بأطراف الحادث إن وجدت؟",
+    CLOSING_QUESTION,
+)
+DRIVER_ONLY_MARKERS = (
+    "رخصة قيادة",
+    "المركبة التي كنت تقودها",
+    "ما سرعتك التقديرية",
+    "منشغلاً بالجوال",
+)
+
+
+def role_question_bank(role_kind: str) -> tuple[str, ...] | None:
+    if role_kind == "passenger":
+        return PASSENGER_QUESTIONS
+    if role_kind == "pedestrian":
+        return PEDESTRIAN_QUESTIONS
+    if role_kind == "witness":
+        return WITNESS_QUESTIONS
+    return None
+
+
+def questions_for_role(party: dict[str, Any], role_kind: str) -> list[dict[str, str]]:
+    bank = role_question_bank(role_kind) or ()
+    items = []
+    for index, question in enumerate(bank):
+        answer = _identity_answer(party) if index == 0 else ""
+        items.append(_qa(question, answer))
+    return items
+
+
+def block_has_driver_questions(qa: list[Any] | None) -> bool:
+    blob = " ".join(str((item or {}).get("q") or "") for item in qa or [] if isinstance(item, dict))
+    return any(marker in blob for marker in DRIVER_ONLY_MARKERS)
+
+
+def align_interrogation_block(block: dict[str, Any], party: dict[str, Any] | None = None) -> dict[str, Any]:
+    item = dict(block or {})
+    role = str(item.get("role") or (party or {}).get("role") or (party or {}).get("المشاركة") or "")
+    role_kind = _role_kind(role)
+    bank = role_question_bank(role_kind)
+    if not bank:
+        return item
+    current = [row for row in (item.get("qa") or []) if isinstance(row, dict)]
+    current_questions = [str(row.get("q") or "") for row in current]
+    if current_questions == list(bank) and not block_has_driver_questions(current):
+        return item
+    previous = {str(row.get("q") or ""): str(row.get("a") or "") for row in current}
+    rebuilt = questions_for_role(party or {"name": item.get("party_name"), "id_number": item.get("party_id")}, role_kind)
+    for row in rebuilt:
+        kept = previous.get(row["q"])
+        if kept:
+            row["a"] = kept
+    item["qa"] = rebuilt
+    item["role"] = role or item.get("role")
+    return item
+
+
 def _foundation_questions(party: dict[str, Any], vehicle: dict[str, Any], role_kind: str) -> list[dict[str, str]]:
     license_no = str(party.get("license_number") or party.get("التأهيل") or "").strip()
     owner = str(vehicle.get("owner") or vehicle.get("ملكية المركبة") or "").strip()
@@ -660,15 +761,15 @@ def _foundation_questions(party: dict[str, Any], vehicle: dict[str, Any], role_k
             [
                 _qa(
                     "هل تحمل رخصة قيادة سارية، وما نوعها ورقمها وتاريخ انتهائها؟",
-                    f"التأهيل المدون: {license_no or 'يُستكمل عند الاستجواب'}.",
+                    f"التأهيل المدون: {license_no}." if license_no else "",
                 ),
                 _qa(
                     "من مالك المركبة التي كنت تقودها، ومن الذي سلّمك إياها، وبأي صفة؟",
-                    f"المالك المدون: {owner or 'يُستكمل عند الاستجواب'} — اللوحة: {plate or 'غير مدونة'}.",
+                    " — ".join(bit for bit in (f"المالك المدون: {owner}" if owner else "", f"اللوحة: {plate}" if plate else "") if bit),
                 ),
                 _qa(
                     "ما حالة تأمين المركبة، وما اسم شركة التأمين ورقم الوثيقة وتاريخ انتهائها؟",
-                    f"حالة التأمين المدونة: {insurance or 'تُستكمل عند الاستجواب'}.",
+                    f"حالة التأمين المدونة: {insurance}." if insurance else "",
                 ),
             ]
         )
@@ -707,7 +808,7 @@ def _occurrence_questions(context: dict[str, Any], role_kind: str) -> list[dict[
     items = [
         _qa(
             "أين ومتى وقع الحادث، وما المسار الذي كنت تسلكه قبل الوقوع مباشرة؟",
-            f"الموقع المدون: {location} — التاريخ: {date or 'غير مدون'} — الوقت: {time or 'غير مدون'}.",
+            " — ".join(bit for bit in (f"الموقع المدون: {location}" if location else "", f"التاريخ: {date}" if date else "", f"الوقت: {time}" if time else "") if bit),
         )
     ]
     if role_kind == "driver":
@@ -715,7 +816,7 @@ def _occurrence_questions(context: dict[str, Any], role_kind: str) -> list[dict[
             [
                 _qa(
                     "ما سرعتك التقديرية لحظة الخطر، وما سرعة الطريق المحددة في الموقع؟",
-                    f"سرعة الطريق المدونة: {road_speed or '......'} كم/س.",
+                    f"سرعة الطريق المدونة: {road_speed} كم/س." if road_speed and road_speed not in {"0", "0.0"} else "",
                 ),
                 _qa("على أي مسافة رأيت الخطر لأول مرة، وما الذي قمت به لمحاولة التلافي؟", ""),
                 _qa("ما حالة مركبتك الفنية قبل الحادث من فرامل وأنوار وإطارات ومقود؟", ""),
@@ -842,17 +943,20 @@ def generate_party_interrogation(
     if scenario == "إفادة شاهد عيان" and role_kind == "driver":
         role_kind = "witness"
         role = role or "شاهد"
-    qa = []
-    qa.extend(_foundation_questions(party, vehicle, role_kind))
-    qa.extend(_occurrence_questions(context, role_kind))
-    qa.extend(_scenario_questions(scenario, role_kind, context))
-    if int(context.get("deaths") or 0) and scenario != "حادث مروري نتج عنه وفاة":
-        existing = {str(item.get("q") or "") for item in qa}
-        for question in DEATH_LIVING_QUESTIONS:
-            if question not in existing:
-                qa.append(_qa(question, "أنفي وقوع تسابق أو مطاردة أو خلاف سابق ما لم يثبت خلاف ذلك." if "تسابق" in question else ""))
-    qa.append(_qa(CLOSING_QUESTION, "ليست لدي أقوال أخرى، وهذه أقوالي وأنا مسؤول عنها."))
-    qa, _changed = ensure_narrative_question(qa)
+    if role_question_bank(role_kind):
+        qa = questions_for_role(party, role_kind)
+    else:
+        qa = []
+        qa.extend(_foundation_questions(party, vehicle, role_kind))
+        qa.extend(_occurrence_questions(context, role_kind))
+        qa.extend(_scenario_questions(scenario, role_kind, context))
+        if int(context.get("deaths") or 0) and scenario != "حادث مروري نتج عنه وفاة":
+            existing = {str(item.get("q") or "") for item in qa}
+            for question in DEATH_LIVING_QUESTIONS:
+                if question not in existing:
+                    qa.append(_qa(question, "أنفي وقوع تسابق أو مطاردة أو خلاف سابق ما لم يثبت خلاف ذلك." if "تسابق" in question else ""))
+        qa.append(_qa(CLOSING_QUESTION, ""))
+        qa, _changed = ensure_narrative_question(qa)
     return {
         "party_index": index,
         "party_name": name,
