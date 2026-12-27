@@ -518,7 +518,7 @@ def _css() -> str:
     :root { --line-h: 10.2mm; }
     html, body {
         margin: 0; padding: 0; background: #d9d9d9; color: #111;
-        font-family: "Noto Naskh Arabic", "Traditional Arabic", "Sakkal Majalla", "Arial", serif;
+        font-family: 'Noto Naskh Arabic', 'Traditional Arabic', 'Simplified Arabic', serif !important;
         direction: rtl;
     }
     .toolbar {
@@ -539,6 +539,9 @@ def _css() -> str:
     .sheet-a3 .slot.left { left: 0; }
     .sheet-a3 .slot.right { left: 210mm; }
     .face { width: 210mm; height: 297mm; position: relative; background: #FFFFFF; color: #000000; overflow: hidden; box-sizing: border-box; }
+    .face, .face * {
+        font-family: 'Noto Naskh Arabic', 'Traditional Arabic', 'Simplified Arabic', serif !important;
+    }
     .cover {
         padding-top: 10mm; padding-right: 18mm; padding-bottom: 8mm; padding-left: 12mm;
         direction: rtl;
@@ -556,7 +559,9 @@ def _css() -> str:
     .logo-wrap img.ps-emblem.grayscale { filter: grayscale(100%) contrast(1.05); }
     .cover-title {
         text-align: center; font-size: 20pt; font-weight: 800; margin: 2mm 0 0;
-        font-family: "Noto Kufi Arabic", "Noto Naskh Arabic", sans-serif;
+    }
+    .face .cover-title {
+        font-family: "Noto Kufi Arabic", "Noto Naskh Arabic", sans-serif !important;
     }
     .cover-sub { text-align: center; font-size: 12.5pt; font-weight: 700; margin: 1mm 0 3mm; }
     .sec-labels {
@@ -603,7 +608,7 @@ def _css() -> str:
     .case-boxes .digit-table { margin: 0 auto; }
     .instructions {
         padding: 11mm 13mm; font-size: 12.4pt; line-height: 1.62;
-        font-family: "Noto Naskh Arabic", "Traditional Arabic", serif;
+        font-family: 'Noto Naskh Arabic', 'Traditional Arabic', 'Simplified Arabic', serif !important;
     }
     .instructions h1 { text-align: center; font-size: 20pt; font-weight: 700; margin: 0 0 3.5mm; }
     .instructions h2 { font-size: 14.2pt; font-weight: 700; margin: 3mm 0 1.4mm; }
@@ -629,7 +634,7 @@ def _css() -> str:
         width: 100%; white-space: nowrap; display: flex; align-items: center;
         direction: rtl; text-align: justify; text-align-last: justify;
         font-size: 12pt; line-height: 1.15; color: #000000;
-        font-family: "Noto Naskh Arabic", "Traditional Arabic", serif;
+        font-family: 'Noto Naskh Arabic', 'Traditional Arabic', 'Simplified Arabic', serif !important;
     }
     .sheet-line.sheet-line-last, .sheet-line.sheet-line-start { text-align: right; text-align-last: right; justify-content: flex-start; }
     .sheet-line.sheet-line-title { justify-content: center; text-align: center; font-weight: 700; }
@@ -660,7 +665,7 @@ def _css() -> str:
         margin: 0 !important;
         padding: 0 !important;
         text-align: center;
-        font-family: "Noto Naskh Arabic", "Traditional Arabic", serif;
+        font-family: 'Noto Naskh Arabic', 'Traditional Arabic', 'Simplified Arabic', serif !important;
         font-weight: 700;
         font-size: 1.2em;
         color: #000000;
@@ -668,7 +673,7 @@ def _css() -> str:
     }
     .section-heading-line {
         display: block !important;
-        font-family: "Noto Naskh Arabic", "Traditional Arabic", serif;
+        font-family: 'Noto Naskh Arabic', 'Traditional Arabic', 'Simplified Arabic', serif !important;
         font-size: 1.2em !important;
         font-weight: 700 !important;
         color: #000000 !important;
@@ -1482,7 +1487,7 @@ def build_kroky_svg(case: dict[str, Any]) -> str:
     if not cards:
         cards.append('<text x="320" y="220" text-anchor="middle" font-size="16">تُثبت مواقع المركبات وفق المعاينة</text>')
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" role="img" aria-label="الرسم الكروكي" font-family="Noto Naskh Arabic, Traditional Arabic, serif">'
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" role="img" aria-label="الرسم الكروكي" font-family="Noto Naskh Arabic, Traditional Arabic, Simplified Arabic, serif">'
         '<rect x="8" y="8" width="624" height="404" fill="#ffffff" stroke="#111" stroke-width="2"/>'
         '<rect x="40" y="70" width="560" height="280" fill="#e5e7eb" stroke="#111" stroke-width="2"/>'
         '<line x1="40" y1="210" x2="600" y2="210" stroke="#111" stroke-width="2" stroke-dasharray="16 12"/>'
@@ -2868,9 +2873,9 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         }}
         function fontsFor(size) {{
           return {{
-            body: "400 " + size + "pt 'Noto Naskh Arabic', 'Traditional Arabic', serif",
-            title: "700 " + (size * 1.15) + "pt 'Noto Naskh Arabic', 'Traditional Arabic', serif",
-            sign: "700 " + Math.max(10, size - 0.6) + "pt 'Noto Naskh Arabic', 'Traditional Arabic', serif"
+            body: "400 " + size + "pt 'Noto Naskh Arabic', 'Traditional Arabic', 'Simplified Arabic', serif",
+            title: "700 " + (size * 1.15) + "pt 'Noto Naskh Arabic', 'Traditional Arabic', 'Simplified Arabic', serif",
+            sign: "700 " + Math.max(10, size - 0.6) + "pt 'Noto Naskh Arabic', 'Traditional Arabic', 'Simplified Arabic', serif"
           }};
         }}
         function paint(body, items, startRow) {{
