@@ -9,6 +9,7 @@ import streamlit as st
 
 from database import FILE_STATUS_DRAFT, get_settings
 from road_terms import normalize_road_terms
+from dossier_sync import as_text, party_session_to_bridge, vehicle_session_to_bridge
 from investigation_engine import (
     empty_chief_review,
     generate_interrogations,
@@ -238,37 +239,15 @@ def generate_interrogations_from_session() -> list[dict[str, Any]]:
     parties = []
     consciousness = dict(st.session_state.get("est_party_consciousness") or {})
     source_rows = _party_rows()
-    vehicles_preview = [{"plate": str(row.get("رقم اللوحة") or "")} for row in _vehicle_rows()]
+    vehicles_preview = [vehicle_session_to_bridge(row) for row in _vehicle_rows()]
     for index, row in enumerate(source_rows):
-        party = {
-            "name": str(row.get("الاسم") or ""),
-            "id_number": str(row.get("الهوية") or ""),
-            "role": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
-            "license_number": str(row.get("التأهيل") or ""),
-            "health_status": str(row.get("الحالة") or row.get("الحالة الصحية") or row.get("health") or row.get("status") or row.get("injury") or ""),
-            "consciousness": str(consciousness.get(str(index)) or consciousness.get(index) or row.get("حالة الوعي") or ""),
-            "nationality": str(row.get("الجنسية") or ""),
-            "age": str(row.get("العمر") or ""),
-            "occupation": str(row.get("المهنة") or ""),
-            "address": str(row.get("السكن") or row.get("مقر السكن") or ""),
-            "phone": str(row.get("الجوال") or row.get("رقم الجوال") or ""),
-            "label": str(row.get("الطرف") or ""),
-            "المشاركة": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
-            "الاسم": str(row.get("الاسم") or ""),
-            "الطرف": str(row.get("الطرف") or ""),
-        }
+        party = party_session_to_bridge(row)
+        party["consciousness"] = str(consciousness.get(str(index)) or consciousness.get(index) or row.get("حالة الوعي") or "")
+        party["occupation"] = str(row.get("المهنة") or "")
+        party["address"] = str(row.get("السكن") or row.get("مقر السكن") or "")
         party["vehicle_index"] = _session_vehicle_index(row, source_rows, vehicles_preview)
         parties.append(party)
-    vehicles = []
-    for row in _vehicle_rows():
-        vehicles.append(
-            {
-                "plate": str(row.get("رقم اللوحة") or ""),
-                "vehicle_type": str(row.get("نوع المركبة") or ""),
-                "owner": str(row.get("ملكية المركبة") or ""),
-                "insurance_status": str(row.get("التأمين") or ""),
-            }
-        )
+    vehicles = [vehicle_session_to_bridge(row) for row in _vehicle_rows()]
     context = _investigation_context()
     context["deaths"] = sync_death_count(parties, context.get("deaths") or 0)
     selected = str(st.session_state.get("est_investigation_scenario") or "").strip()
@@ -289,46 +268,14 @@ def build_case_from_session() -> dict[str, Any]:
     parties = []
     consciousness = dict(st.session_state.get("est_party_consciousness") or {})
     for index, row in enumerate(parties_src):
-        party = {
-            "role": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
-            "label": str(row.get("الطرف") or ""),
-            "name": str(row.get("الاسم") or ""),
-            "id_number": str(row.get("الهوية") or ""),
-            "nationality": str(row.get("الجنسية") or ""),
-            "phone": str(row.get("الجوال") or row.get("رقم الجوال") or ""),
-            "license_number": "",
-            "license_type": str(row.get("التأهيل") or ""),
-            "health_status": str(row.get("الحالة") or row.get("الحالة الصحية") or row.get("health") or row.get("status") or row.get("injury") or ""),
-            "consciousness": str(consciousness.get(str(index)) or consciousness.get(index) or ""),
-            "address": "",
-            "المشاركة": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
-            "الاسم": str(row.get("الاسم") or ""),
-            "الطرف": str(row.get("الطرف") or ""),
-        }
+        party = party_session_to_bridge(row)
+        party["consciousness"] = str(consciousness.get(str(index)) or consciousness.get(index) or "")
+        party["address"] = as_text(row.get("السكن") or row.get("address"))
         parties.append(party)
-    vehicles_preview = [{"plate": str(row.get("رقم اللوحة") or "")} for row in vehicles_src]
+    vehicles_preview = [vehicle_session_to_bridge(row) for row in vehicles_src]
     for index, row in enumerate(parties_src):
         parties[index]["vehicle_index"] = _session_vehicle_index(row, parties, vehicles_preview)
-    vehicles = []
-    for row in vehicles_src:
-        vehicles.append(
-            {
-                "plate": str(row.get("رقم اللوحة") or ""),
-                "vehicle_type": str(row.get("نوع المركبة") or ""),
-                "make": str(row.get("الشركة") or row.get("make") or ""),
-                "model": str(row.get("الموديل") or row.get("model") or ""),
-                "year": str(row.get("سنة الصنع") or row.get("year") or ""),
-                "color": str(row.get("اللون") or ""),
-                "owner": str(row.get("ملكية المركبة") or ""),
-                "insurance_company": "",
-                "insurance_policy": "",
-                "insurance_expiry": "",
-                "insurance_status": str(row.get("التأمين") or ""),
-                "registration_expiry": str(row.get("نوع الترخيص") or ""),
-                "damages": str(row.get("التلفيات") or row.get("مواضع التلفيات") or row.get("damages") or ""),
-                "driver_name": "",
-            }
-        )
+    vehicles = [vehicle_session_to_bridge(row) for row in vehicles_src]
     cover = dict(st.session_state.get("est_cover") or {})
     interrogations = list(st.session_state.get("est_interrogations") or [])
     if not interrogations:

@@ -94,6 +94,10 @@ def init_db() -> None:
             conn.execute(
                 "ALTER TABLE cases ADD COLUMN status TEXT NOT NULL DEFAULT ''"
             )
+        if "payload_json" not in columns:
+            conn.execute(
+                "ALTER TABLE cases ADD COLUMN payload_json TEXT NOT NULL DEFAULT ''"
+            )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_cases_accident ON cases(accident_number)"
         )
@@ -363,7 +367,7 @@ def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
                 """
                 UPDATE cases
                 SET accident_number = ?, security_number = ?, party_names = ?,
-                    title = ?, payload = ?, status = ?, updated_at = ?
+                    title = ?, payload = ?, payload_json = ?, status = ?, updated_at = ?
                 WHERE id = ?
                 """,
                 (
@@ -371,6 +375,7 @@ def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
                     security_number,
                     party_names,
                     title,
+                    blob,
                     blob,
                     status,
                     now,
@@ -383,14 +388,15 @@ def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
             """
             INSERT INTO cases(
                 accident_number, security_number, party_names, title,
-                payload, created_at, updated_at, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                payload, payload_json, created_at, updated_at, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 accident_number,
                 security_number,
                 party_names,
                 title,
+                blob,
                 blob,
                 now,
                 now,
@@ -407,7 +413,14 @@ def get_case(case_id: int) -> dict[str, Any] | None:
         row = conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
     if row is None:
         return None
-    payload = normalize_road_terms(restore_sketch_copy(json.loads(row["payload"])))
+    raw_blob = ""
+    try:
+        raw_blob = str(row["payload_json"] or "").strip()
+    except (KeyError, IndexError):
+        raw_blob = ""
+    if not raw_blob:
+        raw_blob = str(row["payload"] or "")
+    payload = normalize_road_terms(restore_sketch_copy(json.loads(raw_blob)))
     payload["id"] = int(row["id"])
     payload["_meta_db"] = {
         "created_at": row["created_at"],

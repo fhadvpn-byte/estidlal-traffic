@@ -25,6 +25,19 @@ from estidlal_branding import (
     sidebar_brand_html,
 )
 from road_terms import normalize_road_terms, normalize_road_terms_in_mapping
+from dossier_sync import (
+    PARTY_TEXT_FIELDS,
+    VEHICLE_TEXT_FIELDS,
+    as_text,
+    coerce_party_row,
+    coerce_vehicle_row,
+    commit_and_save_dossier,
+    flush_widgets_to_session_state,
+    load_dossier_into_session,
+    persist_dossier_to_sqlite,
+    register_flush_hook,
+    sync_dependent_engines,
+)
 
 _ESTIDLAL_BRAND = prepare_app_branding()
 logo_img = _ESTIDLAL_BRAND["page_icon"]
@@ -2323,8 +2336,8 @@ def flush_pending_casualty_actions():
 
 def _blank_parties():
     return [
-        {"الطرف": "الطرف الأول", "الاسم": "", "الهوية": "", "المشاركة": "", "الحالة": "", "التأهيل": ""},
-        {"الطرف": "الطرف الثاني", "الاسم": "", "الهوية": "", "المشاركة": "", "الحالة": "", "التأهيل": ""},
+        {"الطرف": "الطرف الأول", "الاسم": "", "الهوية": "", "الجنسية": "", "الجوال": "", "العمر": "", "المشاركة": "", "الحالة": "", "التأهيل": ""},
+        {"الطرف": "الطرف الثاني", "الاسم": "", "الهوية": "", "الجنسية": "", "الجوال": "", "العمر": "", "المشاركة": "", "الحالة": "", "التأهيل": ""},
     ]
 
 def _blank_vehicles():
@@ -2334,18 +2347,28 @@ def _blank_vehicles():
             "نوع المركبة": "",
             "رقم اللوحة": "",
             "الرقم التسلسلي": "",
+            "الموديل": "",
             "نوع الترخيص": "",
             "التأمين": "",
+            "وثيقة التأمين": "",
             "ملكية المركبة": "السائق هو المالك",
+            "owner_name": "",
+            "owner_id": "",
+            "auth_status": "",
         },
         {
             "الطرف": "الطرف الثاني",
             "نوع المركبة": "",
             "رقم اللوحة": "",
             "الرقم التسلسلي": "",
+            "الموديل": "",
             "نوع الترخيص": "",
             "التأمين": "",
+            "وثيقة التأمين": "",
             "ملكية المركبة": "السائق هو المالك",
+            "owner_name": "",
+            "owner_id": "",
+            "auth_status": "",
         },
     ]
 
@@ -2475,6 +2498,9 @@ _PARTY_TABLE_COLUMNS = [
     ("الطرف", "الأطراف"),
     ("الاسم", "الاسم"),
     ("الهوية", "الهوية / الإقامة"),
+    ("الجنسية", "الجنسية"),
+    ("الجوال", "الجوال"),
+    ("العمر", "العمر"),
     ("المشاركة", "نوع المشاركة"),
     ("الحالة", "الحالة الصحية"),
     ("التأهيل", "تأهيل للقيادة"),
@@ -2482,10 +2508,12 @@ _PARTY_TABLE_COLUMNS = [
 _VEHICLE_TABLE_COLUMNS = [
     ("الطرف", "الأطراف"),
     ("نوع المركبة", "نوع المركبة"),
+    ("الموديل", "الموديل"),
     ("رقم اللوحة", "رقم اللوحة"),
     ("الرقم التسلسلي", "الرقم التسلسلي"),
     ("نوع الترخيص", "نوع الترخيص"),
     ("التأمين", "التأمين"),
+    ("وثيقة التأمين", "وثيقة التأمين"),
     ("ملكية المركبة", "ملكية المركبة"),
 ]
 MAIN_TAB_OPTIONS = [
@@ -2818,7 +2846,10 @@ def normalize_driving_qualification(val, role=None):
 def _sanitize_party_row(row) -> dict:
     item = dict(row) if isinstance(row, dict) else {}
     item["الاسم"] = _clean_party_text(item.get("الاسم", ""))
-    item["الهوية"] = _clean_party_text(item.get("الهوية", ""))
+    item["الهوية"] = as_text(item.get("الهوية", ""))
+    item["الجوال"] = as_text(item.get("الجوال", ""))
+    item["العمر"] = as_text(item.get("العمر", ""))
+    item["الجنسية"] = as_text(item.get("الجنسية", ""))
     item["الطرف"] = _clean_party_text(item.get("الطرف", "")) or str(item.get("الطرف") or "")
     role = _clean_party_text(item.get("المشاركة", ""))
     item["المشاركة"] = role
@@ -3469,10 +3500,7 @@ def _frame_records(frame):
     for row in frame.to_dict("records"):
         clean = {}
         for key, value in row.items():
-            if value is None or (isinstance(value, float) and math.isnan(value)):
-                clean[str(key)] = ""
-            else:
-                clean[str(key)] = str(value)
+            clean[str(key)] = as_text(value)
         rows.append(clean)
     return rows
 
@@ -5308,6 +5336,21 @@ def _remember_companion_vehicle(party_row: dict, ordinal: int, parties=None) -> 
     if name:
         saved[name] = number
     st.session_state[COMPANION_VEHICLE_MAP_KEY] = saved
+    if isinstance(party_row, dict):
+        party_row["vehicle_index"] = max(0, number - 1)
+        party_row["المركبة التابع لها"] = party_row["vehicle_index"]
+    for bucket_key in ("parties", "p1_parties_records"):
+        rows = st.session_state.get(bucket_key)
+        if not isinstance(rows, list):
+            continue
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            same_label = label and _canonical_party_label(item.get("الطرف")) == label
+            same_name = name and str(item.get("الاسم") or "").strip() == name
+            if same_label or same_name:
+                item["vehicle_index"] = max(0, number - 1)
+                item["المركبة التابع لها"] = item["vehicle_index"]
 
 
 def _lookup_companion_vehicle_ordinal(party_row: dict, parties=None) -> int:
@@ -5431,11 +5474,11 @@ def _render_vehicle_owner_fields(vehicles) -> None:
         id_key = f"veh_owner_id_{safe}"
         auth_key = f"veh_owner_auth_{safe}"
         if name_key not in st.session_state:
-            st.session_state[name_key] = str(entry.get("owner_name") or "")
+            st.session_state[name_key] = str(entry.get("owner_name") or veh.get("owner_name") or "")
         if id_key not in st.session_state:
-            st.session_state[id_key] = str(entry.get("owner_id") or "")
+            st.session_state[id_key] = str(entry.get("owner_id") or veh.get("owner_id") or "")
         if auth_key not in st.session_state or st.session_state.get(auth_key) not in OWNER_AUTH_OPTIONS:
-            auth_val = str(entry.get("authorization") or OWNER_AUTH_NONE)
+            auth_val = str(entry.get("auth_status") or entry.get("authorization") or veh.get("auth_status") or OWNER_AUTH_NONE)
             st.session_state[auth_key] = auth_val if auth_val in OWNER_AUTH_OPTIONS else OWNER_AUTH_NONE
         st.caption(f"{label} — السائق غير المالك")
         c1, c2, c3 = st.columns([1.4, 1.2, 1.2])
@@ -5462,6 +5505,13 @@ def _render_vehicle_owner_fields(vehicles) -> None:
             "authorization": authorization if authorization in OWNER_AUTH_OPTIONS else OWNER_AUTH_NONE,
         }
         veh["ملكية المركبة"] = OWNERSHIP_DRIVER_NOT_OWNER
+        veh["owner_name"] = str(owner_name or "").strip()
+        veh["owner_id"] = as_text(owner_id)
+        veh["auth_status"] = authorization if authorization in OWNER_AUTH_OPTIONS else OWNER_AUTH_NONE
+        veh["اسم المالك"] = veh["owner_name"]
+        veh["هوية المالك"] = veh["owner_id"]
+        veh["حالة التفويض"] = veh["auth_status"]
+        saved[label]["auth_status"] = veh["auth_status"]
     for index, veh in enumerate(rows, start=1):
         label = _canonical_party_label(veh.get("الطرف")) or _PARTY_LABELS.get(index, f"الطرف {index}")
         ownership = _normalize_vehicle_ownership(veh.get("ملكية المركبة"))
@@ -5472,12 +5522,33 @@ def _render_vehicle_owner_fields(vehicles) -> None:
                 "owner_name": "",
                 "owner_id": "",
                 "authorization": OWNER_AUTH_NONE,
+                "auth_status": OWNER_AUTH_NONE,
             }
+            veh["owner_name"] = ""
+            veh["owner_id"] = ""
+            veh["auth_status"] = OWNER_AUTH_NONE
+        else:
+            entry = dict(saved.get(label) or {})
+            veh["owner_name"] = as_text(entry.get("owner_name") or veh.get("owner_name"))
+            veh["owner_id"] = as_text(entry.get("owner_id") or veh.get("owner_id"))
+            veh["auth_status"] = as_text(entry.get("auth_status") or entry.get("authorization") or veh.get("auth_status"))
     st.session_state[PERSISTED_VEHICLE_OWNERSHIP] = saved
     if isinstance(st.session_state.get("vehicles"), list):
-        for src, dst in zip(rows, st.session_state.vehicles):
-            if isinstance(src, dict) and isinstance(dst, dict) and "ملكية المركبة" in src:
-                dst["ملكية المركبة"] = src.get("ملكية المركبة")
+        by_label = {
+            _canonical_party_label(src.get("الطرف")): src
+            for src in rows
+            if isinstance(src, dict)
+        }
+        for dst in st.session_state.vehicles:
+            if not isinstance(dst, dict):
+                continue
+            src = by_label.get(_canonical_party_label(dst.get("الطرف")))
+            if not src:
+                continue
+            dst["ملكية المركبة"] = src.get("ملكية المركبة")
+            dst["owner_name"] = src.get("owner_name") or ""
+            dst["owner_id"] = src.get("owner_id") or ""
+            dst["auth_status"] = src.get("auth_status") or ""
 
 
 def _strip_results_lead_in(text: str) -> str:
@@ -6667,6 +6738,47 @@ def save_current_work():
         st.error(f"حدث خطأ أثناء حفظ المسودة: {error}")
         return False
 
+def _coerce_text_columns(frame, columns):
+    """ثبّت أعمدة الأرقام كنصوص فارغة بدل NaN أو الأعداد العشرية."""
+    if frame is None or getattr(frame, "empty", True):
+        return frame
+    cleaned = frame.copy()
+    for column in columns:
+        if column not in cleaned.columns:
+            cleaned[column] = ""
+        cleaned[column] = cleaned[column].map(as_text)
+    return cleaned
+
+
+def _store_live_party_editor(frame) -> None:
+    if frame is None or not hasattr(frame, "to_dict"):
+        return
+    rows, _ = _normalize_party_qualification_rows(_normalize_party_labels_list(_frame_records(frame)))
+    rows = [coerce_party_row(row) for row in rows]
+    st.session_state.parties = rows
+    st.session_state.p1_parties_records = _clone_page1_value(rows)
+    st.session_state._live_parties_records = _clone_page1_value(rows)
+
+
+def _store_live_vehicle_editor(frame) -> None:
+    if frame is None or not hasattr(frame, "to_dict"):
+        return
+    rows = [coerce_vehicle_row(row) for row in _frame_records(frame)]
+    previous = {
+        _canonical_party_label(item.get("الطرف")): item
+        for item in (st.session_state.get("vehicles") or [])
+        if isinstance(item, dict)
+    }
+    for row in rows:
+        old = previous.get(_canonical_party_label(row.get("الطرف"))) or {}
+        for key in ("owner_name", "owner_id", "auth_status", "اسم المالك", "هوية المالك", "حالة التفويض"):
+            if not as_text(row.get(key)) and as_text(old.get(key)):
+                row[key] = old.get(key)
+    st.session_state.vehicles = rows
+    st.session_state.p1_vehicles_records = _clone_page1_value(rows)
+    st.session_state._live_vehicles_records = _clone_page1_value(rows)
+
+
 def perform_manual_save(show_toast: bool = True) -> bool:
     """مسار الحفظ اليدوي الموحّد: مزامنة المحررات → ظل التبويب3 كاملاً → مسودة + خزنة محلية."""
     try:
@@ -6891,13 +7003,14 @@ def render_compact_command_header(on_save_callback=None, on_reset_callback=None,
     )
     col_save, col_print, col_new = st.columns(3)
     with col_save:
-        if st.button("💾 حفظ ملف الاستدلال", key="_top_cmd_save", width="stretch"):
+        if st.button("💾 حفظ ملف الاستدلال في الأرشيف", key="_top_cmd_save", width="stretch"):
             if callable(on_save_callback):
                 on_save_callback()
             else:
                 perform_manual_save(show_toast=True)
     with col_print:
         if st.button("🖨️ معاينة وطباعة الملف", key="_top_cmd_print_estidlal", width="stretch"):
+            commit_and_save_dossier("print_preview", persist_db=False)
             st.session_state["_open_estidlal_print_tab"] = True
             st.rerun()
     with col_new:
@@ -7031,7 +7144,12 @@ OFFICIAL_A4_HIGH_CONTRAST_CSS = """
 }
 """
 
+register_flush_hook(_flush_page1_editors_to_session)
+register_flush_hook(_capture_persisted_tab_fields)
+
+
 def _quick_save_from_header():
+    commit_and_save_dossier("header_archive", persist_db=True)
     perform_manual_save(show_toast=True)
 
 VIDEO_MARKER_START = "[بداية القرائن المرئية]"
@@ -10367,6 +10485,7 @@ if _pending_case:
     from estidlal_sections import apply_saved_case
     _pending_payload = get_case(int(_pending_case))
     if _pending_payload:
+        load_dossier_into_session(_pending_payload)
         apply_saved_case(_pending_payload)
     _pending_tab = str(st.session_state.pop("_est_pending_tab", "") or "").strip()
     if _pending_tab:
@@ -10604,21 +10723,11 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
     _saved_party_records, _saved_qual_changed = _normalize_party_qualification_rows(st.session_state.get("p1_parties_records"))
     if _saved_qual_changed:
         st.session_state.p1_parties_records = _saved_party_records
-    _editor_parties = st.session_state.get("p1_parties_editor")
-    if isinstance(_editor_parties, pd.DataFrame) and not _editor_parties.empty:
-        _editor_clean, _editor_changed = _normalize_party_qualification_rows(_frame_records(_editor_parties))
-        if _editor_changed or _qual_changed or _saved_qual_changed:
-            st.session_state.p1_parties_editor = pd.DataFrame(_editor_clean)
-    elif _qual_changed or _saved_qual_changed:
-        st.session_state.pop("p1_parties_editor", None)
     parties_df_seed = fill_smart_table_defaults(pd.DataFrame(st.session_state.parties), PARTY_SMART_DEFAULTS)
+    parties_df_seed = _coerce_text_columns(parties_df_seed, PARTY_TEXT_FIELDS)
     if not parties_df_seed.empty:
         _seed_rows, _ = _normalize_party_qualification_rows(_frame_records(parties_df_seed))
-        parties_df_seed = pd.DataFrame(_seed_rows)
-    if isinstance(st.session_state.get("p1_parties_editor"), pd.DataFrame):
-        _ed = fill_smart_table_defaults(st.session_state.p1_parties_editor, PARTY_SMART_DEFAULTS)
-        _ed_rows, _ = _normalize_party_qualification_rows(_frame_records(_ed) if not _ed.empty else [])
-        st.session_state.p1_parties_editor = pd.DataFrame(_ed_rows) if _ed_rows else _ed
+        parties_df_seed = _coerce_text_columns(pd.DataFrame(_seed_rows), PARTY_TEXT_FIELDS)
     # صفوف المركبات للسائقين فقط (استبعاد مشاة/راكب/مرافق + احترام الحذف اليدوي)
     _party_rows_for_veh = _normalize_party_labels_list(st.session_state.get("parties") or [])
     st.session_state.parties = _party_rows_for_veh
@@ -10638,6 +10747,7 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
         if isinstance(_veh_fix, dict):
             _veh_fix["ملكية المركبة"] = _normalize_vehicle_ownership(_veh_fix.get("ملكية المركبة"))
     vehicles_source = fill_smart_table_defaults(pd.DataFrame(_aligned_vehicles), VEHICLE_SMART_DEFAULTS)
+    vehicles_source = _coerce_text_columns(vehicles_source, VEHICLE_TEXT_FIELDS)
     if isinstance(vehicles_source, pd.DataFrame) and "ملكية المركبة" not in vehicles_source.columns and not vehicles_source.empty:
         vehicles_source["ملكية المركبة"] = OWNERSHIP_DRIVER_IS_OWNER
     _veh_eligible_sig = tuple(
@@ -10674,63 +10784,74 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
         _apply_fleeing_unknown_fill(1)
         st.rerun()
 
-    with st.form("page1_accident_data_form", border=False, clear_on_submit=False):
-        st.subheader("جدول معلومات أطراف الحادث")
-        parties_df = st.data_editor(
-            parties_df_seed,
-            key="p1_parties_editor",
-            num_rows="dynamic",
-            use_container_width=True,
-            column_order=[key for key, _label in reversed(_party_columns)],
-            column_config={
-                "الطرف": st.column_config.TextColumn("الأطراف"),
-                "الاسم": st.column_config.TextColumn("الاسم"),
-                "الهوية": st.column_config.TextColumn("الهوية / الإقامة"),
-                "المشاركة": st.column_config.SelectboxColumn(
-                    "نوع المشاركة",
-                    options=["", "سائق", "راكب", "مرافق", "مشاة"],
-                ),
-                "الحالة": st.column_config.SelectboxColumn("الحالة الصحية", options=HEALTH_OPTIONS),
-                "التأهيل": st.column_config.SelectboxColumn(
-                    "تأهيل للقيادة",
-                    options=QUALIFICATION_OPTIONS,
-                    default="مؤهل للقيادة",
-                    required=False,
-                ),
-            }
-        )
-        # شريط بطاقات فوري من قيم المحرر الحالية (قبل الاعتماد أيضاً)
-        try:
-            _live_party_rows = _frame_records(parties_df) if isinstance(parties_df, pd.DataFrame) else []
-            _live_party_rows, _ = _normalize_party_qualification_rows(_live_party_rows)
-            _render_party_role_cards(_live_party_rows)
-        except Exception:
-            pass
-        st.divider()
-        st.subheader("جدول معلومات المركبات")
-        st.caption("أطراف المشاة والركاب لا يظهرون في جدول المركبات ولا في تلفيات المركبات بالتقرير.")
-        vehicles_df = st.data_editor(
-            vehicles_source,
-            key="p1_vehicles_editor",
-            num_rows="dynamic",
-            use_container_width=True,
-            column_order=[key for key, _label in reversed(_vehicle_columns)],
-            column_config={
-                "الطرف": st.column_config.TextColumn("الأطراف"),
-                "نوع المركبة": st.column_config.TextColumn("نوع المركبة"),
-                "رقم اللوحة": st.column_config.TextColumn("رقم اللوحة"),
-                "الرقم التسلسلي": st.column_config.TextColumn("الرقم التسلسلي"),
-                "نوع الترخيص": st.column_config.SelectboxColumn("نوع الترخيص", options=VEHICLE_REG_OPTIONS),
-                "التأمين": st.column_config.SelectboxColumn("التأمين", options=VEHICLE_INS_OPTIONS),
-                "ملكية المركبة": st.column_config.SelectboxColumn(
-                    "ملكية المركبة",
-                    options=OWNERSHIP_OPTIONS,
-                    default=OWNERSHIP_DRIVER_IS_OWNER,
-                    required=False,
-                ),
-            }
-        )
-        page1_submitted = st.form_submit_button("💾 اعتماد بيانات الحادث والأطراف", use_container_width=True)
+    st.subheader("جدول معلومات أطراف الحادث")
+    edited_parties_df = st.data_editor(
+        parties_df_seed,
+        key="p1_parties_editor",
+        num_rows="dynamic",
+        width="stretch",
+        column_order=[key for key, _label in reversed(_party_columns)],
+        column_config={
+            "الطرف": st.column_config.TextColumn("الأطراف", default=""),
+            "الاسم": st.column_config.TextColumn("الاسم", default=""),
+            "الهوية": st.column_config.TextColumn("الهوية / الإقامة", default=""),
+            "الجنسية": st.column_config.TextColumn("الجنسية", default=""),
+            "الجوال": st.column_config.TextColumn("الجوال", default=""),
+            "العمر": st.column_config.TextColumn("العمر", default=""),
+            "المشاركة": st.column_config.SelectboxColumn(
+                "نوع المشاركة",
+                options=["", "سائق", "راكب", "مرافق", "مشاة"],
+            ),
+            "الحالة": st.column_config.SelectboxColumn("الحالة الصحية", options=HEALTH_OPTIONS),
+            "التأهيل": st.column_config.SelectboxColumn(
+                "تأهيل للقيادة",
+                options=QUALIFICATION_OPTIONS,
+                default="مؤهل للقيادة",
+                required=False,
+            ),
+        },
+    )
+    parties_df = edited_parties_df
+    _store_live_party_editor(edited_parties_df)
+    try:
+        _live_party_rows = _frame_records(edited_parties_df) if isinstance(edited_parties_df, pd.DataFrame) else []
+        _live_party_rows, _ = _normalize_party_qualification_rows(_live_party_rows)
+        _render_party_role_cards(_live_party_rows)
+    except Exception:
+        pass
+    st.divider()
+    st.subheader("جدول معلومات المركبات")
+    st.caption("أطراف المشاة والركاب لا يظهرون في جدول المركبات ولا في تلفيات المركبات بالتقرير.")
+    edited_vehicles_df = st.data_editor(
+        vehicles_source,
+        key="p1_vehicles_editor",
+        num_rows="dynamic",
+        width="stretch",
+        column_order=[key for key, _label in reversed(_vehicle_columns)],
+        column_config={
+            "الطرف": st.column_config.TextColumn("الأطراف", default=""),
+            "نوع المركبة": st.column_config.TextColumn("نوع المركبة", default=""),
+            "الموديل": st.column_config.TextColumn("الموديل", default=""),
+            "رقم اللوحة": st.column_config.TextColumn("رقم اللوحة", default=""),
+            "الرقم التسلسلي": st.column_config.TextColumn("الرقم التسلسلي", default=""),
+            "نوع الترخيص": st.column_config.SelectboxColumn("نوع الترخيص", options=VEHICLE_REG_OPTIONS),
+            "التأمين": st.column_config.SelectboxColumn("التأمين", options=VEHICLE_INS_OPTIONS),
+            "وثيقة التأمين": st.column_config.TextColumn("وثيقة التأمين", default=""),
+            "ملكية المركبة": st.column_config.SelectboxColumn(
+                "ملكية المركبة",
+                options=OWNERSHIP_OPTIONS,
+                default=OWNERSHIP_DRIVER_IS_OWNER,
+                required=False,
+            ),
+        },
+    )
+    vehicles_df = edited_vehicles_df
+    _store_live_vehicle_editor(edited_vehicles_df)
+    _picker_rows = _frame_records(edited_parties_df) if isinstance(edited_parties_df, pd.DataFrame) else list(st.session_state.get("parties") or [])
+    _render_companion_vehicle_pickers(_picker_rows)
+    _owner_vehicle_rows = _frame_records(edited_vehicles_df) if isinstance(edited_vehicles_df, pd.DataFrame) else list(st.session_state.get("vehicles") or [])
+    _render_vehicle_owner_fields(_owner_vehicle_rows)
+    page1_submitted = st.button("💾 اعتماد وحفظ بيانات الحادث والأطراف والمركبات", key="p1_commit_parties_vehicles", width="stretch")
 
     inject_rtl_tab_for_data_editors()
     _do_p1_submit_rerun = False
@@ -10825,22 +10946,8 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
         acc_deaths = st.session_state.get("p1_acc_deaths", 0)
         acc_cause = st.session_state.get("p1_acc_cause", "")
 
-    _picker_rows = list(st.session_state.get("parties") or [])
-    _editor_parties_now = st.session_state.get("p1_parties_editor")
-    if isinstance(_editor_parties_now, pd.DataFrame) and not _editor_parties_now.empty:
-        _picker_rows = _frame_records(_editor_parties_now)
-    elif isinstance(parties_df, pd.DataFrame) and not parties_df.empty:
-        _picker_rows = _frame_records(parties_df)
-    _render_companion_vehicle_pickers(_picker_rows)
-    _owner_vehicle_rows = list(st.session_state.get("vehicles") or [])
-    _editor_vehicles_now = st.session_state.get("p1_vehicles_editor")
-    if isinstance(_editor_vehicles_now, pd.DataFrame) and not _editor_vehicles_now.empty:
-        _owner_vehicle_rows = _frame_records(_editor_vehicles_now)
-    elif isinstance(vehicles_df, pd.DataFrame) and not vehicles_df.empty:
-        _owner_vehicle_rows = _frame_records(vehicles_df)
-    _render_vehicle_owner_fields(_owner_vehicle_rows)
-
     if st.session_state.pop("_p1_save_requested", False):
+        commit_and_save_dossier("tab1_requested", persist_db=True)
         perform_manual_save(show_toast=True)
     _vehicle_rows = list(st.session_state.get("vehicles") or [])
 
@@ -10871,6 +10978,7 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
                 apply_full_accident_narrative(force=False)
         except Exception:
             pass
+        commit_and_save_dossier("tab1_parties_vehicles", persist_db=True)
         if perform_manual_save(show_toast=False):
             st.session_state["_p1_submit_saved_ok"] = True
         else:
@@ -12766,6 +12874,10 @@ def _accept_asphalt_commit(sketch_image_state_key: str, default_loc: str):
                 _bp.save_full_workspace(reason="sketch_commit")
             except Exception:
                 pass
+            try:
+                commit_and_save_dossier("tab2_sketch", persist_db=True)
+            except Exception:
+                pass
             st.toast("✅ تم اعتماد الكروكي في تقرير A4 بنجاح!")
 
 def _normalize_satellite_state(raw_state):
@@ -13051,6 +13163,9 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[1]:
         )
     render_compact_sketch_legends(key_prefix="legend_key_")
     legend_keys = [str(st.session_state.get(f"legend_key_{index}") or "") for index in range(1, 11)]
+    if st.button("حفظ/اعتماد الكروكي", key="est_save_sketch", width="stretch"):
+        commit_and_save_dossier("tab2_sketch", persist_db=True)
+        st.success("تم حفظ واعتماد الكروكي.")
 
 
 

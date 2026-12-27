@@ -404,7 +404,7 @@ def party_display_name(party: dict[str, Any] | None) -> str:
 
 
 def party_display_id(party: dict[str, Any] | None) -> str:
-    return _party_field(party or {}, "id_number", "الهوية", "party_id")
+    return _party_field(party or {}, "id_number", "national_id", "الهوية", "الهوية / الإقامة", "party_id")
 
 
 def party_display_role(party: dict[str, Any] | None) -> str:
@@ -1196,10 +1196,21 @@ def generate_interrogations(
         owners_present = any(_role_kind(str(p.get("role") or p.get("المشاركة") or "")) == "owner" for p in parties)
         if not owners_present:
             for index, vehicle in enumerate(vehicles):
-                owner_name = str(vehicle.get("owner") or vehicle.get("ملكية المركبة") or "").strip()
+                owner_name = str(vehicle.get("owner_name") or vehicle.get("اسم المالك") or "").strip()
+                ownership_phrase = str(vehicle.get("owner") or vehicle.get("ملكية المركبة") or "").strip()
+                if not owner_name and ownership_phrase and ownership_phrase not in {
+                    "السائق هو المالك",
+                    "السائق هو مالك المركبة",
+                    "السائق ليس المالك",
+                }:
+                    owner_name = ownership_phrase
                 if not owner_name:
                     continue
-                owner_party = {"name": owner_name, "role": "مالك المركبة", "id_number": ""}
+                owner_party = {
+                    "name": owner_name,
+                    "role": "مالك المركبة",
+                    "id_number": str(vehicle.get("owner_id") or vehicle.get("هوية المالك") or ""),
+                }
                 blocks.append(
                     generate_party_interrogation(owner_party, vehicle, scenario, context, len(blocks))
                 )

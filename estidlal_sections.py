@@ -316,34 +316,9 @@ def apply_saved_case(payload: dict) -> None:
         st.session_state.p1_saher_status = report.get("saher_status")
     if "saher_notes" in report:
         st.session_state.p1_saher_notes = report.get("saher_notes") or ""
-    parties = []
-    for party in payload.get("parties") or []:
-        parties.append(
-            {
-                "الاسم": party.get("name") or "",
-                "الهوية": party.get("id_number") or "",
-                "المشاركة": party.get("role") or "",
-                "الحالة": party.get("health_status") or "",
-                "التأهيل": party.get("license_type") or "",
-                "vehicle_index": party.get("vehicle_index"),
-            }
-        )
-    if parties:
-        st.session_state.p1_parties_records = parties
-        st.session_state.parties = parties
-    vehicles = []
-    for vehicle in payload.get("vehicles") or []:
-        vehicles.append(
-            {
-                "رقم اللوحة": vehicle.get("plate") or "",
-                "نوع المركبة": vehicle.get("vehicle_type") or "",
-                "ملكية المركبة": vehicle.get("owner") or "",
-                "التأمين": vehicle.get("insurance_status") or "",
-            }
-        )
-    if vehicles:
-        st.session_state.p1_vehicles_records = vehicles
-        st.session_state.vehicles = vehicles
+    from dossier_sync import load_dossier_into_session
+
+    load_dossier_into_session(payload)
     st.session_state.est_qa_rev = int(st.session_state.get("est_qa_rev") or 0) + 1
     _clear_statement_widgets()
     _purge_deceased_statement_state()
@@ -1457,11 +1432,19 @@ def render_estidlal_investigation_section() -> None:
     )
     st.session_state.est_actions = actions
 
+    if st.button("حفظ التحقيق والإقرارات وسند الاستلام", key="est_save_investigation", width="stretch"):
+        from dossier_sync import commit_and_save_dossier
+
+        commit_and_save_dossier("tab4_investigation", persist_db=True)
+        st.success("تم حفظ التحقيق والإقرارات وسند الاستلام.")
     if st.button(
         "📤 إنهاء التحقيق وإحالة الملف إلى رئيس الحوادث",
         key="est_refer_to_chief",
         width="stretch",
     ):
+        from dossier_sync import commit_and_save_dossier
+
+        commit_and_save_dossier("tab4_refer", persist_db=True)
         _refer_case_to_chief()
         st.success("أُحيل الملف إلى رئيس الحوادث، وسُجّل التكليف في جدول الغلاف.")
         st.rerun()
@@ -1505,6 +1488,11 @@ def render_estidlal_inspection_closing() -> None:
         key="est_close_notes",
     )
     st.session_state.est_closing = closing
+    if st.button("حفظ/اعتماد المعاينة والبلاغ", key="est_save_inspection", width="stretch"):
+        from dossier_sync import commit_and_save_dossier
+
+        commit_and_save_dossier("tab3_inspection", persist_db=True)
+        st.success("تم حفظ واعتماد المعاينة والبلاغ.")
 
 
 def _opinion_party_rows() -> list[dict]:
@@ -1719,7 +1707,15 @@ def render_estidlal_chief_section() -> None:
             key="est_chief_destination_detail",
         )
         st.session_state.est_chief_review = review
+        if st.button("اعتماد وحفظ الرأي والمسؤولية", key="est_save_opinion", width="stretch"):
+            from dossier_sync import commit_and_save_dossier
+
+            commit_and_save_dossier("tab5_opinion", persist_db=True)
+            st.success("تم اعتماد وحفظ الرأي والمسؤولية.")
         if st.button("✅ اعتماد رئيس الحوادث وإقفال الملف للرفع", key="est_chief_approve", width="stretch"):
+            from dossier_sync import commit_and_save_dossier
+
+            commit_and_save_dossier("tab5_chief", persist_db=True)
             _approve_chief_review()
             st.success("اعتُمد الملف وأُقفل للرفع، وسُجّل تاريخ إنجاز رئيس الحوادث في الغلاف.")
             st.rerun()
@@ -1760,14 +1756,17 @@ def render_estidlal_print_tab() -> None:
         st.session_state.est_print_mode = mode
     else:
         mode = current_mode
+    from dossier_sync import commit_and_save_dossier
+
+    commit_and_save_dossier("print_preview", persist_db=False)
     case = build_case_from_session()
     settings = settings_for_print()
     html_doc = build_preview_html(case, settings, mode)
     c1, c2 = st.columns(2)
     with c1:
-        if st.button("حفظ ملف الاستدلال في الأرشيف", icon=":material/save:", key="est_save_archive", width="stretch"):
-            case_id = save_case(case, st.session_state.get("est_case_id"))
-            st.session_state.est_case_id = case_id
+        if st.button("💾 حفظ ملف الاستدلال في الأرشيف", icon=":material/save:", key="est_save_archive", width="stretch"):
+            commit_and_save_dossier("archive_save", persist_db=True)
+            case_id = st.session_state.get("active_record_id") or st.session_state.get("est_case_id")
             st.success(f"تم حفظ الملف برقم الأرشيف {case_id}.")
     with c2:
         st.download_button(

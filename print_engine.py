@@ -303,7 +303,7 @@ def _party_role_kind(role: Any) -> str:
 
 
 def _identity_bit(party: dict[str, Any]) -> str:
-    ident = prose_piece(party.get("id_number") or party.get("الهوية") or "")
+    ident = prose_piece(party.get("id_number") or party.get("national_id") or party.get("الهوية") or party.get("الهوية / الإقامة") or "")
     if not ident:
         return ""
     return f" وهويته {ltr(ident)}"
@@ -353,7 +353,8 @@ def vehicle_inspection_clause(index: int, vehicle: dict[str, Any], case: dict[st
     kind = prose_piece(vehicle.get("vehicle_type") or vehicle.get("نوع المركبة") or "مركبة")
     model = prose_piece(vehicle.get("model") or "")
     year = prose_piece(vehicle.get("year") or "")
-    plate = prose_piece(vehicle.get("plate") or vehicle.get("رقم اللوحة") or "")
+    plate = prose_piece(vehicle.get("plate") or vehicle.get("plate_no") or vehicle.get("رقم اللوحة") or "")
+    serial = prose_piece(vehicle.get("serial_no") or vehicle.get("الرقم التسلسلي") or "")
     damage = prose_piece(vehicle.get("damages") or vehicle.get("التلفيات") or vehicle.get("مواضع التلفيات") or "")
     if not damage:
         damage = inferred_vehicle_damage(case)
@@ -364,8 +365,9 @@ def vehicle_inspection_clause(index: int, vehicle: dict[str, Any], case: dict[st
         extras.append(f"موديل {year}")
     model_bit = (" " + " ".join(extras)) if extras else ""
     plate_bit = f" ولوحتها {ltr(plate)}" if plate else ""
+    serial_bit = f" ورقمها التسلسلي {ltr(serial)}" if serial else ""
     ordinal = _VEHICLE_ORDINALS[index - 1] if 1 <= index <= len(_VEHICLE_ORDINALS) else to_arabic_digits(index)
-    return f"المركبة {ordinal} نوعها {kind}{model_bit}{plate_bit} وقد لحق بها {damage}"
+    return f"المركبة {ordinal} نوعها {kind}{model_bit}{plate_bit}{serial_bit} وقد لحق بها {damage}"
 
 
 def _clean_inspection_notes(value: Any) -> str:
@@ -1443,6 +1445,24 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
             "وقد استقرت المركبات في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)",
         )
     inspection_body = notes_blob
+    missing_party_bits = []
+    for index, party in enumerate(parties, start=1):
+        if not isinstance(party, dict):
+            continue
+        ident = prose_piece(party.get("id_number") or party.get("national_id") or party.get("الهوية") or "")
+        if ident and ident not in inspection_body:
+            missing_party_bits.append(party_inspection_clause(index, party))
+    missing_vehicle_bits = []
+    for index, vehicle in enumerate(vehicles, start=1):
+        if not isinstance(vehicle, dict):
+            continue
+        serial = prose_piece(vehicle.get("serial_no") or vehicle.get("الرقم التسلسلي") or "")
+        if serial and serial not in inspection_body:
+            missing_vehicle_bits.append(vehicle_inspection_clause(index, vehicle, case))
+    if missing_party_bits:
+        inspection_body = join_prose(inspection_body, "والأطراف هم " + "، ".join(missing_party_bits))
+    if missing_vehicle_bits:
+        inspection_body = join_prose(inspection_body, "والمركبات هي " + "، ".join(missing_vehicle_bits))
     legal_texts = " ".join(filter_legal_texts_for_cause(opinion.get("legal_texts") or [], case))
     causes_body = join_prose(
         causes or "تُحدد أسباب الحادث وفق المعاينة وأقوال الأطراف.",
@@ -1704,13 +1724,16 @@ def _death_proof_context(
     vehicle = vehicles[vehicle_index] if 0 <= vehicle_index < len(vehicles) else (vehicles[0] if vehicles else {})
     kind = prose_piece(vehicle.get("vehicle_type") or vehicle.get("نوع المركبة") or "مركبة")
     model = prose_piece(vehicle.get("model") or vehicle.get("year") or vehicle.get("الموديل") or "")
-    plate = prose_piece(vehicle.get("plate") or vehicle.get("رقم اللوحة") or "")
+    plate = prose_piece(vehicle.get("plate") or vehicle.get("plate_no") or vehicle.get("رقم اللوحة") or "")
+    serial = prose_piece(vehicle.get("serial_no") or vehicle.get("الرقم التسلسلي") or "")
     ordinal = _VEHICLE_ORDINALS[vehicle_index] if 0 <= vehicle_index < len(_VEHICLE_ORDINALS) else to_arabic_digits(vehicle_index + 1)
     vehicle_bits = [ordinal, kind]
     if model and model not in kind:
         vehicle_bits.append(f"موديل {model}")
     if plate:
         vehicle_bits.append(f"لوحة {plate}")
+    if serial:
+        vehicle_bits.append(f"الرقم التسلسلي {serial}")
     role = str(party.get("role") or party.get("المشاركة") or "طرف")
     party_ordinal = _PARTY_ORDINALS[index] if 0 <= index < len(_PARTY_ORDINALS) else to_arabic_digits(index + 1)
     if _party_role_kind(role) == "driver":

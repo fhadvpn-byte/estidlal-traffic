@@ -129,7 +129,7 @@ def driver_is_owner(ownership: Any) -> bool:
     text = _text(ownership)
     if not text:
         return True
-    if any(token in text for token in ("ليس مالكاً", "غير المالك", "غير مالك", "مفوض", "مملوكة للغير", "للغير")):
+    if any(token in text for token in ("ليس مالكاً", "ليس مالك", "غير المالك", "غير مالك", "مفوض", "مملوكة للغير", "للغير")):
         return False
     return True
 
@@ -246,9 +246,23 @@ def format_speed_line(band: dict[str, Any], proof: str = "إفادته") -> str:
     )
 
 
-def ownership_insurance_ruling(vehicle_ordinal: str) -> str:
+def ownership_insurance_ruling(vehicle_ordinal: str, vehicle: dict[str, Any] | None = None) -> str:
+    row = vehicle or {}
+    owner_name = _text(row.get("owner_name") or row.get("اسم المالك"))
+    owner_id = _text(row.get("owner_id") or row.get("هوية المالك"))
+    auth_status = _text(row.get("auth_status") or row.get("authorization") or row.get("حالة التفويض"))
+    owner_bit = ""
+    if owner_name or owner_id:
+        owner_bit = " ومالكها"
+        if owner_name:
+            owner_bit += f" / {owner_name}"
+        if owner_id:
+            owner_bit += f" حامل الهوية رقم ({owner_id})"
+        if auth_status:
+            owner_bit += f" وحالة التفويض ({auth_status})"
+        owner_bit += "،"
     return (
-        f"حكم ملكية وتأمين المركبة {vehicle_ordinal}: حيث إن قائد المركبة ليس مالكاً لها والمركبة غير مؤمنة وقت الحادث، "
+        f"حكم ملكية وتأمين المركبة {vehicle_ordinal}: حيث إن قائد المركبة ليس مالكاً لها{owner_bit} والمركبة غير مؤمنة وقت الحادث، "
         "فتثبت مخالفة عدم وجود تأمين سارٍ للمركبة على مالك المركبة بموجب المادة (8/ج) من نظام المرور "
         "التي تنص على: ( يلزم كل مالك مركبة بالتأمين على مركبته، وتحدد اللائحة الأحكام المنظمة لذلك ) "
         "والفقرة (3) من جدول المخالفات رقم (1) الملحق بالنظام، مع قيام مسؤولية وتضامن مالك المركبة مع سائقها "
@@ -375,7 +389,7 @@ def build_structured_opinion(payload: dict[str, Any]) -> str:
             if vehicle_uninsured(vehicle) and owner:
                 items.append(INSURANCE_OWNER_LINE)
             elif vehicle_uninsured(vehicle) and not owner:
-                insurance_rulings.append(ownership_insurance_ruling(veh_ord))
+                insurance_rulings.append(ownership_insurance_ruling(veh_ord, vehicle))
             for letter_index, item in enumerate(items):
                 mark = LETTER_MARKS[letter_index] if letter_index < len(LETTER_MARKS) else str(letter_index + 1)
                 lines.append(f"{mark}. {item}")
