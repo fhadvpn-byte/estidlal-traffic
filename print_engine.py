@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""محرك طباعة ملف الاستدلال: 20 وجهاً رسمياً بنسختي A4 المتسلسلة وملزمة A3."""
+"""محرك طباعة ملف الاستدلال: ترقيم متصل بلا صفحات فارغة، بنسختي A4 المتسلسلة وملزمة A3."""
 
 from __future__ import annotations
 
@@ -918,7 +918,7 @@ def face_instructions() -> str:
     return f"""
     <div class="face instructions">
       <h1>تعليمات</h1>
-      <p>يستخدم هذا الملف لاستكمال محاضر إجراءات الاستدلال في الحوادث المرورية، ويحفظ فيه كل إجراء يتم اتخاذه بحسب تسلسله الزمني، مع ترقيم صفحات المتن من (١) إلى (١٦) وإثبات اسم مُعد الإجراء وتوقيعه في ختام كل محضر.</p>
+      <p>يستخدم هذا الملف لاستكمال محاضر إجراءات الاستدلال في الحوادث المرورية، ويحفظ فيه كل إجراء يتم اتخاذه بحسب تسلسله الزمني، مع ترقيم صفحات المتن تسلسلياً متصلاً وإثبات اسم مُعد الإجراء وتوقيعه في ختام كل محضر.</p>
       <h2>في القضايا الجنائية</h2>
       <p>إذا تبين أن الواقعة تخرج عن وصف الحادث المروري غير العمدي، أو قامت شبهة جنائية، تستكمل إجراءات التحقيق وفق الاختصاص النظامي، ويحال الملف إلى الجهة المختصة مع فهرسة الأوراق والمرفقات، دون إخلال بما تم ضبطه من معاينة وأقوال وآثار.</p>
       <h2>في الحوادث المرورية</h2>
@@ -1792,43 +1792,61 @@ def _opinion_sign_html(settings: dict[str, Any], case: dict[str, Any] | None = N
     )
 
 
+def _flow_page_budget(source_html: str, *, minimum: int = 2, maximum: int = 12) -> int:
+    plain = re.sub(r"<[^>]+>", " ", source_html or "")
+    plain = re.sub(r"\s+", " ", plain).strip()
+    breaks = (source_html or "").count("data-break-before")
+    signs = (source_html or "").count("data-sign-close")
+    estimate = 1 + (len(plain) // 520) + breaks + max(0, signs - 1) // 2
+    return max(minimum, min(maximum, estimate))
+
+
 def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
     pages_html: list[str] = []
+    page_no = 1
     pages_html.append(
-        face_lined_shell(1, "file-open", "source", _file_open_inner(case, settings))
+        face_lined_shell(page_no, "file-open", "source", _file_open_inner(case, settings))
     )
+    page_no += 1
     pages_html.append(_sketch_page_html(case, settings))
+    page_no += 1
 
     pages_html.append(
         face_lined_shell(
-            3,
+            page_no,
             "inspection",
             "source",
             _inspection_source_html(case, settings),
         )
     )
+    page_no += 1
     pages_html.append(
         face_lined_shell(
-            4,
+            page_no,
             "inspection",
             "continue",
         )
     )
+    page_no += 1
 
+    statement_html = _statement_source_html(case, settings)
     statement_marker = "<!-- محضر تحقيق إقرار محضر استلام -->"
+    statement_pages = _flow_page_budget(statement_html, minimum=1, maximum=12)
     pages_html.append(
         face_lined_shell(
-            5,
+            page_no,
             "statements",
             "source",
-            _statement_source_html(case, settings),
+            statement_html,
             marker=statement_marker,
         )
     )
-    for page_no in range(6, 15):
+    page_no += 1
+    for _extra in range(statement_pages - 1):
         pages_html.append(
             face_lined_shell(page_no, "statements", "continue", marker=statement_marker)
         )
+        page_no += 1
 
     workflow = case.get("workflow") or {}
     review = case.get("chief_review") or {}
@@ -1837,7 +1855,7 @@ def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[st
     if structured or chief_ready:
         pages_html.append(
             face_lined_shell(
-                15,
+                page_no,
                 "opinion",
                 "source",
                 _opinion_lines_html(case) if structured else (
@@ -1847,28 +1865,22 @@ def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[st
                 signatures_html=_opinion_sign_html(settings, case),
             )
         )
-        pages_html.append(face_prose(16, "opinion", "", "", role="continue"))
-    else:
-        pages_html.append(face_blank_lined(15))
-        pages_html.append(face_blank_lined(16))
+        page_no += 1
+        pages_html.append(face_prose(page_no, "opinion", "", "", role="continue"))
     return pages_html
 
 
 def build_faces(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
     inner = build_inner_pages(case, settings)
-    faces = [
+    return [
         face_front_cover(case, settings),
         face_instructions(),
         *inner,
-        face_blank(),
         face_back_cover(),
     ]
-    if len(faces) != 20:
-        raise RuntimeError(f"عدد الأوجه يجب أن يكون 20، والناتج {len(faces)}")
-    return faces
 
 
-def _document(title: str, body: str, page_css_name: str) -> str:
+def _document(title: str, body: str, page_css_name: str, print_group: str = "full") -> str:
     return f"""<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -1880,7 +1892,7 @@ def _document(title: str, body: str, page_css_name: str) -> str:
     @page {{ size: {"A4 portrait" if page_css_name == "a4" else "A3 landscape"}; margin: 0; }}
   </style>
 </head>
-<body>
+<body class="mode-{page_css_name}" data-print-group="{esc(print_group)}">
   <div class="toolbar">
     <div>{esc(title)}</div>
     <button type="button" onclick="window.print()">طباعة</button>
@@ -2347,10 +2359,105 @@ def _document(title: str, body: str, page_css_name: str) -> str:
         fitInspectionPages();
         keepSignaturesAttached();
         fitOpinionPages();
+        compactAndPaginate();
         fitPreview();
       }}
+      function arabicPageNo(value) {{
+        return String(value).replace(/\\d/g, function (digit) {{
+          return "٠١٢٣٤٥٦٧٨٩"[digit];
+        }});
+      }}
+      function linedBodyText(face) {{
+        var body = face.querySelector(".lined-page-body");
+        if (!body) return "";
+        return String(body.innerText || "").replace(/\\s+/g, " ").trim();
+      }}
+      function collectFaces() {{
+        var source = document.getElementById("print-faces");
+        if (source) return Array.prototype.slice.call(source.querySelectorAll(":scope > .face"));
+        return Array.prototype.slice.call(document.querySelectorAll(".sheet-a4 > .face"));
+      }}
+      function compactAndPaginate() {{
+        if (document.body.dataset.paginated === "1") return;
+        var faces = collectFaces();
+        faces.forEach(function (face) {{
+          if (!face.classList.contains("lined-page")) return;
+          var flow = face.querySelector("[data-flow]");
+          var flowId = flow ? flow.getAttribute("data-flow") : "";
+          if (flowId !== "statements" && flowId !== "opinion") return;
+          if (linedBodyText(face)) return;
+          var sheet = face.closest(".sheet-a4");
+          if (sheet) sheet.remove();
+          else face.remove();
+        }});
+        var pageNo = 0;
+        collectFaces().forEach(function (face) {{
+          var num = face.querySelector(".page-num");
+          if (!num) return;
+          pageNo += 1;
+          num.textContent = arabicPageNo(pageNo);
+          num.classList.toggle("odd", pageNo % 2 === 1);
+          num.classList.toggle("even", pageNo % 2 === 0);
+          var flow = face.querySelector("[data-flow]");
+          if (flow) flow.setAttribute("data-flow-order", String(pageNo));
+        }});
+        if (document.body.classList.contains("mode-a3")) assembleBooklet();
+        document.body.dataset.paginated = "1";
+      }}
+      function linedBlankFace(pageNo) {{
+        var wrap = document.createElement("div");
+        wrap.innerHTML = '<div class="face lined-page"><div class="lined-frame"><div class="lined-page-body" data-flow="pad-' + pageNo + '" data-flow-role="source" data-flow-order="' + pageNo + '"></div></div><div class="page-num ' + (pageNo % 2 ? "odd" : "even") + '">' + arabicPageNo(pageNo) + "</div></div>";
+        return wrap.firstChild;
+      }}
+      function assembleBooklet() {{
+        var source = document.getElementById("print-faces");
+        var root = document.getElementById("booklet-root");
+        if (!source || !root) return;
+        var faces = Array.prototype.slice.call(source.querySelectorAll(":scope > .face"));
+        var back = faces.length ? faces[faces.length - 1] : null;
+        var innerCount = 0;
+        faces.forEach(function (face) {{
+          if (face.querySelector(".page-num")) innerCount += 1;
+        }});
+        var total = faces.length;
+        var pad = (4 - (total % 4)) % 4;
+        if (back && pad) {{
+          for (var i = 0; i < pad; i++) {{
+            innerCount += 1;
+            source.insertBefore(linedBlankFace(innerCount), back);
+          }}
+          faces = Array.prototype.slice.call(source.querySelectorAll(":scope > .face"));
+        }}
+        var group = document.body.getAttribute("data-print-group") || "full";
+        var sheets = [];
+        var sheetCount = faces.length / 4;
+        for (var s = 0; s < sheetCount; s++) {{
+          sheets.push({{left: faces[2 * s], right: faces[faces.length - 1 - 2 * s], side: "خارجي"}});
+          sheets.push({{left: faces[faces.length - 2 - 2 * s], right: faces[2 * s + 1], side: "داخلي"}});
+        }}
+        root.innerHTML = "";
+        sheets.forEach(function (spec, index) {{
+          var text = (spec.left.innerText || "") + " " + (spec.right.innerText || "");
+          var investigation = /محضر تحقيق|إثبات حالة|إثبات غياب|إقرار|محضر استلام|سند استلام/.test(text);
+          var chief = /ملف إستكمال|تعليمات|الرسم الكروكي|محضر البلاغ|محضر الرأي/.test(text) || spec.left.classList.contains("cover") || spec.right.classList.contains("cover") || spec.left.classList.contains("back-cover") || spec.right.classList.contains("back-cover") || spec.left.classList.contains("instructions") || spec.right.classList.contains("instructions");
+          if (group === "investigation" && !investigation) return;
+          if (group === "chief" && !chief) return;
+          var sheet = document.createElement("section");
+          sheet.className = "sheet-a3";
+          var left = document.createElement("div");
+          left.className = "slot left";
+          var right = document.createElement("div");
+          right.className = "slot right";
+          left.appendChild(spec.left);
+          right.appendChild(spec.right);
+          sheet.appendChild(left);
+          sheet.appendChild(right);
+          root.appendChild(sheet);
+        }});
+        source.style.display = "none";
+      }}
       window.addEventListener("resize", fitPreview);
-      window.addEventListener("beforeprint", function () {{ document.body.style.zoom = "1"; fitFileOpenPage(); flowLinedPages(); fitInspectionPages(); keepSignaturesAttached(); fitOpinionPages(); }});
+      window.addEventListener("beforeprint", function () {{ document.body.style.zoom = "1"; }});
       window.addEventListener("afterprint", fitPreview);
       window.addEventListener("load", bootPrint);
       if (document.readyState === "loading") {{
@@ -2371,62 +2478,15 @@ def build_a4_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
     return _document("طباعة ملف الاستدلال — A4 متسلسلة", sheets, "a4")
 
 
-# ترتيب الملزمة العربية: كل عنصر (يسار، يمين) كما يُرى على الورقة العرضية.
-BOOKLET_SHEETS = [
-    {"name": "الورقة ١ خارجي", "left": 0, "right": 19},
-    {"name": "الورقة ١ داخلي", "left": 18, "right": 1},
-    {"name": "الورقة ٢ خارجي", "left": 2, "right": 17},
-    {"name": "الورقة ٢ داخلي", "left": 3, "right": 16},
-    {"name": "الورقة ٣ خارجي", "left": 4, "right": 15},
-    {"name": "الورقة ٣ داخلي", "left": 5, "right": 14},
-    {"name": "الورقة ٤ خارجي", "left": 6, "right": 13},
-    {"name": "الورقة ٤ داخلي", "left": 7, "right": 12},
-    {"name": "الورقة ٥ خارجي", "left": 8, "right": 11},
-    {"name": "الورقة ٥ داخلي", "left": 9, "right": 10},
-]
-
-
-A3_PRINT_GROUPS = {
-    "full": None,
-    "investigation": ("الورقة ٤ خارجي", "الورقة ٤ داخلي", "الورقة ٥ خارجي", "الورقة ٥ داخلي"),
-    "chief": (
-        "الورقة ١ خارجي",
-        "الورقة ١ داخلي",
-        "الورقة ٢ خارجي",
-        "الورقة ٢ داخلي",
-        "الورقة ٣ خارجي",
-        "الورقة ٣ داخلي",
-    ),
-}
-
-
 def build_a3_html(case: dict[str, Any], settings: dict[str, Any], group: str = "full") -> str:
     faces = build_faces(case, settings)
-    allowed = A3_PRINT_GROUPS.get(group)
-    selected = [spec for spec in BOOKLET_SHEETS if allowed is None or spec["name"] in allowed]
-    if group == "investigation" and any(
-        marker in faces[14] or marker in faces[15]
-        for marker in ("محضر تحقيق", "إقرار", "محضر استلام")
-    ):
-        selected = [
-            spec
-            for spec in BOOKLET_SHEETS
-            if spec["name"].startswith(("الورقة ٣", "الورقة ٤", "الورقة ٥"))
-        ]
-    sheets = []
-    for spec in selected:
-        sheets.append(
-            "<section class='sheet-a3'>"
-            f"<div class='slot left'>{faces[spec['left']]}</div>"
-            f"<div class='slot right'>{faces[spec['right']]}</div>"
-            "</section>"
-        )
+    source = '<div id="print-faces">' + "".join(faces) + "</div><div id='booklet-root'></div>"
     note = (
         "<div class='toolbar' style='position:static;background:#333;'>"
         "<div>للطباعة المزدوجة اختر A3 عرضي وقلب الحافة القصيرة (Short-Edge Flip) ثم التدبيس الوسطي.</div>"
         "</div>"
     )
-    return _document("طباعة ملف الاستدلال — ملزمة A3", note + "".join(sheets), "a3")
+    return _document("طباعة ملف الاستدلال — ملزمة A3", note + source, "a3", print_group=group)
 
 
 def build_preview_html(case: dict[str, Any], settings: dict[str, Any], mode: str) -> str:
