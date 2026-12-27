@@ -9,13 +9,25 @@ from typing import Any
 
 from investigation_engine import (
     FILE_STATUS_APPROVED,
+    INJURED_UNABLE,
     MODE_PAPER,
     MODE_UNABLE,
     PLACE_HOSPITAL,
     capture_context_lines,
+    death_proof_prose,
     declaration_print_blocks,
+    fleeing_proof_prose,
+    injured_consciousness,
+    injured_unable_prose,
+    is_deceased_party,
+    is_fleeing_party,
+    is_injured_party,
+    is_party_eligible_for_interrogation,
+    match_party_for_statement,
     normalize_capture,
+    normalize_death_records,
     normalize_interrogation_blocks,
+    purge_ineligible_statements,
 )
 from public_security_logo import resolve_print_logo_data_uri
 
@@ -885,11 +897,138 @@ def live_auth_table(
     """
 
 
+def _officer_only_sign(case: dict[str, Any], settings: dict[str, Any]) -> str:
+    meta = case.get("meta") or {}
+    rank = meta.get("investigator_rank") or settings.get("investigator_rank") or "................"
+    name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
+    job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
+    return (
+        f'<div class="continuous-prose">{esc(f"توقيع {job}: {rank} / {name} ....................")}</div>'
+    )
+
+
+def _qa_lines_html(qa_items: list[Any]) -> list[str]:
+    parts: list[str] = []
+    for index, item in enumerate(qa_items or [], start=1):
+        if not isinstance(item, dict):
+            continue
+        q_no = to_arabic_digits(index)
+        question = prose_piece(item.get("q") or "")
+        answer = prose_piece(item.get("a") or "")
+        parts.append(f'<div class="continuous-prose qa-line">{esc(f"س{q_no}: {question}")}</div>')
+        parts.append(f'<div class="continuous-prose qa-line">{esc(f"ج{q_no}: {answer}")}</div>')
+    return parts
+
+
 def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
     parts: list[str] = []
+    parties = [row for row in (case.get("parties") or []) if isinstance(row, dict)]
     interrogations, _changed = normalize_interrogation_blocks(case.get("interrogations") or [])
+    interrogations, declarations, _purged = purge_ineligible_statements(
+        parties,
+        interrogations,
+        case.get("declarations") or {},
+    )
+    death_records = normalize_death_records(
+        (case.get("declarations") or {}).get("death_records") or case.get("death_records") or [],
+        parties,
+    )
+    printed_names: set[str] = set()
+    for index, party in enumerate(parties):
+        name = str(party.get("name") or party.get("الاسم") or f"الطرف {index + 1}")
+        role = str(party.get("role") or party.get("المشاركة") or "طرف")
+        if is_deceased_party(party):
+            record = next((item for item in death_records if item.get("party_index") == index), {})
+            parts.append(f'<div class="lined-title">{esc("إثبات حالة وفاة وتعذر سماع أقوال :")}</div>')
+            parts.append(f'<div class="continuous-prose">{esc(death_proof_prose(party, record))}</div>')
+            parts.append(_officer_only_sign(case, settings))
+            if record.get("heir_enabled"):
+                heir_name = str(record.get("heir_name") or "ولي الدم / الوكيل الشرعي")
+                heir_id = str(record.get("heir_id") or "")
+                capture = normalize_capture(record.get("heir_capture"))
+                parts.append(
+                    f'<div class="lined-title">{esc(f"محضر إفادة ولي الدم / الوكيل الشرعي / {heir_name}")}</div>'
+                )
+                parts.append(
+                    f'<div class="continuous-prose">{esc(statement_opening(case, settings, heir_name, capture))}</div>'
+                )
+                parts.extend(_qa_lines_html(record.get("heir_qa") or []))
+                parts.append(
+                    live_auth_table(
+                        heir_name,
+                        heir_id,
+                        settings,
+                        case,
+                        f"توثيق إفادة ولي الدم / الوكيل الشرعي {heir_name}",
+                        capture,
+                    )
+                )
+            continue
+        if is_fleeing_party(party):
+            parts.append(f'<div class="lined-title">{esc("إثبات غياب طرف هارب :")}</div>')
+            parts.append(f'<div class="continuous-prose">{esc(fleeing_proof_prose(party))}</div>')
+            parts.append(_officer_only_sign(case, settings))
+            continue
+        if is_injured_party(party) and injured_consciousness(party) == INJURED_UNABLE:
+            block = next(
+                (
+                    item
+                    for item in interrogations
+                    if str(item.get("party_name") or "") == name
+                ),
+                {},
+            )
+            capture = normalize_capture(block.get("capture"))
+            capture["place"] = PLACE_HOSPITAL
+            parts.append(f'<div class="lined-title">{esc("محضر انتقال للمستشفى وتعذر سماع الأقوال :")}</div>')
+            parts.append(f'<div class="continuous-prose">{esc(injured_unable_prose(party, capture))}</div>')
+            parts.append(_officer_only_sign(case, settings))
+            continue
+        if not is_party_eligible_for_interrogation(party):
+            continue
+        block = next(
+            (
+                item
+                for item in interrogations
+                if str(item.get("party_name") or "") == name
+                or (
+                    str(item.get("party_id") or "")
+                    and str(item.get("party_id") or "") == str(party.get("id_number") or "")
+                )
+            ),
+            None,
+        )
+        if not block:
+            continue
+        printed_names.add(name)
+        capture = normalize_capture(block.get("capture"))
+        opening = join_prose(
+            statement_opening(case, settings, name, capture),
+            *capture_context_lines(capture),
+            f"وسيناريو التحقيق {block.get('scenario')}" if block.get("scenario") else "",
+        )
+        parts.append(f'<div class="lined-title">{esc(f"محضر تحقيق وسماع أقوال {role} / {name}")}</div>')
+        parts.append(f'<div class="continuous-prose">{esc(opening)}</div>')
+        parts.extend(_qa_lines_html(block.get("qa") or []))
+        parts.append(
+            live_auth_table(
+                str(name),
+                str(block.get("party_id") or party.get("id_number") or ""),
+                settings,
+                case,
+                f"توثيق محضر تحقيق {role} / {name}",
+                capture,
+            )
+        )
     for block in interrogations:
-        name = block.get("party_name") or "المقر"
+        name = str(block.get("party_name") or "المقر")
+        if name in printed_names:
+            continue
+        party = match_party_for_statement(parties, name, str(block.get("party_id") or ""))
+        if party and not is_party_eligible_for_interrogation(party):
+            continue
+        if party and is_deceased_party(party):
+            continue
         role = block.get("role") or "طرف"
         capture = normalize_capture(block.get("capture"))
         opening = join_prose(
@@ -899,12 +1038,7 @@ def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> st
         )
         parts.append(f'<div class="lined-title">{esc(f"محضر تحقيق وسماع أقوال {role} / {name}")}</div>')
         parts.append(f'<div class="continuous-prose">{esc(opening)}</div>')
-        for index, item in enumerate(block.get("qa") or [], start=1):
-            q_no = to_arabic_digits(index)
-            question = prose_piece(item.get("q") or "")
-            answer = prose_piece(item.get("a") or "")
-            parts.append(f'<div class="continuous-prose qa-line">{esc(f"س{q_no}: {question}")}</div>')
-            parts.append(f'<div class="continuous-prose qa-line">{esc(f"ج{q_no}: {answer}")}</div>')
+        parts.extend(_qa_lines_html(block.get("qa") or []))
         parts.append(
             live_auth_table(
                 str(name),
@@ -915,15 +1049,22 @@ def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> st
                 capture,
             )
         )
-    for item in declaration_print_blocks(case.get("declarations") or {}):
+    for item in declaration_print_blocks(declarations):
         title = str(item.get("title") or "إقرار")
+        item_name = str(item.get("party_name") or "")
+        item_id = str(item.get("party_id") or "")
+        matched = match_party_for_statement(parties, item_name, item_id)
+        if item.get("kind") == "conviction" and matched and is_deceased_party(matched):
+            continue
+        if item.get("kind") == "injured_waiver" and matched and is_deceased_party(matched):
+            continue
         body = join_prose(*(item.get("lines") or []))
         parts.append(f'<div class="lined-title">{esc(title)}</div>')
         parts.append(f'<div class="continuous-prose">{esc(body)}</div>')
         parts.append(
             live_auth_table(
-                str(item.get("party_name") or ""),
-                str(item.get("party_id") or ""),
+                item_name,
+                item_id,
                 settings,
                 case,
                 f"توثيق {title}",

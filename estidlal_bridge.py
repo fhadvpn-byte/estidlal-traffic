@@ -13,8 +13,11 @@ from investigation_engine import (
     empty_declarations,
     generate_interrogations,
     infer_scenario,
+    normalize_death_records,
     normalize_declarations,
     normalize_interrogation_blocks,
+    purge_ineligible_statements,
+    sync_death_count,
 )
 
 
@@ -103,7 +106,8 @@ def _investigation_context() -> dict[str, Any]:
 
 def generate_interrogations_from_session() -> list[dict[str, Any]]:
     parties = []
-    for row in _party_rows():
+    consciousness = dict(st.session_state.get("est_party_consciousness") or {})
+    for index, row in enumerate(_party_rows()):
         parties.append(
             {
                 "name": str(row.get("الاسم") or ""),
@@ -111,6 +115,7 @@ def generate_interrogations_from_session() -> list[dict[str, Any]]:
                 "role": str(row.get("المشاركة") or "طرف"),
                 "license_number": str(row.get("التأهيل") or ""),
                 "health_status": str(row.get("الحالة") or ""),
+                "consciousness": str(consciousness.get(str(index)) or consciousness.get(index) or row.get("حالة الوعي") or ""),
                 "nationality": str(row.get("الجنسية") or ""),
                 "age": str(row.get("العمر") or ""),
                 "occupation": str(row.get("المهنة") or ""),
@@ -129,6 +134,7 @@ def generate_interrogations_from_session() -> list[dict[str, Any]]:
             }
         )
     context = _investigation_context()
+    context["deaths"] = sync_death_count(parties, context.get("deaths") or 0)
     selected = str(st.session_state.get("est_investigation_scenario") or "").strip()
     scenario = selected or infer_scenario(
         context["accident_type"],
@@ -145,7 +151,8 @@ def build_case_from_session() -> dict[str, Any]:
     parties_src = _party_rows()
     vehicles_src = _vehicle_rows()
     parties = []
-    for row in parties_src:
+    consciousness = dict(st.session_state.get("est_party_consciousness") or {})
+    for index, row in enumerate(parties_src):
         parties.append(
             {
                 "role": str(row.get("المشاركة") or "طرف"),
@@ -156,6 +163,7 @@ def build_case_from_session() -> dict[str, Any]:
                 "license_number": "",
                 "license_type": str(row.get("التأهيل") or ""),
                 "health_status": str(row.get("الحالة") or ""),
+                "consciousness": str(consciousness.get(str(index)) or consciousness.get(index) or ""),
                 "vehicle_index": 0,
                 "address": "",
             }
@@ -185,8 +193,18 @@ def build_case_from_session() -> dict[str, Any]:
     if not interrogations:
         interrogations = generate_interrogations_from_session()
     interrogations, _changed = normalize_interrogation_blocks(interrogations)
-    st.session_state.est_interrogations = interrogations
     declarations = normalize_declarations(st.session_state.get("est_declarations"), parties)
+    interrogations, declarations, _purged = purge_ineligible_statements(parties, interrogations, declarations)
+    death_records = normalize_death_records(
+        st.session_state.get("est_death_records") or declarations.get("death_records") or [],
+        parties,
+    )
+    declarations["death_records"] = death_records
+    declarations["party_consciousness"] = consciousness
+    st.session_state.est_interrogations = interrogations
+    st.session_state.est_declarations = declarations
+    st.session_state.est_death_records = death_records
+    synced_deaths = sync_death_count(parties, st.session_state.get("p1_acc_deaths") or 0)
     chief_review = dict(st.session_state.get("est_chief_review") or empty_chief_review())
     workflow = dict(st.session_state.get("est_workflow") or {})
     workflow.setdefault("status", FILE_STATUS_DRAFT)
@@ -247,7 +265,7 @@ def build_case_from_session() -> dict[str, Any]:
             "lighting": [str(_ss("p1_acc_lighting") or "")] if str(_ss("p1_acc_lighting") or "").strip() else [],
             "road_surface": "",
             "injuries_count": int(_ss("p1_acc_injuries", 0) or 0),
-            "deaths_count": int(_ss("p1_acc_deaths", 0) or 0),
+            "deaths_count": int(synced_deaths or 0),
             "narrative": str(_ss("technical_description") or _ss("p1_acc_cause") or ""),
             "inspection_notes": str(_ss("p1_inspection_notes") or ""),
             "results_text": str(_ss("accident_results") or _ss("saved_accident_results_text") or ""),

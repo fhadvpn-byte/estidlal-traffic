@@ -30,6 +30,9 @@ from investigation_engine import (
     AUTH_MODES,
     CONVICTION_OPTIONS,
     HOSPITAL_WARDS,
+    INJURED_CONSCIOUS,
+    INJURED_CONSCIOUSNESS_OPTIONS,
+    INJURED_UNABLE,
     INVESTIGATION_SCENARIOS,
     MODE_PAPER,
     MODE_TOUCH_CAMERA,
@@ -46,10 +49,18 @@ from investigation_engine import (
     empty_heirs_waiver,
     empty_injured_waiver,
     infer_scenario,
+    is_deceased_party,
+    is_fleeing_party,
+    is_injured_party,
+    is_party_eligible_for_interrogation,
+    match_party_for_statement,
     normalize_capture,
+    normalize_death_records,
     normalize_declarations,
     normalize_interrogation_blocks,
+    purge_ineligible_statements,
     seed_convictions,
+    sync_death_count,
 )
 from print_engine import build_preview_html, to_arabic_digits
 from signature_component import signature_pad
@@ -123,6 +134,8 @@ def _ensure_est_state() -> None:
         },
     )
     st.session_state.setdefault("est_interrogations", [])
+    st.session_state.setdefault("est_death_records", [])
+    st.session_state.setdefault("est_party_consciousness", {})
     st.session_state.setdefault(
         "est_actions",
         {
@@ -292,6 +305,43 @@ def apply_saved_case(payload: dict) -> None:
         st.session_state.vehicles = vehicles
     st.session_state.est_qa_rev = int(st.session_state.get("est_qa_rev") or 0) + 1
     _clear_statement_widgets()
+    _purge_deceased_statement_state()
+
+
+def _investigation_party_rows() -> list[dict]:
+    rows = st.session_state.get("p1_parties_records") or st.session_state.get("parties") or []
+    consciousness = dict(st.session_state.get("est_party_consciousness") or {})
+    prepared = []
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        item = dict(row)
+        item["consciousness"] = str(
+            consciousness.get(str(index))
+            or consciousness.get(index)
+            or row.get("حالة الوعي")
+            or INJURED_CONSCIOUS
+        )
+        prepared.append(item)
+    return prepared
+
+
+def _purge_deceased_statement_state() -> None:
+    parties = _investigation_party_rows()
+    interrogations, declarations, changed = purge_ineligible_statements(
+        parties,
+        st.session_state.get("est_interrogations") or [],
+        st.session_state.get("est_declarations") or {},
+    )
+    death_records = normalize_death_records(st.session_state.get("est_death_records") or [], parties)
+    st.session_state.est_interrogations = interrogations
+    declarations["death_records"] = death_records
+    declarations["party_consciousness"] = dict(st.session_state.get("est_party_consciousness") or {})
+    st.session_state.est_declarations = declarations
+    st.session_state.est_death_records = death_records
+    if changed:
+        st.session_state.est_qa_rev = int(st.session_state.get("est_qa_rev") or 0) + 1
+        _clear_statement_widgets()
 
 
 def request_open_case(case_id: int, tab: str = "") -> None:
@@ -733,6 +783,13 @@ def render_estidlal_cover_section() -> None:
 
 def render_estidlal_investigation_section() -> None:
     _ensure_est_state()
+    _purge_deceased_statement_state()
+    synced_deaths = sync_death_count(
+        _investigation_party_rows(),
+        st.session_state.get("p1_acc_deaths") or 0,
+    )
+    if synced_deaths and int(st.session_state.get("p1_acc_deaths") or 0) != synced_deaths:
+        st.session_state.p1_acc_deaths = synced_deaths
     workflow = dict(st.session_state.get("est_workflow") or {})
     st.subheader("حالة الملف")
     st.caption(str(workflow.get("status") or FILE_STATUS_DRAFT))
@@ -754,6 +811,7 @@ def render_estidlal_investigation_section() -> None:
     )
     st.session_state.est_investigation_scenario = scenario
     if st.button("توليد أسئلة التحقيق العميقة حسب السيناريو", icon=":material/quiz:", key="est_generate_qa"):
+        _purge_deceased_statement_state()
         previous = {
             (str(item.get("party_name") or ""), str(item.get("role") or "")): item.get("capture")
             for item in (st.session_state.get("est_interrogations") or [])
@@ -764,43 +822,184 @@ def render_estidlal_investigation_section() -> None:
             kept = previous.get((str(item.get("party_name") or ""), str(item.get("role") or "")))
             if kept:
                 item["capture"] = kept
-        st.session_state.est_interrogations = generated
-        declarations = normalize_declarations(st.session_state.get("est_declarations"), _party_seed_rows())
+        parties_now = _investigation_party_rows()
+        generated, declarations, _changed = purge_ineligible_statements(
+            parties_now,
+            generated,
+            st.session_state.get("est_declarations") or {},
+        )
         if not declarations.get("convictions"):
-            declarations["convictions"] = seed_convictions(_party_seed_rows())
+            declarations["convictions"] = seed_convictions(parties_now)
+        st.session_state.est_interrogations = generated
         st.session_state.est_declarations = declarations
         st.session_state.est_qa_rev = int(st.session_state.get("est_qa_rev") or 0) + 1
         _clear_statement_widgets()
         st.rerun()
     blocks, qa_changed = normalize_interrogation_blocks(st.session_state.get("est_interrogations") or [])
-    if qa_changed:
+    parties_now = _investigation_party_rows()
+    blocks, declarations_now, purged = purge_ineligible_statements(
+        parties_now,
+        blocks,
+        st.session_state.get("est_declarations") or {},
+    )
+    if qa_changed or purged:
         st.session_state.est_interrogations = blocks
+        st.session_state.est_declarations = declarations_now
         st.session_state.est_qa_rev = int(st.session_state.get("est_qa_rev") or 0) + 1
         _clear_statement_widgets()
         st.rerun()
     qa_rev = int(st.session_state.get("est_qa_rev") or 0)
-    if not blocks:
+    death_records = normalize_death_records(st.session_state.get("est_death_records") or [], parties_now)
+    consciousness = dict(st.session_state.get("est_party_consciousness") or {})
+    if not parties_now:
         st.info(
             "اختر سيناريو التحقيق ثم ولّد الأسئلة من بيانات الأطراف.",
-            title="لا توجد محاضر تحقيق بعد",
+            title="لا توجد أطراف بعد",
         )
-    for b_index, block in enumerate(blocks):
+    for p_index, party in enumerate(parties_now):
+        label = str(party.get("الطرف") or f"الطرف {p_index + 1}")
+        name = str(party.get("الاسم") or label)
+        if is_deceased_party(party):
+            record = next((item for item in death_records if item.get("party_index") == p_index), None)
+            if record is None:
+                record = normalize_death_records([], [party])[0]
+                record["party_index"] = p_index
+                death_records.append(record)
+            st.html(
+                "<div style='background:#4A1C24;color:#F4F1EC;border:1px solid #6B7280;"
+                "border-radius:10px;padding:12px 14px;font-weight:700;margin:8px 0;'>"
+                f"⛔ الطرف ({html.escape(label)}) : {html.escape(name)} — الحالة: متوفى "
+                "(محظور نظامياً استجوابه — تم تفعيل إجراءات الوفاة وولي الدم تلقائياً)"
+                "</div>"
+            )
+            with st.container(border=True):
+                d1, d2 = st.columns(2)
+                with d1:
+                    record["hospital_morgue"] = st.text_input(
+                        "المستشفى / ثلاجة الموتى المودع بها الجثمان",
+                        value=record.get("hospital_morgue") or "",
+                        key=f"est_death_hosp_{p_index}",
+                    )
+                with d2:
+                    record["death_report_no"] = st.text_input(
+                        "رقم وتاريخ التقرير الطبي للوفاة (إن وجد)",
+                        value=record.get("death_report_no") or "",
+                        key=f"est_death_report_{p_index}",
+                    )
+                    record["death_report_date"] = render_hijri_date_input(
+                        "تاريخ التقرير الطبي للوفاة",
+                        f"est_death_report_date_{p_index}",
+                        record.get("death_report_date") or "",
+                    )
+                record["heir_enabled"] = st.checkbox(
+                    "📝 تدوين إفادة ولي الدم / الوكيل الشرعي لورثة المتوفى (الحق الخاص)",
+                    value=bool(record.get("heir_enabled")),
+                    key=f"est_heir_enabled_{p_index}",
+                )
+                if record["heir_enabled"]:
+                    h1, h2 = st.columns(2)
+                    with h1:
+                        record["heir_name"] = st.text_input(
+                            "اسم ولي الدم / الوكيل الشرعي",
+                            value=record.get("heir_name") or "",
+                            key=f"est_heir_name_{p_index}",
+                        )
+                        record["heir_relation"] = st.text_input(
+                            "صلة القرابة بالمتوفى",
+                            value=record.get("heir_relation") or "",
+                            key=f"est_heir_rel_{p_index}",
+                        )
+                    with h2:
+                        record["heir_id"] = st.text_input(
+                            "هوية ولي الدم / الوكيل الشرعي",
+                            value=record.get("heir_id") or "",
+                            key=f"est_heir_id_{p_index}",
+                        )
+                        record["heir_deed_no"] = st.text_input(
+                            "رقم صك حصر الورثة",
+                            value=record.get("heir_deed_no") or "",
+                            key=f"est_heir_deed_{p_index}",
+                        )
+                    record["heir_agency_no"] = st.text_input(
+                        "رقم الوكالة الشرعية",
+                        value=record.get("heir_agency_no") or "",
+                        key=f"est_heir_agency_{p_index}",
+                    )
+                    heir_qa = list(record.get("heir_qa") or [])
+                    for q_index, item in enumerate(heir_qa):
+                        q_no = to_arabic_digits(q_index + 1)
+                        item["q"] = st.text_input(
+                            f"س{q_no}",
+                            value=item.get("q") or "",
+                            key=f"est_heir_q_{qa_rev}_{p_index}_{q_index}",
+                        )
+                        item["a"] = st.text_area(
+                            f"ج{q_no}",
+                            value=item.get("a") or "",
+                            key=f"est_heir_a_{qa_rev}_{p_index}_{q_index}",
+                            height=90,
+                        )
+                    record["heir_qa"] = heir_qa
+                    st.markdown("**توقيع وبصمة ولي الدم / الوكيل الشرعي**")
+                    record["heir_capture"] = render_capture_panel(
+                        record.get("heir_capture") or {},
+                        f"est_cap_heir_{qa_rev}_{p_index}",
+                    )
+            for rec_index, existing in enumerate(death_records):
+                if existing.get("party_index") == p_index:
+                    death_records[rec_index] = record
+                    break
+            continue
+        if is_fleeing_party(party):
+            st.info(
+                f"ثبت غياب الطرف ({label}) / {name} لكونه هارباً مجهول البيانات، وجارٍ البحث والتحري عنه. لا يُفتح له محضر س/ج.",
+                title="طرف هارب — إثبات إجرائي",
+            )
+            continue
+        if is_injured_party(party):
+            choice_key = f"est_consciousness_{p_index}"
+            if choice_key not in st.session_state:
+                st.session_state[choice_key] = consciousness.get(str(p_index)) or INJURED_CONSCIOUS
+            chosen = st.radio(
+                f"حالة الوعي وقت الانتقال — {label} / {name}",
+                INJURED_CONSCIOUSNESS_OPTIONS,
+                key=choice_key,
+            )
+            consciousness[str(p_index)] = chosen
+            party["consciousness"] = chosen
+            if chosen == INJURED_UNABLE:
+                st.warning(
+                    "يُخفى محضر س/ج لهذا المصاب، ويُطبع محضر انتقال للمستشفى وإثبات تعذر سماع أقواله لحالته الصحية.",
+                    title="تعذر الاستجواب الطبي",
+                )
+                continue
+        if not is_party_eligible_for_interrogation(party):
+            continue
+        block = next(
+            (
+                item
+                for item in blocks
+                if str(item.get("party_name") or "") == name
+                or (
+                    str(item.get("party_id") or "")
+                    and str(item.get("party_id") or "") == str(party.get("الهوية") or "")
+                )
+            ),
+            None,
+        )
+        if not block:
+            st.caption(f"ولّد أسئلة التحقيق لفتح محضر {label} / {name}.")
+            continue
+        b_index = blocks.index(block)
         title = f"{block.get('role') or 'طرف'} — {block.get('party_name') or ''}"
         with st.expander(title, expanded=b_index == 0):
             qa_list = block.get("qa") or []
             for q_index, item in enumerate(qa_list):
                 q_no = to_arabic_digits(q_index + 1)
-                question_text = html.escape(str(item.get("q") or ""), quote=True)
-                answer_text = html.escape(str(item.get("a") or ""), quote=True)
-                st.html(
-                    f'<div class="qa-question"><b>س{q_no}:</b> {question_text}</div>'
-                    f'<div class="qa-answer"><b>ج{q_no}:</b> {answer_text}</div>'
-                )
                 item["q"] = st.text_input(
                     f"س{q_no}",
                     value=item.get("q", ""),
                     key=f"est_q_{qa_rev}_{b_index}_{q_index}",
-                    label_visibility="collapsed",
                 )
                 answer_height = 140 if q_index == 1 else 90
                 answer_placeholder = (
@@ -814,11 +1013,12 @@ def render_estidlal_investigation_section() -> None:
                     key=f"est_a_{qa_rev}_{b_index}_{q_index}",
                     height=answer_height,
                     placeholder=answer_placeholder,
-                    label_visibility="collapsed",
                 )
             st.markdown("**مكان الأقوال وتوثيق التوقيع والبصمة**")
             block["capture"] = render_capture_panel(block.get("capture") or {}, f"est_cap_q_{qa_rev}_{b_index}")
     st.session_state.est_interrogations = blocks
+    st.session_state.est_death_records = death_records
+    st.session_state.est_party_consciousness = consciousness
 
     st.subheader("الإقرارات الختامية")
     declarations = normalize_declarations(st.session_state.get("est_declarations"), _party_seed_rows())
@@ -830,6 +1030,13 @@ def render_estidlal_investigation_section() -> None:
     convictions = list(declarations.get("convictions") or [])
     if declarations["conviction_enabled"]:
         for index, row in enumerate(convictions):
+            matched = match_party_for_statement(
+                parties_now,
+                str(row.get("party_name") or ""),
+                str(row.get("party_id") or ""),
+            )
+            if matched and is_deceased_party(matched):
+                continue
             st.markdown(f"**قناعة {row.get('role') or 'طرف'} — {row.get('party_name') or ''}**")
             row["status"] = st.selectbox(
                 "حالة القناعة",
@@ -857,6 +1064,13 @@ def render_estidlal_investigation_section() -> None:
             st.rerun()
     kept_waivers = []
     for index, row in enumerate(waivers):
+        matched_waiver = match_party_for_statement(
+            parties_now,
+            str(row.get("injured_name") or ""),
+            str(row.get("injured_id") or ""),
+        )
+        if matched_waiver and is_deceased_party(matched_waiver):
+            continue
         with st.container(border=True):
             st.markdown(f"**بطاقة تنازل المصاب {index + 1}**")
             c1, c2 = st.columns(2)
@@ -882,7 +1096,30 @@ def render_estidlal_investigation_section() -> None:
             kept_waivers.append(row)
     declarations["injured_waivers"] = kept_waivers
 
+    deceased_rows = [row for row in parties_now if is_deceased_party(row)]
     heirs = dict(declarations.get("heirs_waiver") or empty_heirs_waiver())
+    body = dict(declarations.get("body_receipt") or empty_body_receipt())
+    if deceased_rows:
+        first_dead = deceased_rows[0]
+        dead_name = str(first_dead.get("الاسم") or "")
+        dead_id = str(first_dead.get("الهوية") or "")
+        first_record = next((item for item in death_records if item.get("deceased_name") == dead_name), {})
+        if dead_name and not str(heirs.get("deceased_name") or "").strip():
+            heirs["deceased_name"] = dead_name
+        if dead_name and not str(body.get("deceased_name") or "").strip():
+            body["deceased_name"] = dead_name
+        if dead_id and not str(body.get("deceased_id") or "").strip():
+            body["deceased_id"] = dead_id
+        if first_record.get("hospital_morgue") and not str(body.get("hospital_morgue") or "").strip():
+            body["hospital_morgue"] = first_record.get("hospital_morgue")
+        if not str(st.session_state.get("est_decl_heirs_name") or "").strip() and heirs.get("deceased_name"):
+            st.session_state["est_decl_heirs_name"] = heirs["deceased_name"]
+        if not str(st.session_state.get("est_decl_body_name") or "").strip() and body.get("deceased_name"):
+            st.session_state["est_decl_body_name"] = body["deceased_name"]
+        if not str(st.session_state.get("est_decl_body_deceased_id") or "").strip() and body.get("deceased_id"):
+            st.session_state["est_decl_body_deceased_id"] = body["deceased_id"]
+        if not str(st.session_state.get("est_decl_body_place") or "").strip() and body.get("hospital_morgue"):
+            st.session_state["est_decl_body_place"] = body["hospital_morgue"]
     heirs["enabled"] = st.checkbox(
         "تفعيل إقرار تنازل ذوي المتوفى عن الحق الخاص",
         value=bool(heirs.get("enabled")),
@@ -914,8 +1151,9 @@ def render_estidlal_investigation_section() -> None:
         )
         heirs["capture"] = render_capture_panel(heirs.get("capture") or {}, f"est_cap_heirs_{qa_rev}")
     declarations["heirs_waiver"] = heirs
+    declarations["death_records"] = death_records
+    declarations["party_consciousness"] = consciousness
 
-    body = dict(declarations.get("body_receipt") or empty_body_receipt())
     body["enabled"] = st.checkbox(
         "تفعيل محضر وإقرار استلام الجثمان",
         value=bool(body.get("enabled")),

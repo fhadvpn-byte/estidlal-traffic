@@ -288,6 +288,294 @@ def _party_field(party: dict[str, Any], *keys: str) -> str:
     return ""
 
 
+DEATH_STATUS_MARKERS = ("متوفي", "متوفى", "متوفية", "وفاة")
+FLEEING_STATUS_MARKERS = ("هارب", "مجهول البيانات")
+INJURED_CONSCIOUS = "مصاب واعٍ وقادر على الإدلاء بأقواله"
+INJURED_UNABLE = "مصاب يتعذر استجوابه طبياً وقت الانتقال"
+INJURED_CONSCIOUSNESS_OPTIONS = (INJURED_CONSCIOUS, INJURED_UNABLE)
+DEATH_LIVING_QUESTIONS = (
+    "ما صلة قرابتك أو معرفتك بالمتوفى إن وجدت؟",
+    "هل وقع بينكما تسابق أو مطاردة أو خلاف سابق قبل الحادث؟",
+    "هل بادر الحاضرون إلى إسعاف المصابين أو إبلاغ الجهات فور وقوع الحادث؟",
+)
+HEIR_QUESTIONS = (
+    "ما بياناتك بصفتك الوكيل الشرعي أو ولي الدم، وما صلة قرابتك بالمتوفى، وما رقم صك حصر الورثة ورقم الوكالة؟",
+    "ما معلوماتك ومطالبتك حيال حادث وفاة مورثكم؟",
+    "هل تطالبون بالحق الخاص أم ترغبون بالتنازل؟",
+    "هل لديك أقوال أخرى؟",
+)
+
+
+def normalize_health_text(value: Any) -> str:
+    return str(value or "").strip().replace("ى", "ي").replace("ة", "ه")
+
+
+def party_health_status(party: dict[str, Any] | None) -> str:
+    row = party or {}
+    return str(row.get("health_status") or row.get("الحالة") or "").strip()
+
+
+def party_display_name(party: dict[str, Any] | None) -> str:
+    return _party_field(party or {}, "name", "الاسم", "party_name")
+
+
+def party_display_id(party: dict[str, Any] | None) -> str:
+    return _party_field(party or {}, "id_number", "الهوية", "party_id")
+
+
+def party_display_role(party: dict[str, Any] | None) -> str:
+    return _party_field(party or {}, "role", "المشاركة", "الطرف") or "طرف"
+
+
+def is_deceased_party(party: dict[str, Any] | None) -> bool:
+    health = normalize_health_text(party_health_status(party))
+    if not health:
+        return False
+    if "متوف" in health or "وفاه" in health or health == "وفاه":
+        return True
+    raw = party_health_status(party)
+    return any(marker in raw for marker in DEATH_STATUS_MARKERS)
+
+
+def is_fleeing_party(party: dict[str, Any] | None) -> bool:
+    row = party or {}
+    blob = " ".join(
+        str(row.get(key) or "")
+        for key in ("health_status", "الحالة", "role", "المشاركة", "name", "الاسم", "الطرف", "vehicle_type", "نوع المركبة")
+    )
+    return any(marker in blob for marker in FLEEING_STATUS_MARKERS)
+
+
+def is_injured_party(party: dict[str, Any] | None) -> bool:
+    health = normalize_health_text(party_health_status(party))
+    return "مصاب" in health
+
+
+def injured_consciousness(party: dict[str, Any] | None) -> str:
+    row = party or {}
+    value = str(row.get("consciousness") or row.get("حالة الوعي") or "").strip()
+    if value in INJURED_CONSCIOUSNESS_OPTIONS:
+        return value
+    return INJURED_CONSCIOUS
+
+
+def is_party_eligible_for_interrogation(party: dict[str, Any] | None) -> bool:
+    """بوابة الأهلية: المتوفى والهارب والمصاب المتعذر استجوابه لا يُولَّد لهم س/ج."""
+    if not party:
+        return False
+    if is_deceased_party(party) or is_fleeing_party(party):
+        return False
+    if is_injured_party(party) and injured_consciousness(party) == INJURED_UNABLE:
+        return False
+    return True
+
+
+def deceased_count(parties: list[dict[str, Any]] | None) -> int:
+    return sum(1 for party in parties or [] if isinstance(party, dict) and is_deceased_party(party))
+
+
+def sync_death_count(parties: list[dict[str, Any]] | None, current_deaths: Any = 0) -> int:
+    count = deceased_count(parties)
+    if count:
+        return count
+    try:
+        return int(current_deaths or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _same_person(name: str, ident: str, party: dict[str, Any]) -> bool:
+    party_name = party_display_name(party)
+    party_id = party_display_id(party)
+    if ident and party_id and ident == party_id:
+        return True
+    if name and party_name and name == party_name:
+        return True
+    return False
+
+
+def match_party_for_statement(
+    parties: list[dict[str, Any]] | None,
+    name: str = "",
+    ident: str = "",
+    index: int | None = None,
+) -> dict[str, Any] | None:
+    rows = [row for row in parties or [] if isinstance(row, dict)]
+    if index is not None and 0 <= index < len(rows):
+        candidate = rows[index]
+        if not name or not party_display_name(candidate) or party_display_name(candidate) == name:
+            return candidate
+    for row in rows:
+        if _same_person(name, ident, row):
+            return row
+    return None
+
+
+def empty_death_record(party: dict[str, Any] | None = None, index: int = 0) -> dict[str, Any]:
+    row = party or {}
+    return {
+        "party_index": index,
+        "party_label": str(row.get("الطرف") or row.get("party_label") or f"الطرف {index + 1}"),
+        "deceased_name": party_display_name(row),
+        "deceased_id": party_display_id(row),
+        "deceased_role": party_display_role(row),
+        "hospital_morgue": "",
+        "death_report_no": "",
+        "death_report_date": "",
+        "heir_enabled": False,
+        "heir_name": "",
+        "heir_id": "",
+        "heir_relation": "",
+        "heir_deed_no": "",
+        "heir_agency_no": "",
+        "heir_qa": [_qa(question, "") for question in HEIR_QUESTIONS],
+        "heir_capture": empty_capture(),
+    }
+
+
+def normalize_death_records(
+    raw: list[Any] | None,
+    parties: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    existing = [dict(item) for item in raw or [] if isinstance(item, dict)]
+    records: list[dict[str, Any]] = []
+    for index, party in enumerate(parties or []):
+        if not isinstance(party, dict) or not is_deceased_party(party):
+            continue
+        base = empty_death_record(party, index)
+        previous = next(
+            (
+                item
+                for item in existing
+                if item.get("party_index") == index
+                or _same_person(str(item.get("deceased_name") or ""), str(item.get("deceased_id") or ""), party)
+            ),
+            {},
+        )
+        base.update({key: previous.get(key, base.get(key)) for key in base})
+        base["party_index"] = index
+        base["deceased_name"] = party_display_name(party) or base["deceased_name"]
+        base["deceased_id"] = party_display_id(party) or base["deceased_id"]
+        base["deceased_role"] = party_display_role(party) or base["deceased_role"]
+        qa = []
+        incoming_qa = previous.get("heir_qa") or base["heir_qa"]
+        for q_index, question in enumerate(HEIR_QUESTIONS):
+            answer = ""
+            if q_index < len(incoming_qa) and isinstance(incoming_qa[q_index], dict):
+                answer = str(incoming_qa[q_index].get("a") or "")
+            qa.append(_qa(question, answer))
+        base["heir_qa"] = qa
+        base["heir_capture"] = normalize_capture(previous.get("heir_capture") or base.get("heir_capture"))
+        base["heir_enabled"] = bool(previous.get("heir_enabled"))
+        records.append(base)
+    return records
+
+
+def purge_ineligible_statements(
+    parties: list[dict[str, Any]] | None,
+    interrogations: list[Any] | None,
+    declarations: dict[str, Any] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any], bool]:
+    """يمسح أسئلة س/ج وإقرار القناعة لأي طرف حالته الحالية متوفى أو هارب."""
+    rows = [row for row in parties or [] if isinstance(row, dict)]
+    blocked = [row for row in rows if is_deceased_party(row) or is_fleeing_party(row)]
+    changed = False
+    kept: list[dict[str, Any]] = []
+    for raw in interrogations or []:
+        if not isinstance(raw, dict):
+            changed = True
+            continue
+        block = dict(raw)
+        if str(block.get("kind") or "") == "heir":
+            kept.append(block)
+            continue
+        party = match_party_for_statement(
+            rows,
+            str(block.get("party_name") or ""),
+            str(block.get("party_id") or ""),
+            block.get("party_index") if isinstance(block.get("party_index"), int) else None,
+        )
+        if party and (is_deceased_party(party) or is_fleeing_party(party)):
+            changed = True
+            continue
+        if party is None and blocked:
+            name = str(block.get("party_name") or "")
+            ident = str(block.get("party_id") or "")
+            if any(_same_person(name, ident, item) for item in blocked):
+                changed = True
+                continue
+        kept.append(block)
+    data = normalize_declarations(declarations, rows)
+    convictions = []
+    for row in data.get("convictions") or []:
+        party = match_party_for_statement(rows, str(row.get("party_name") or ""), str(row.get("party_id") or ""))
+        if party and is_deceased_party(party):
+            changed = True
+            continue
+        if party is None and any(
+            _same_person(str(row.get("party_name") or ""), str(row.get("party_id") or ""), item)
+            for item in rows
+            if is_deceased_party(item)
+        ):
+            changed = True
+            continue
+        convictions.append(row)
+    data["convictions"] = convictions
+    waivers = []
+    for row in data.get("injured_waivers") or []:
+        party = match_party_for_statement(rows, str(row.get("injured_name") or ""), str(row.get("injured_id") or ""))
+        if party and is_deceased_party(party):
+            changed = True
+            continue
+        waivers.append(row)
+    data["injured_waivers"] = waivers
+    return kept, data, changed
+
+
+def death_proof_prose(party: dict[str, Any], record: dict[str, Any] | None = None) -> str:
+    info = record or {}
+    name = party_display_name(party) or str(info.get("deceased_name") or "................")
+    role = party_display_role(party) or str(info.get("deceased_role") or "طرف")
+    ident = party_display_id(party) or str(info.get("deceased_id") or "............")
+    hospital = str(info.get("hospital_morgue") or "").strip() or "المستشفى المختص"
+    report_no = str(info.get("death_report_no") or "").strip()
+    report_date = str(info.get("death_report_date") or "").strip()
+    report_text = ""
+    if report_no or report_date:
+        report_text = f" ورقم التقرير الطبي للوفاة {report_no or '............'} وتاريخه {report_date or '............'}."
+    return (
+        f"ثبت لمعاين الواقعة وفاة الطرف ({role}) / {name} حامل الهوية {ident} "
+        f"جراء الحادث المروري، وأُودع جثمانه في {hospital}، "
+        f"وتعذر سماع أقواله لوفاته جراء الحادث، ولا يُستجوب ولا يُؤخذ منه توقيع أو بصمة."
+        f"{report_text} وجرى إثبات ذلك بتوقيع ضابط الخفر."
+    )
+
+
+def fleeing_proof_prose(party: dict[str, Any]) -> str:
+    name = party_display_name(party) or "مجهول البيانات"
+    role = party_display_role(party)
+    return (
+        f"ثبت غياب الطرف ({role}) / {name} لكونه هارباً مجهول البيانات وقت المباشرة، "
+        f"وجارٍ البحث والتحري عنه، ولا يُفتح له محضر استجواب س/ج ما دام في حالة الهروب."
+    )
+
+
+def injured_unable_prose(party: dict[str, Any], capture: dict[str, Any] | None = None) -> str:
+    data = normalize_capture(capture)
+    name = party_display_name(party) or "المصاب"
+    role = party_display_role(party)
+    ident = party_display_id(party) or "............"
+    doctor = str(data.get("witness_name") or "").strip() or "الطبيب المناوب"
+    doctor_id = str(data.get("witness_id") or "").strip() or "............"
+    return (
+        f"انتقل ضابط الخفر إلى {data.get('hospital_name')} — {data.get('hospital_ward')} "
+        f"لإثبات حالة المصاب ({role}) / {name} حامل الهوية {ident}، "
+        f"وثبت تعذر سماع أقواله طبياً وقت الانتقال لحالته الصحية، "
+        f"وبحضور الطبيب المناوب {doctor} ورقمه {doctor_id}، "
+        f"وجرى إثبات ذلك بتوقيع ضابط الخفر دون فتح محضر س/ج."
+    )
+
+
 def _identity_answer(party: dict[str, Any]) -> str:
     name = _party_field(party, "name", "الاسم") or "................"
     nationality = _party_field(party, "nationality", "الجنسية") or "................"
@@ -558,6 +846,11 @@ def generate_party_interrogation(
     qa.extend(_foundation_questions(party, vehicle, role_kind))
     qa.extend(_occurrence_questions(context, role_kind))
     qa.extend(_scenario_questions(scenario, role_kind, context))
+    if int(context.get("deaths") or 0) and scenario != "حادث مروري نتج عنه وفاة":
+        existing = {str(item.get("q") or "") for item in qa}
+        for question in DEATH_LIVING_QUESTIONS:
+            if question not in existing:
+                qa.append(_qa(question, "أنفي وقوع تسابق أو مطاردة أو خلاف سابق ما لم يثبت خلاف ذلك." if "تسابق" in question else ""))
     qa.append(_qa(CLOSING_QUESTION, "ليست لدي أقوال أخرى، وهذه أقوالي وأنا مسؤول عنها."))
     qa, _changed = ensure_narrative_question(qa)
     return {
@@ -577,6 +870,8 @@ def generate_interrogations(
     scenario: str,
     context: dict[str, Any],
 ) -> list[dict[str, Any]]:
+    context = dict(context or {})
+    context["deaths"] = max(int(context.get("deaths") or 0), deceased_count(parties))
     scenario = scenario if scenario in INVESTIGATION_SCENARIOS else infer_scenario(
         str(context.get("accident_type") or ""),
         int(context.get("injuries") or 0),
@@ -585,6 +880,8 @@ def generate_interrogations(
     )
     blocks: list[dict[str, Any]] = []
     for index, party in enumerate(parties):
+        if not is_party_eligible_for_interrogation(party):
+            continue
         vehicle = vehicles[index] if index < len(vehicles) else (vehicles[0] if vehicles else {})
         blocks.append(generate_party_interrogation(party, vehicle, scenario, context, index))
     if scenario == "قيادة مركبة بدون رخصة — استجواب السائق ومالك المركبة":
@@ -616,6 +913,8 @@ def generate_interrogations(
 def seed_convictions(parties: list[dict[str, Any]]) -> list[dict[str, Any]]:
     rows = []
     for party in parties:
+        if is_deceased_party(party):
+            continue
         rows.append(
             empty_conviction_row(
                 str(party.get("name") or party.get("الاسم") or ""),
@@ -765,6 +1064,8 @@ def normalize_declarations(raw: dict[str, Any] | None, parties: list[dict[str, A
     body = empty_body_receipt()
     body.update(dict(incoming.get("body_receipt") or {}))
     data["body_receipt"] = _with_capture(body)
+    data["death_records"] = [dict(item) for item in (incoming.get("death_records") or []) if isinstance(item, dict)]
+    data["party_consciousness"] = dict(incoming.get("party_consciousness") or {})
     return data
 
 

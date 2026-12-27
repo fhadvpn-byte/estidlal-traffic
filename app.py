@@ -359,6 +359,33 @@ div[role="listbox"] [role="option"][aria-selected="true"] * {
     color: #000000 !important;
     -webkit-text-fill-color: #000000 !important;
 }
+html body [data-testid="stMain"] .stButton > button,
+html body [data-testid="stMain"] .stButton > button *,
+html body [data-testid="stMain"] .stDownloadButton > button,
+html body [data-testid="stMain"] .stDownloadButton > button *,
+html body [data-testid="stMain"] [data-testid="stFormSubmitButton"] button,
+html body [data-testid="stMain"] [data-testid="stFormSubmitButton"] button *,
+html body [data-testid="stMain"] [data-testid="stBaseButton-primary"],
+html body [data-testid="stMain"] [data-testid="stBaseButton-primary"] *,
+html body [data-testid="stMain"] [data-testid="stBaseButton-secondary"],
+html body [data-testid="stMain"] [data-testid="stBaseButton-secondary"] *,
+html body [data-testid="stMain"] [data-testid="stBaseButton-primaryFormSubmit"],
+html body [data-testid="stMain"] [data-testid="stBaseButton-primaryFormSubmit"] *,
+html body [data-testid="stMain"] [data-testid="stBaseButton-secondaryFormSubmit"],
+html body [data-testid="stMain"] [data-testid="stBaseButton-secondaryFormSubmit"] * {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+html body [data-testid="stMain"] .stButton > button,
+html body [data-testid="stMain"] .stDownloadButton > button,
+html body [data-testid="stMain"] [data-testid="stFormSubmitButton"] button,
+html body [data-testid="stMain"] [data-testid="stBaseButton-primary"],
+html body [data-testid="stMain"] [data-testid="stBaseButton-secondary"],
+html body [data-testid="stMain"] [data-testid="stBaseButton-primaryFormSubmit"],
+html body [data-testid="stMain"] [data-testid="stBaseButton-secondaryFormSubmit"] {
+    background: #0F2537 !important;
+    background-color: #0F2537 !important;
+}
 </style>
 """
 st.markdown(_ESTIDLAL_BLACK_TEXT_CSS, unsafe_allow_html=True)
@@ -7022,6 +7049,8 @@ def render_direct_print_button(
     """زر طباعة فوري محصن بتشفير Base64 يمنع تسرب أي وسوم أو أكواد إلى الشاشة ويعمل في أي نسبة إنجاز (0% - 100%)."""
     try:
         sync_permanent_form_data(reason="before_print")
+        from estidlal_sections import _purge_deceased_statement_state
+        _purge_deceased_statement_state()
     except Exception:
         pass
     raw_html = re.sub(r"@page\s*\{[^}]*\}", "", str(full_report_html or ""))
@@ -12078,6 +12107,14 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
         ) or ""
     with r1_c3:
         acc_injuries = st.number_input("عدد الإصابات", min_value=0, key="p1_acc_injuries")
+    try:
+        from investigation_engine import sync_death_count
+        _death_parties = st.session_state.get("parties") or st.session_state.get("p1_parties_records") or []
+        _synced_deaths = sync_death_count(_death_parties, st.session_state.get("p1_acc_deaths") or 0)
+        if _synced_deaths and int(st.session_state.get("p1_acc_deaths") or 0) != int(_synced_deaths):
+            st.session_state.p1_acc_deaths = int(_synced_deaths)
+    except Exception:
+        pass
     acc_deaths = st.number_input("عدد الوفيات", min_value=0, key="p1_acc_deaths")
     acc_loc = st.session_state.get("p1_acc_location", "")
     acc_weather = st.session_state.get("p1_acc_weather_choice") or st.session_state.get("p1_acc_weather") or ""
@@ -12278,6 +12315,11 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
         except Exception:
             pass
         st.session_state.p1_parties_records = _clone_page1_value(cleaned_parties)
+        try:
+            from estidlal_sections import _purge_deceased_statement_state
+            _purge_deceased_statement_state()
+        except Exception:
+            pass
         st.session_state.p1_vehicles_records = _clone_page1_value(aligned_vehicles)
         st.session_state["_vehicles_eligible_sig"] = tuple(
             sorted(
