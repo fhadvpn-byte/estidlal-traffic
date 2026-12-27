@@ -24,6 +24,7 @@ from database import (
     search_cases,
 )
 from estidlal_bridge import build_case_from_session, generate_interrogations_from_session, settings_for_print
+from datetime_inputs import render_hijri_date_input, render_time_input
 from fingerprint_image import process_fingerprint_bytes
 from investigation_engine import (
     AUTH_MODES,
@@ -221,6 +222,12 @@ def _clear_statement_widgets() -> None:
             st.session_state.pop(key, None)
 
 
+def _seed_assignment_date_widgets(assignments: list) -> None:
+    for index, row in enumerate(list(assignments or [])[:5]):
+        st.session_state[f"est_assign_date_{index}"] = str((row or {}).get("assign_date") or "")
+        st.session_state[f"est_complete_date_{index}"] = str((row or {}).get("complete_date") or "")
+
+
 def apply_saved_case(payload: dict) -> None:
     if not payload:
         return
@@ -230,6 +237,7 @@ def apply_saved_case(payload: dict) -> None:
         cover.setdefault("assignments", [])
         cover["assignments"].append(empty_assignment_row())
     st.session_state.est_cover = cover
+    _seed_assignment_date_widgets(cover.get("assignments") or [])
     loaded_interrogations, _changed = normalize_interrogation_blocks(payload.get("interrogations") or [])
     st.session_state.est_interrogations = loaded_interrogations
     st.session_state.est_declarations = normalize_declarations(payload.get("declarations"))
@@ -368,6 +376,7 @@ def _refer_case_to_chief() -> None:
     assignments[1] = second
     cover["assignments"] = assignments
     st.session_state.est_cover = cover
+    _seed_assignment_date_widgets(assignments)
     workflow = dict(st.session_state.get("est_workflow") or {})
     workflow["status"] = FILE_STATUS_REFERRED
     workflow["referred_at"] = today
@@ -395,6 +404,7 @@ def _approve_chief_review() -> None:
     assignments[1] = second
     cover["assignments"] = assignments
     st.session_state.est_cover = cover
+    _seed_assignment_date_widgets(assignments)
     review = dict(st.session_state.get("est_chief_review") or empty_chief_review())
     review["approved"] = True
     review["approved_date"] = today
@@ -655,21 +665,57 @@ def render_estidlal_cover_section() -> None:
     assignments = cover.get("assignments") or [empty_assignment_row() for _ in range(5)]
     while len(assignments) < 5:
         assignments.append(empty_assignment_row())
+    editor_rows = []
+    for row in assignments[:5]:
+        editor_rows.append(
+            {
+                "rank_name": row.get("rank_name") or "",
+                "assign_sign": row.get("assign_sign") or "",
+                "complete_sign": row.get("complete_sign") or "",
+            }
+        )
     edited = st.data_editor(
-        pd.DataFrame(assignments[:5]),
+        pd.DataFrame(editor_rows),
         hide_index=True,
         num_rows="fixed",
         key="est_assignments_editor",
         alt="جدول التكليف في غلاف ملف الاستدلال",
         column_config={
             "rank_name": "رتبة واسم المكلف بالإجراء",
-            "assign_date": "تاريخ التكليف",
             "assign_sign": "التوقيع",
-            "complete_date": "تاريخ الإنجاز",
             "complete_sign": "التوقيع",
         },
     )
-    cover["assignments"] = edited.fillna("").to_dict(orient="records")
+    merged_rows = []
+    edited_rows = edited.fillna("").to_dict(orient="records")
+    for index, edited_row in enumerate(edited_rows):
+        source = dict(assignments[index]) if index < len(assignments) else empty_assignment_row()
+        assign_key = f"est_assign_date_{index}"
+        complete_key = f"est_complete_date_{index}"
+        if assign_key not in st.session_state:
+            st.session_state[assign_key] = str(source.get("assign_date") or "")
+        if complete_key not in st.session_state:
+            st.session_state[complete_key] = str(source.get("complete_date") or "")
+        date_c1, date_c2 = st.columns(2, gap="medium")
+        with date_c1:
+            assign_date = render_hijri_date_input(
+                f"تاريخ التكليف — الصف {index + 1}",
+                assign_key,
+                str(source.get("assign_date") or ""),
+            )
+        with date_c2:
+            complete_date = render_hijri_date_input(
+                f"تاريخ الإنجاز — الصف {index + 1}",
+                complete_key,
+                str(source.get("complete_date") or ""),
+            )
+        source["rank_name"] = edited_row.get("rank_name") or ""
+        source["assign_sign"] = edited_row.get("assign_sign") or ""
+        source["complete_sign"] = edited_row.get("complete_sign") or ""
+        source["assign_date"] = assign_date
+        source["complete_date"] = complete_date
+        merged_rows.append(source)
+    cover["assignments"] = merged_rows
     st.session_state.est_cover = cover
     if st.button("حفظ إعدادات الغلاف", icon=":material/save:", key="est_save_cover_settings"):
         settings = get_settings()
@@ -851,8 +897,16 @@ def render_estidlal_investigation_section() -> None:
             heirs["agency_no"] = st.text_input("رقم الوكالة الشرعية", value=heirs.get("agency_no") or "", key="est_decl_heirs_agency")
         with h2:
             heirs["agent_or_heirs"] = st.text_input("اسم الوكيل الشرعي أو الورثة", value=heirs.get("agent_or_heirs") or "", key="est_decl_heirs_agent")
-            heirs["heirs_deed_date"] = st.text_input("تاريخ صك حصر الورثة", value=heirs.get("heirs_deed_date") or "", key="est_decl_heirs_deed_date")
-            heirs["agency_date"] = st.text_input("تاريخ الوكالة الشرعية", value=heirs.get("agency_date") or "", key="est_decl_heirs_agency_date")
+            heirs["heirs_deed_date"] = render_hijri_date_input(
+                "تاريخ صك حصر الورثة",
+                "est_decl_heirs_deed_date",
+                heirs.get("heirs_deed_date") or "",
+            )
+            heirs["agency_date"] = render_hijri_date_input(
+                "تاريخ الوكالة الشرعية",
+                "est_decl_heirs_agency_date",
+                heirs.get("agency_date") or "",
+            )
         heirs["waiver_text"] = st.text_area(
             "نص التنازل مع بقاء الحق العام",
             value=heirs.get("waiver_text") or "",
@@ -940,16 +994,16 @@ def render_estidlal_inspection_closing() -> None:
     )
     d1, d2 = st.columns(2)
     with d1:
-        closing["close_date"] = st.text_input(
+        closing["close_date"] = render_hijri_date_input(
             "تاريخ إقفال الملف",
-            value=closing.get("close_date", ""),
-            key="est_close_date",
+            "est_close_date",
+            closing.get("close_date", ""),
         )
     with d2:
-        closing["close_time"] = st.text_input(
+        closing["close_time"] = render_time_input(
             "وقت إقفال الملف",
-            value=closing.get("close_time", ""),
-            key="est_close_time",
+            "est_close_time",
+            closing.get("close_time", ""),
         )
     closing["notes"] = st.text_area(
         "ملاحظات الإقفال",

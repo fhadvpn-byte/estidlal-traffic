@@ -739,7 +739,7 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
         f"وموجز البلاغ {narrative}" if narrative else "",
     )
     dispatch_body = join_prose(
-        f"تم الانتقال إلى موقع الحادث الساعة {ltr(report.get('accident_time') or report.get('report_time') or '')}",
+        f"تم الانتقال إلى موقع الحادث الساعة {ltr(report.get('dispatch_time') or report.get('accident_time') or report.get('report_time') or '')}",
         f"والموقع الجغرافي {place}" if place else "",
         "وباشر ضابط الخفر إجراءات السلامة والمعاينة في الموقع",
     )

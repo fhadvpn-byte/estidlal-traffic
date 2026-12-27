@@ -129,9 +129,84 @@ html body [data-testid="stNumberInput"] input {
 html body .st-key-p1_saher_status [data-baseweb="select"],
 html body .st-key-p1_saher_status [data-baseweb="select"] *,
 html body .st-key-p1_saher_notes input,
-html body .st-key-p1_saher_notes [data-testid="stTextInput"] input {
+html body .st-key-p1_saher_notes [data-testid="stTextInput"] input,
+html body .st-key-p1_scene_geometry [data-baseweb="select"],
+html body .st-key-p1_scene_geometry [data-baseweb="select"] *,
+html body .st-key-p1_road_surface [data-baseweb="select"],
+html body .st-key-p1_road_surface [data-baseweb="select"] *,
+html body .st-key-p1_vehicles_position [data-baseweb="select"],
+html body .st-key-p1_vehicles_position [data-baseweb="select"] *,
+html body .st-key-p1_scene_clues [data-baseweb="select"],
+html body .st-key-p1_scene_clues [data-baseweb="select"] *,
+html body .st-key-p1_inspection_notes textarea,
+html body .st-key-p1_inspection_style,
+html body .st-key-p1_inspection_style * {
     background: #FFFFFF !important;
     background-color: #FFFFFF !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+.dt-field-label {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    margin: 0 0 4px 0;
+    text-align: right;
+}
+[class*="st-key-dt_box_"] [data-testid="stHorizontalBlock"] {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    background: #FFFFFF !important;
+    border: 1.5px solid #94A3B8 !important;
+    border-radius: 10px !important;
+    padding: 2px 10px 2px 4px !important;
+    min-height: 44px !important;
+    gap: 6px !important;
+}
+[class*="st-key-dt_box_"] [data-testid="stTextInput"] input,
+[class*="st-key-dt_box_"] [data-testid="stTextInput"] [data-baseweb="input"],
+[class*="st-key-dt_box_"] [data-testid="stTextInput"] [data-baseweb="base-input"] {
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    font-weight: 700 !important;
+    text-align: right !important;
+}
+[class*="st-key-dt_box_"] [data-testid="stPopover"] button,
+[class*="st-key-dt_box_"] [data-testid="stPopover"] > div > button,
+[class*="st-key-dt_box_"] [data-testid="stPopoverButton"] {
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 0 !important;
+    border-radius: 7px !important;
+    background: #0F2537 !important;
+    background-color: #0F2537 !important;
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+[class*="st-key-dt_box_"] [data-testid="stPopover"] button *,
+[class*="st-key-dt_box_"] [data-testid="stPopover"] > div > button *,
+[class*="st-key-dt_box_"] [data-testid="stPopoverButton"] * {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    background: transparent !important;
+}
+[class*="st-key-dt_box_"] [data-testid="stPopover"] button svg,
+[class*="st-key-dt_box_"] [data-testid="stPopover"] button [data-testid="stIconMaterial"],
+[class*="st-key-dt_box_"] [data-testid="stPopover"] button [kind="icon"] {
+    display: none !important;
+}
+[class*="st-key-dt_box_"] [data-testid="stPopover"] [data-baseweb="popover"],
+[class*="st-key-dt_box_"] [data-testid="stPopover"] [data-baseweb="popover"] * {
     color: #000000 !important;
     -webkit-text-fill-color: #000000 !important;
 }
@@ -550,9 +625,15 @@ HIJRI_YEAR_MIN = 1430
 HIJRI_YEAR_MAX = 1455
 
 def get_today_hijri_parts() -> tuple[int, int, int]:
+    today = datetime.now(KSA_TZ).date()
+    try:
+        from hijri_converter import Gregorian as ConverterGregorian
+        today_hijri = ConverterGregorian(today.year, today.month, today.day).to_hijri()
+        return int(today_hijri.year), int(today_hijri.month), int(today_hijri.day)
+    except Exception:
+        pass
     try:
         from hijridate import Gregorian
-        today = datetime.now(KSA_TZ).date()
         today_hijri = Gregorian(today.year, today.month, today.day).to_hijri()
         return int(today_hijri.year), int(today_hijri.month), int(today_hijri.day)
     except Exception:
@@ -700,177 +781,14 @@ def _luxury_hijri_css_markup() -> str:
 def inject_luxury_hijri_css():
     st.markdown(_luxury_hijri_css_markup(), unsafe_allow_html=True)
 
-def render_luxury_hijri_picker(state_key: str = "hijri_date", label: str = "تاريخ الحادث (هجري)") -> str:
-    inject_luxury_hijri_css()
-    today_y, today_m, today_d = get_today_hijri_parts()
-    if not HIJRI_YEAR_MIN <= today_y <= HIJRI_YEAR_MAX:
-        today_y = 1448
-    current_val = str(st.session_state.get(state_key, "") or "").strip()
-    parsed = parse_hijri_string(current_val)
-    sel_y_key = f"{state_key}_lux_y"
-    sel_m_key = f"{state_key}_lux_m"
-    sel_d_key = f"{state_key}_lux_d"
-    manual_key = f"{state_key}_manual_in"
-    # مفاتيح داخلية غير مرتبطة بودجات: آمنة للتعيين قبل الرسم
-    if parsed:
-        st.session_state[sel_y_key], st.session_state[sel_m_key], st.session_state[sel_d_key] = parsed
-    else:
-        st.session_state.setdefault(sel_y_key, today_y)
-        st.session_state.setdefault(sel_m_key, today_m)
-        st.session_state.setdefault(sel_d_key, None)
-    # لا تعيّن على مفتاح text_input إن وُجد مسبقاً
-    if manual_key not in st.session_state:
-        st.session_state[manual_key] = current_val
-
-    def commit_date(year: int, month: int, day: int):
-        formatted = f"{int(year):04d}/{int(month):02d}/{int(day):02d}"
-        st.session_state[sel_y_key] = int(year)
-        st.session_state[sel_m_key] = int(month)
-        st.session_state[sel_d_key] = int(day)
-        st.session_state[state_key] = formatted
-        # علّم للمزامنة قبل إنشاء ودجات الشهر/السنة/الإدخال في الـ rerun التالي
-        st.session_state[f"{state_key}_sync_parts"] = True
-        st.session_state[f"{state_key}_pending_manual"] = formatted
-        st.session_state.hijri_date = formatted
-        st.session_state.hijri_manual_date = formatted
-        st.session_state.p1_acc_date = formatted
-        st.session_state.p1_acc_year = f"{int(year):04d}"
-        st.session_state.p1_acc_month = f"{int(month):02d}"
-        st.session_state.p1_acc_day = f"{int(day):02d}"
-
-    if parsed:
-        picked_year, picked_month, picked_day = parsed
-        btn_label = f"📅  {picked_year:04d}/{picked_month:02d}/{picked_day:02d} هـ   •   {picked_day} {HIJRI_MONTHS.get(picked_month, '')}"
-    else:
-        btn_label = "📅  اختر التاريخ الهجري..."
-    safe_label = html.escape(str(label or ""))
-    st.markdown(
-        f"<div id='hijri-lux-trigger' style='font-size:13.5px; font-weight:600; color:#000000; margin-bottom:4px; text-align:right;'>{safe_label}</div>",
-        unsafe_allow_html=True,
-    )
-    with st.popover(btn_label, use_container_width=True):
-        st.markdown("<div id='hijri-lux-scope'></div>", unsafe_allow_html=True)
-        active_d = st.session_state.get(sel_d_key)
-        try:
-            active_m = int(st.session_state.get(sel_m_key, today_m))
-            active_y = int(st.session_state.get(sel_y_key, today_y))
-        except (TypeError, ValueError):
-            active_m, active_y = today_m, today_y
-        if active_m not in HIJRI_MONTHS:
-            active_m = today_m
-        preview_txt = (
-            f"{active_y:04d}/{active_m:02d}/{int(active_d):02d} هـ"
-            if active_d
-            else "لم يُحدد اليوم بعد"
-        )
-        sub_txt = (
-            f"{int(active_d)} {HIJRI_MONTHS.get(active_m, '')} {active_y} هـ"
-            if active_d
-            else f"{HIJRI_MONTHS.get(active_m, '')} {active_y} هـ"
-        )
-        st.markdown(
-            f"""
-            <div style="background:rgba(2,132,199,0.12); border:1px solid rgba(56,189,248,0.28);
-                        border-radius:11px; padding:8px 12px; margin-bottom:4px;
-                        display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                    <div style="font-size:11px; color:#000000;">التاريخ الهجري المعتمد</div>
-                    <div style="font-size:16px; font-weight:800; color:#000000; letter-spacing:0.6px;">{preview_txt}</div>
-                </div>
-                <div style="font-size:12px; font-weight:600; color:#000000; background:#DBEAFE;
-                            padding:4px 9px; border-radius:7px;">
-                    {sub_txt}
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        quick_col, clear_col = st.columns([2, 1])
-        with quick_col:
-            if st.button("⚡ اليوم", key=f"{state_key}_btn_today", use_container_width=True):
-                commit_date(today_y, today_m, today_d)
-                st.rerun()
-        with clear_col:
-            if st.button("✖ مسح", key=f"{state_key}_btn_clear", use_container_width=True):
-                st.session_state[sel_d_key] = None
-                st.session_state[state_key] = ""
-                st.session_state[f"{state_key}_pending_manual"] = ""
-                st.session_state[f"{state_key}_sync_parts"] = True
-                st.session_state.hijri_date = ""
-                st.session_state.hijri_manual_date = ""
-                st.session_state.p1_acc_date = ""
-                st.session_state.p1_acc_day = ""
-                st.rerun()
-        years_list = list(range(HIJRI_YEAR_MIN, HIJRI_YEAR_MAX + 1))
-        if active_y not in years_list:
-            active_y = today_y if today_y in years_list else 1448
-        month_ui_key = f"{state_key}_sel_month_ui"
-        year_ui_key = f"{state_key}_sel_year_ui"
-        sync_parts = st.session_state.pop(f"{state_key}_sync_parts", False)
-        pending_manual = st.session_state.pop(f"{state_key}_pending_manual", None)
-        # قبل إنشاء الودجات فقط: عيّن عند الغياب أو بعد مزامنة صريحة من commit/مسح
-        if month_ui_key not in st.session_state:
-            st.session_state[month_ui_key] = active_m
-        elif sync_parts:
-            st.session_state[month_ui_key] = active_m
-        if year_ui_key not in st.session_state:
-            st.session_state[year_ui_key] = active_y
-        elif sync_parts:
-            st.session_state[year_ui_key] = active_y
-        if pending_manual is not None:
-            st.session_state[manual_key] = pending_manual
-        elif manual_key not in st.session_state:
-            st.session_state[manual_key] = current_val
-        month_col, year_col = st.columns([1.25, 1])
-        with month_col:
-            chosen_m = st.selectbox(
-                "الشهر",
-                options=list(HIJRI_MONTHS.keys()),
-                format_func=lambda month: f"{month:02d} — {HIJRI_MONTHS[month]}",
-                key=month_ui_key,
-                label_visibility="collapsed",
-            )
-        with year_col:
-            chosen_y = st.selectbox(
-                "السنة",
-                options=years_list,
-                format_func=lambda year: f"{year} هـ",
-                key=year_ui_key,
-                label_visibility="collapsed",
-            )
-        if chosen_m != active_m or chosen_y != active_y:
-            st.session_state[sel_m_key] = chosen_m
-            st.session_state[sel_y_key] = chosen_y
-            if st.session_state.get(sel_d_key):
-                commit_date(chosen_y, chosen_m, int(st.session_state[sel_d_key]))
-                st.rerun()
-        for row_start in range(1, 31, 6):
-            day_cols = st.columns(6)
-            for idx, day_num in enumerate(range(row_start, row_start + 6)):
-                is_selected = st.session_state.get(sel_d_key) == day_num
-                with day_cols[idx]:
-                    if st.button(
-                        f"{day_num:02d}",
-                        key=f"{state_key}_d_{day_num}",
-                        type="primary" if is_selected else "secondary",
-                        use_container_width=True,
-                    ):
-                        commit_date(chosen_y, chosen_m, day_num)
-                        st.rerun()
-
-        def _on_manual_change():
-            parsed_manual = parse_hijri_string(st.session_state.get(manual_key, ""))
-            if parsed_manual:
-                commit_date(*parsed_manual)
-
-        st.text_input(
-            "إدخال رقمي سريع",
-            placeholder="كتابة سريعة: 1448/06/01 أو 14480601 ثم Enter",
-            key=manual_key,
-            on_change=_on_manual_change,
-            label_visibility="collapsed",
-        )
-    return str(st.session_state.get(state_key, ""))
+from datetime_inputs import (
+    default_report_date_text,
+    default_report_time_text,
+    render_hijri_date_input,
+    render_luxury_hijri_picker,
+    render_smart_time_picker,
+    render_time_input,
+)
 
 def get_dept_staff_path(dept_id: str | None = None) -> Path:
     dept = str(dept_id or st.session_state.get("active_dept_id") or "ardah").strip() or "ardah"
@@ -1303,74 +1221,6 @@ def render_persistent_sidebar_settings():
         manager_name,
         manager_rank,
     )
-
-def render_smart_time_picker(state_key: str = "p1_acc_time", label: str = "الوقت") -> str:
-    current_val = str(st.session_state.get(state_key, "") or "").strip()
-
-    def set_ksa_now():
-        now_ksa = datetime.now(KSA_TZ)
-        hr_24 = now_ksa.hour
-        period = "م" if hr_24 >= 12 else "ص"
-        hr_12 = hr_24 % 12 or 12
-        formatted = f"{hr_12:02d}:{now_ksa.minute:02d} {period}"
-        st.session_state[state_key] = formatted
-        st.session_state[f"{state_key}_manual"] = formatted
-
-    btn_text = f"🕒  {current_val}" if current_val else "🕒  حدد وقت الحادث..."
-    safe_label = html.escape(str(label or ""))
-    st.markdown(
-        f"<div id='hijri-lux-trigger' style='font-size:13.5px; font-weight:600; color:#000000; margin-bottom:4px; text-align:right;'>{safe_label}</div>",
-        unsafe_allow_html=True,
-    )
-    with st.popover(btn_text, use_container_width=True):
-        st.markdown("<div id='hijri-lux-scope'></div>", unsafe_allow_html=True)
-        t_c1, t_c2 = st.columns([2.2, 1])
-        with t_c1:
-            if st.button("⚡ وقت الآن (توقيت المملكة)", key=f"{state_key}_now_btn", use_container_width=True):
-                set_ksa_now()
-                st.rerun()
-        with t_c2:
-            if st.button("✖ مسح", key=f"{state_key}_clr_btn", use_container_width=True):
-                st.session_state[state_key] = ""
-                st.session_state[f"{state_key}_manual"] = ""
-                st.rerun()
-        hc1, hc2, hc3 = st.columns([1, 1, 1])
-        with hc1:
-            sel_h = st.selectbox("الساعة", [f"{h:02d}" for h in range(1, 13)], key=f"{state_key}_h", label_visibility="collapsed")
-        with hc2:
-            sel_m = st.selectbox("الدقيقة", [f"{m:02d}" for m in range(0, 60, 5)], key=f"{state_key}_m", label_visibility="collapsed")
-        with hc3:
-            sel_p = st.selectbox("الفترة", ["ص", "م"], key=f"{state_key}_p", label_visibility="collapsed")
-        if st.button("✓ اعتماد الوقت المحدد", key=f"{state_key}_apply_btn", type="primary", use_container_width=True):
-            chosen_time = f"{sel_h}:{sel_m} {sel_p}"
-            st.session_state[state_key] = chosen_time
-            st.session_state[f"{state_key}_manual"] = chosen_time
-            st.rerun()
-
-        def _on_manual_time():
-            raw = str(st.session_state.get(f"{state_key}_manual", "")).strip()
-            digits = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-            raw_clean = raw.translate(digits)
-            if re.fullmatch(r"\d{3,4}", raw_clean):
-                raw_clean = raw_clean.zfill(4)
-                hh, mm = int(raw_clean[:2]), int(raw_clean[2:])
-                if 0 <= hh <= 23 and 0 <= mm <= 59:
-                    per = "م" if hh >= 12 else "ص"
-                    h12 = hh % 12 or 12
-                    raw_clean = f"{h12:02d}:{mm:02d} {per}"
-            st.session_state[state_key] = raw_clean
-
-        manual_key = f"{state_key}_manual"
-        if manual_key not in st.session_state:
-            st.session_state[manual_key] = current_val
-        st.text_input(
-            "كتابة سريعة للوقت",
-            placeholder="كتابة سريعة مثل: 04:30 م أو 1630 ثم Enter",
-            key=manual_key,
-            on_change=_on_manual_time,
-            label_visibility="collapsed",
-        )
-    return str(st.session_state.get(state_key, ""))
 
 def fill_smart_table_defaults(df, defaults_map: dict):
     """استبدال القيم الفارغة أو None بالخيار الافتراضي القياسي لكل عمود."""
@@ -2647,8 +2497,15 @@ PAGE1_EXTRA_SYNC_KEYS = (
     "p1_acc_lighting",
     "p1_report_date",
     "p1_report_time",
+    "p1_dispatch_time",
+    "p1_file_open_date",
     "p1_report_source",
     "p1_inspection_notes",
+    "p1_scene_geometry",
+    "p1_road_surface",
+    "p1_vehicles_position",
+    "p1_scene_clues",
+    "p1_inspection_style",
     "p1_road_speed",
     "p1_saher_status",
     "p1_saher_notes",
@@ -3882,6 +3739,14 @@ _HIJRI_TIME_VALUE_KEYS = frozenset({
     "hijri_manual_date",
     "p1_acc_date",
     "p1_acc_time",
+    "p1_report_date",
+    "p1_report_time",
+    "p1_dispatch_time",
+    "p1_file_open_date",
+    "est_close_date",
+    "est_close_time",
+    "est_decl_heirs_deed_date",
+    "est_decl_heirs_agency_date",
 })
 _WIDGET_CONTROL_EXACT = frozenset({
     "_sidebar_save_perm_settings",
@@ -3933,6 +3798,20 @@ _PICKER_SUBKEY_SUFFIXES = (
     "_apply_btn",
     "_sync_parts",
     "_pending_manual",
+    "_pick_d",
+    "_pick_m",
+    "_pick_y",
+    "_pop_h",
+    "_pop_m",
+    "_pop_p",
+    "_date_pop",
+    "_time_pop",
+    "_btn_today_h",
+    "_btn_match_h",
+    "_btn_ok_h",
+    "_btn_now_t",
+    "_btn_match_t",
+    "_btn_ok_t",
 )
 
 
@@ -10871,8 +10750,11 @@ _BAYYINAH_JSON_DATA_WHITELIST = frozenset({
     SAVED_ACC_NUMBER, SAVED_ACC_LOCATION, SAVED_ACC_CAUSE,
     "p1_acc_number", "p1_acc_location", "p1_acc_cause",
     "hijri_date", "p1_acc_date", "p1_acc_time", "hijri_manual_date",
+    "p1_report_date", "p1_report_time", "p1_dispatch_time", "p1_file_open_date",
     "p1_acc_type", "p1_acc_weather", "p1_acc_injuries", "p1_acc_deaths",
     "p1_inspection_notes", "p1_saher_status", "p1_saher_notes",
+    "p1_scene_geometry", "p1_road_surface", "p1_vehicles_position",
+    "p1_scene_clues", "p1_inspection_style",
     "p1_parties_records", "p1_vehicles_records", "parties", "vehicles",
     DELETED_VEHICLE_LABELS_KEY,
     "selected_articles", "accident_results", "technical_description",
@@ -12169,14 +12051,15 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
     # منتقيات الوقت والتاريخ + رقم الحادث خارج النموذج حتى تُحفظ فوراً ولا تُفقد بالتنقل
     picker_c1, picker_c2 = st.columns(2, gap="medium")
     with picker_c1:
-        accident_time = render_smart_time_picker(state_key="p1_acc_time", label="الوقت")
+        accident_time = render_time_input("وقت الحادث", "p1_acc_time")
         acc_time = accident_time
     with picker_c2:
-        accident_date = render_luxury_hijri_picker(state_key="hijri_date", label="تاريخ الحادث (هجري)")
+        accident_date = render_hijri_date_input("تاريخ الحادث", "hijri_date")
         acc_date = accident_date
         if accident_date:
             st.session_state.p1_acc_date = accident_date
             st.session_state.hijri_manual_date = accident_date
+    render_hijri_date_input("تاريخ فتح الملف", "p1_file_open_date", default_report_date_text())
 
     r1_c1, r1_c2, r1_c3 = st.columns(3, gap="medium")
     with r1_c1:
@@ -13471,13 +13354,14 @@ def _render_inspection_dispatch_fields() -> None:
         st.session_state.p1_acc_cause = str(_read_core_accident_value("p1_acc_cause") or "")
     r1, r2, r3 = st.columns(3, gap="medium")
     with r1:
-        st.text_input("تاريخ ورود البلاغ", key="p1_report_date")
+        render_hijri_date_input("تاريخ ورود البلاغ", "p1_report_date", default_report_date_text())
     with r2:
-        st.text_input("وقت ورود البلاغ", key="p1_report_time")
+        render_time_input("وقت ورود البلاغ", "p1_report_time", default_report_time_text())
     with r3:
         if st.session_state.get("p1_report_source") not in _report_source_options:
             st.session_state.p1_report_source = "مباشرة ميدانية"
         st.selectbox("مصدر البلاغ", _report_source_options, key="p1_report_source")
+    render_time_input("وقت الانتقال للموقع", "p1_dispatch_time", default_report_time_text())
     w1, w2, w3 = st.columns(3, gap="medium")
     with w1:
         st.selectbox("الطقس", _acc_weather_options, key="p1_acc_weather_choice")
@@ -13494,10 +13378,22 @@ def _render_inspection_dispatch_fields() -> None:
             key="p1_acc_cause",
             on_change=_on_core_accident_field_change,
         )
+    from inspection_studio import ensure_initial_inspection_draft, render_inspection_studio
+    analysis_key = ""
+    analysis_base = "https://api.groq.com/openai/v1"
+    try:
+        analysis_key = str(get_active_analysis_key() or "").strip()
+        if analysis_key:
+            analysis_base = _analysis_base_url(analysis_key)
+    except Exception:
+        analysis_key = ""
+    render_inspection_studio(api_key=analysis_key, base_url=analysis_base)
+    ensure_initial_inspection_draft()
     st.text_area(
         "المعاينة الميدانية للموقع والمركبات",
         key="p1_inspection_notes",
-        height=110,
+        height=180,
+        persist_state="session",
     )
 
 

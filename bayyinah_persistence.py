@@ -213,6 +213,15 @@ _DATA_WHITELIST_EXTRA = (
     "p1_inspection_notes",
     "p1_saher_status",
     "p1_saher_notes",
+    "p1_report_date",
+    "p1_report_time",
+    "p1_dispatch_time",
+    "p1_file_open_date",
+    "p1_scene_geometry",
+    "p1_road_surface",
+    "p1_vehicles_position",
+    "p1_scene_clues",
+    "p1_inspection_style",
     "p1_acc_injuries",
     "p1_acc_deaths",
     "p1_acc_day",
@@ -319,6 +328,12 @@ def _is_ui_widget_key(key: str) -> bool:
     if key.endswith("_manual_in") or key.endswith("_sel_month_ui") or key.endswith("_sel_year_ui"):
         return True
     if "_lux_" in key:
+        return True
+    if key.endswith((
+        "_pick_d", "_pick_m", "_pick_y", "_pop_h", "_pop_m", "_pop_p",
+        "_date_pop", "_time_pop", "_btn_today_h", "_btn_match_h", "_btn_ok_h",
+        "_btn_now_t", "_btn_match_t", "_btn_ok_t",
+    )):
         return True
     # *_is_manual بيانات (قفل النص) وليست ودجت؛ *_manual قديمة للهجري تُستثنى إن انتهت بـ _manual فقط دون is_
     if key.endswith("_manual") and not key.endswith("_is_manual"):
