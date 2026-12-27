@@ -89,6 +89,23 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS active_drafts (
+                draft_key TEXT PRIMARY KEY,
+                case_id INTEGER,
+                sketch_data_url TEXT NOT NULL DEFAULT '',
+                sketch_svg TEXT NOT NULL DEFAULT '',
+                kroky_scene_json TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        session_columns = {row[1] for row in conn.execute("PRAGMA table_info(active_sessions)").fetchall()}
+        if "last_case_id" not in session_columns:
+            conn.execute(
+                "ALTER TABLE active_sessions ADD COLUMN last_case_id INTEGER"
+            )
         columns = {row[1] for row in conn.execute("PRAGMA table_info(cases)").fetchall()}
         if "status" not in columns:
             conn.execute(
@@ -210,6 +227,117 @@ def get_active_session(sid: str) -> dict[str, Any] | None:
     }
 
 
+def remember_session_case(sid: str, case_id: int | None) -> None:
+    token = str(sid or "").strip()
+    if not token or not case_id:
+        return
+    init_db()
+    with _connect() as conn:
+        conn.execute(
+            "UPDATE active_sessions SET last_case_id = ? WHERE sid = ?",
+            (int(case_id), token),
+        )
+        conn.commit()
+
+
+def session_last_case_id(sid: str) -> int | None:
+    token = str(sid or "").strip()
+    if not token:
+        return None
+    init_db()
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT last_case_id FROM active_sessions WHERE sid = ?",
+            (token,),
+        ).fetchone()
+    if row is None or row["last_case_id"] in (None, ""):
+        return None
+    try:
+        return int(row["last_case_id"])
+    except (TypeError, ValueError):
+        return None
+
+
+def save_active_draft(
+    draft_key: str,
+    *,
+    case_id: int | None = None,
+    sketch_data_url: str = "",
+    sketch_svg: str = "",
+    kroky_scene_json: str = "",
+) -> None:
+    key = str(draft_key or "").strip()
+    if not key:
+        return
+    init_db()
+    now = datetime.now().isoformat(timespec="seconds")
+    image = _compress_data_uri(str(sketch_data_url or "").strip())
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO active_drafts(
+                draft_key, case_id, sketch_data_url, sketch_svg, kroky_scene_json, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(draft_key) DO UPDATE SET
+                case_id = excluded.case_id,
+                sketch_data_url = CASE
+                    WHEN excluded.sketch_data_url != '' THEN excluded.sketch_data_url
+                    ELSE active_drafts.sketch_data_url
+                END,
+                sketch_svg = CASE
+                    WHEN excluded.sketch_svg != '' THEN excluded.sketch_svg
+                    ELSE active_drafts.sketch_svg
+                END,
+                kroky_scene_json = CASE
+                    WHEN excluded.kroky_scene_json != '' THEN excluded.kroky_scene_json
+                    ELSE active_drafts.kroky_scene_json
+                END,
+                updated_at = excluded.updated_at
+            """,
+            (
+                key,
+                int(case_id) if case_id else None,
+                image,
+                str(sketch_svg or ""),
+                str(kroky_scene_json or ""),
+                now,
+            ),
+        )
+        conn.commit()
+
+
+def clear_active_draft(draft_key: str) -> None:
+    key = str(draft_key or "").strip()
+    if not key:
+        return
+    init_db()
+    with _connect() as conn:
+        conn.execute("DELETE FROM active_drafts WHERE draft_key = ?", (key,))
+        conn.commit()
+
+
+def get_active_draft(draft_key: str) -> dict[str, Any] | None:
+    key = str(draft_key or "").strip()
+    if not key:
+        return None
+    init_db()
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM active_drafts WHERE draft_key = ?",
+            (key,),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        "draft_key": str(row["draft_key"]),
+        "case_id": row["case_id"],
+        "sketch_data_url": str(row["sketch_data_url"] or ""),
+        "sketch_svg": str(row["sketch_svg"] or ""),
+        "kroky_scene_json": str(row["kroky_scene_json"] or ""),
+        "updated_at": str(row["updated_at"] or ""),
+    }
+
+
 def delete_active_session(sid: str) -> None:
     token = str(sid or "").strip()
     if not token:
@@ -325,6 +453,11 @@ def persist_sketch_copy(payload: dict[str, Any]) -> dict[str, Any]:
     image = str(sketch.get("image_data_uri") or "").strip()
     if image.startswith("data:image"):
         sketch["image_data_uri"] = _compress_data_uri(image)
+    scene = sketch.get("kroky_scene_json")
+    if isinstance(scene, (dict, list)):
+        sketch["kroky_scene_json"] = json.dumps(scene, ensure_ascii=False)
+    elif scene is not None:
+        sketch["kroky_scene_json"] = str(scene)
     uploaded = str(sketch.get("uploaded_image_data_uri") or "").strip()
     if uploaded.startswith("data:image"):
         sketch["uploaded_image_data_uri"] = _compress_data_uri(uploaded)

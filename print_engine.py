@@ -884,22 +884,22 @@ def _css() -> str:
         display: flex; flex-direction: column;
     }
     .sketch-frame {
-        flex: 1 1 auto; border: 1.5px solid #000000; padding: 3mm;
+        flex: 1 1 auto; border: 1.5px solid #000000; padding: 3mm 3.5mm;
         display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; min-height: 0;
     }
     .sketch-meta {
-        display: flex; flex-wrap: wrap; gap: 3mm 6mm; justify-content: space-between;
-        border-bottom: 1.2px solid #111; padding-bottom: 2mm; margin-bottom: 2mm;
-        font-size: 10.5pt; font-weight: 700;
+        display: flex; flex-wrap: nowrap; gap: 4mm; justify-content: space-between; align-items: center;
+        border: none; padding: 0 0 1.5mm 0; margin: 0 0 1.5mm 0;
+        font-size: 10pt; font-weight: 700; white-space: nowrap;
     }
     .sketch-box {
         flex: 1 1 auto; border: none; background: #fff;
         display: flex; align-items: center; justify-content: center; overflow: hidden;
-        min-height: 190mm;
+        min-height: 210mm;
     }
     .sketch-box img, .sketch-box svg { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; }
     .sketch-legend {
-        margin-top: 2mm; border-top: 1.2px solid #111; padding-top: 2mm;
+        margin-top: 1.5mm; border: none; padding-top: 1mm;
         font-size: 10pt; line-height: 1.45;
     }
     .blank-face { background: #fff; }
@@ -1501,33 +1501,120 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
     return "".join(parts)
 
 
+def _kroky_road_kind(case: dict[str, Any]) -> str:
+    sketch = case.get("sketch") or {}
+    report = case.get("report") or {}
+    scene = sketch.get("kroky_scene_json") or {}
+    if isinstance(scene, str):
+        try:
+            import json
+            scene = json.loads(scene)
+        except Exception:
+            scene = {}
+    road_code = str((scene or {}).get("road") or report.get("scene_geometry") or "")
+    blob = " ".join(
+        str(part or "")
+        for part in (
+            road_code,
+            report.get("scene_geometry"),
+            report.get("accident_class"),
+            report.get("cause"),
+            sketch.get("road_name"),
+            sketch.get("notes"),
+        )
+    )
+    if any(token in blob for token in ("دوار", "roundabout")):
+        return "roundabout"
+    if any(token in blob for token in ("مزدوج", "جزيرة", "divided")):
+        return "divided"
+    if any(token in blob for token in ("تقاطع", "فرعي", "رئيسي", "t_junction", "cross")):
+        return "junction"
+    return "single"
+
+
+def _kroky_vehicle_svg(index: int, x: float, y: float, angle: float, vehicle: dict[str, Any]) -> str:
+    plate = esc(vehicle.get("plate") or vehicle.get("plate_no") or vehicle.get("رقم اللوحة") or "بدون لوحة")
+    kind = esc(vehicle.get("vehicle_type") or vehicle.get("نوع المركبة") or f"المركبة {index}")
+    number = to_arabic_digits(index)
+    card_x = 18 if index == 1 else 742
+    card_y = 78 if index == 1 else 430
+    return (
+        f'<g transform="translate({x} {y}) rotate({angle})">'
+        '<rect x="-34" y="-16" width="68" height="32" rx="8" fill="#1e3a5f" stroke="#0f172a" stroke-width="1.4"/>'
+        '<rect x="-18" y="-12" width="16" height="24" rx="2" fill="#dbeafe"/>'
+        '<rect x="8" y="-12" width="14" height="24" rx="2" fill="#bfdbfe"/>'
+        '<rect x="-30" y="-20" width="12" height="6" rx="1.5" fill="#111827"/>'
+        '<rect x="18" y="-20" width="12" height="6" rx="1.5" fill="#111827"/>'
+        '<rect x="-30" y="14" width="12" height="6" rx="1.5" fill="#111827"/>'
+        '<rect x="18" y="14" width="12" height="6" rx="1.5" fill="#111827"/>'
+        f'<text x="0" y="5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">{number}</text>'
+        "</g>"
+        f'<polygon points="{x + 46},{y} {x + 34},{y - 6} {x + 34},{y + 6}" fill="#0f172a" transform="rotate({angle} {x} {y})"/>'
+        f'<rect x="{card_x}" y="{card_y}" width="160" height="46" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>'
+        f'<text x="{card_x + 80}" y="{card_y + 18}" text-anchor="middle" font-size="12" font-weight="700">المركبة ({number}) — {kind}</text>'
+        f'<text x="{card_x + 80}" y="{card_y + 36}" text-anchor="middle" font-size="12">اللوحة {plate}</text>'
+    )
+
+
+def _kroky_road_svg(kind: str) -> str:
+    asphalt = "#E2E8F0"
+    curb = "#64748b"
+    if kind == "roundabout":
+        return (
+            f'<circle cx="460" cy="300" r="168" fill="{asphalt}" stroke="{curb}" stroke-width="8"/>'
+            '<circle cx="460" cy="300" r="62" fill="#f8fafc" stroke="#94a3b8" stroke-width="3"/>'
+            f'<rect x="430" y="40" width="60" height="120" fill="{asphalt}" stroke="{curb}" stroke-width="4"/>'
+            f'<rect x="430" y="440" width="60" height="120" fill="{asphalt}" stroke="{curb}" stroke-width="4"/>'
+            f'<rect x="160" y="270" width="140" height="60" fill="{asphalt}" stroke="{curb}" stroke-width="4"/>'
+            f'<rect x="620" y="270" width="140" height="60" fill="{asphalt}" stroke="{curb}" stroke-width="4"/>'
+            '<circle cx="460" cy="300" r="118" fill="none" stroke="#ffffff" stroke-width="2" stroke-dasharray="14 10"/>'
+        )
+    if kind == "divided":
+        return (
+            f'<rect x="70" y="210" width="780" height="180" fill="{asphalt}" stroke="{curb}" stroke-width="6"/>'
+            '<rect x="70" y="286" width="780" height="28" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1.5"/>'
+            '<line x1="80" y1="248" x2="840" y2="248" stroke="#ffffff" stroke-width="3" stroke-dasharray="22 14"/>'
+            '<line x1="80" y1="352" x2="840" y2="352" stroke="#ffffff" stroke-width="3" stroke-dasharray="22 14"/>'
+            '<line x1="250" y1="214" x2="250" y2="282" stroke="#ffffff" stroke-width="4"/>'
+        )
+    if kind == "junction":
+        return (
+            f'<rect x="70" y="230" width="780" height="150" fill="{asphalt}" stroke="{curb}" stroke-width="6"/>'
+            f'<rect x="390" y="70" width="140" height="460" fill="{asphalt}" stroke="{curb}" stroke-width="6"/>'
+            '<line x1="80" y1="305" x2="380" y2="305" stroke="#ffffff" stroke-width="3" stroke-dasharray="20 12"/>'
+            '<line x1="540" y1="305" x2="840" y2="305" stroke="#ffffff" stroke-width="3" stroke-dasharray="20 12"/>'
+            '<line x1="460" y1="80" x2="460" y2="220" stroke="#ffffff" stroke-width="3" stroke-dasharray="18 12"/>'
+            '<line x1="392" y1="228" x2="528" y2="228" stroke="#ffffff" stroke-width="5"/>'
+            '<text x="460" y="58" text-anchor="middle" font-size="13">طريق فرعي</text>'
+            '<text x="150" y="220" text-anchor="middle" font-size="13">طريق رئيسي</text>'
+        )
+    return (
+        f'<rect x="70" y="200" width="780" height="200" fill="{asphalt}" stroke="{curb}" stroke-width="6"/>'
+        '<line x1="80" y1="300" x2="840" y2="300" stroke="#ffffff" stroke-width="3" stroke-dasharray="22 14"/>'
+        '<line x1="250" y1="204" x2="250" y2="396" stroke="#ffffff" stroke-width="4"/>'
+    )
+
+
 def build_kroky_svg(case: dict[str, Any]) -> str:
     sketch = case.get("sketch") or {}
     report = case.get("report") or {}
     vehicles = [row for row in (case.get("vehicles") or []) if isinstance(row, dict)]
     road = esc(sketch.get("road_name") or report.get("road_name") or report.get("location") or "موقع الحادث")
-    cards = []
-    for index, vehicle in enumerate(vehicles[:4]):
-        x = 70 + (index % 2) * 250
-        y = 150 + (index // 2) * 120
-        plate = esc(vehicle.get("plate") or "بدون لوحة")
-        kind = esc(vehicle.get("vehicle_type") or f"المركبة {index + 1}")
-        cards.append(
-            f'<rect x="{x}" y="{y}" width="150" height="70" rx="8" fill="#f8fafc" stroke="#111" stroke-width="2"/>'
-            f'<text x="{x + 75}" y="{y + 30}" text-anchor="middle" font-size="14" font-weight="700">{kind}</text>'
-            f'<text x="{x + 75}" y="{y + 52}" text-anchor="middle" font-size="13">{plate}</text>'
-        )
-    if not cards:
-        cards.append('<text x="320" y="220" text-anchor="middle" font-size="16">تُثبت مواقع المركبات وفق المعاينة</text>')
+    kind = _kroky_road_kind(case)
+    first = vehicles[0] if vehicles else {}
+    second = vehicles[1] if len(vehicles) > 1 else {}
+    impact_x, impact_y = (460, 300) if kind != "single" else (470, 300)
+    legend = "مفتاح الدلالات: (١) المركبة الأولى — (٢) المركبة الثانية — ✦ نقطة الالتقاء — ↑ اتجاه السير قبل الحادث"
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" role="img" aria-label="الرسم الكروكي" font-family="Noto Naskh Arabic, Traditional Arabic, Simplified Arabic, serif">'
-        '<rect x="8" y="8" width="624" height="404" fill="#ffffff" stroke="#111" stroke-width="2"/>'
-        '<rect x="40" y="70" width="560" height="280" fill="#e5e7eb" stroke="#111" stroke-width="2"/>'
-        '<line x1="40" y1="210" x2="600" y2="210" stroke="#111" stroke-width="2" stroke-dasharray="16 12"/>'
-        f'<text x="320" y="48" text-anchor="middle" font-size="18" font-weight="700">{road}</text>'
-        '<circle cx="320" cy="210" r="10" fill="#b91c1c"/>'
-        '<text x="320" y="250" text-anchor="middle" font-size="13">نقطة الاصطدام</text>'
-        + "".join(cards)
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 620" width="100%" height="100%" role="img" aria-label="الرسم الكروكي الهندسي" font-family="Noto Naskh Arabic, Traditional Arabic, Simplified Arabic, serif">'
+        '<rect x="0" y="0" width="920" height="620" fill="#ffffff"/>'
+        f'<text x="460" y="32" text-anchor="middle" font-size="18" font-weight="700">{road}</text>'
+        + _kroky_road_svg(kind)
+        + _kroky_vehicle_svg(1, impact_x - 92, impact_y + 8, 8, first)
+        + _kroky_vehicle_svg(2, impact_x + 96, impact_y - 10, 188, second)
+        + f'<polygon points="{impact_x},{impact_y - 16} {impact_x + 5},{impact_y - 5} {impact_x + 16},{impact_y - 5} {impact_x + 7},{impact_y + 2} {impact_x + 11},{impact_y + 14} {impact_x},{impact_y + 7} {impact_x - 11},{impact_y + 14} {impact_x - 7},{impact_y + 2} {impact_x - 16},{impact_y - 5} {impact_x - 5},{impact_y - 5}" fill="#b45309" stroke="#7c2d12" stroke-width="1"/>'
+        + '<text x="868" y="36" text-anchor="middle" font-size="14" font-weight="700">شمال ↑</text>'
+        + f'<text x="460" y="598" text-anchor="middle" font-size="13">{esc(legend)}</text>'
         + "</svg>"
     )
 

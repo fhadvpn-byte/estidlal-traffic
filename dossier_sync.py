@@ -501,6 +501,18 @@ def load_dossier_into_session(payload: dict[str, Any] | None) -> None:
     sketch_svg = as_text(sketch.get("svg_markup"))
     if "<svg" in sketch_svg.lower():
         ss["sketch_svg"] = sketch_svg
+    scene = sketch.get("kroky_scene_json")
+    if isinstance(scene, str) and scene.strip():
+        try:
+            import json
+
+            scene = json.loads(scene)
+        except Exception:
+            scene = {}
+    if isinstance(scene, dict) and scene:
+        ss["kroky_scene_json"] = scene
+        ss["_saved_asphalt_state"] = dict(scene)
+        ss["saved_asphalt_state"] = dict(scene)
     if data.get("interrogations") is not None:
         ss["est_interrogations"] = data.get("interrogations") or []
     if data.get("declarations") is not None:

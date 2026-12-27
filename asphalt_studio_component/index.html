@@ -207,7 +207,7 @@
                 <button class="t-btn" onclick="scaleSelectedItem(1.15)">➕ تكبير</button>
                 <button class="t-btn" onclick="scaleSelectedItem(0.87)">➖ تصغير</button>
                 <button class="t-btn" onclick="stretchGrassAsSideStrip()">↔️ تمديد كشريط جانبي</button>
-                <button class="t-btn commit" onclick="commitToStreamlit(true)">✅ اعتماد الكروكي في التقرير</button>
+                <button class="t-btn commit" onclick="commitToStreamlit(false)">✅ اعتماد الكروكي في التقرير</button>
             </div>
         </div>
         <div class="toolbar-row">
@@ -4275,8 +4275,13 @@
             }
         }
     });
+    let autoCommitTimer = null;
     function scheduleAutoCommit() {
         markDirty();
+        if (autoCommitTimer) clearTimeout(autoCommitTimer);
+        autoCommitTimer = setTimeout(function() {
+            commitToStreamlit(true);
+        }, 700);
     }
     function sendToStreamlit(type, extra) {
         window.parent.postMessage(
@@ -4319,13 +4324,15 @@
             stEl.style.color = "#fbbf24";
         }
     }
-    window.commitToStreamlit = function() {
+    window.commitToStreamlit = function(auto) {
         renderAll(true);
         const pngDataUrl = canvas.toDataURL("image/png", 1.0);
         renderAll(false);
         const stEl = document.getElementById("saveStatus");
         if (stEl) {
-            stEl.textContent = "✅ تم اعتماد وإرسال الكروكي إلى صفحة التقرير A4";
+            stEl.textContent = auto
+                ? "✅ حُفظ الرسم الكروكي تلقائياً"
+                : "✅ تم اعتماد وإرسال الكروكي إلى صفحة التقرير A4";
             stEl.style.color = "#34d399";
         }
         persistEditor();
@@ -4333,7 +4340,8 @@
             value: {
                 image: pngDataUrl,
                 state: captureEditorState(),
-                ts: Date.now()
+                ts: Date.now(),
+                auto: !!auto
             }
         });
     };

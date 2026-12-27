@@ -59,8 +59,6 @@ def _sketch_uri() -> str:
         "sketch_data_url",
         "uploaded_sketch_data_url",
         "external_sketch_data_url",
-        "aerial_sketch_data_url",
-        "aerial_data_url",
     ):
         value = str(st.session_state.get(key) or "").strip()
         if value.startswith("data:image"):
@@ -392,6 +390,10 @@ def build_case_from_session() -> dict[str, Any]:
         "sketch": {
             "image_data_uri": _sketch_uri(),
             "svg_markup": _sketch_svg(),
+            "kroky_scene_json": st.session_state.get("kroky_scene_json")
+            or st.session_state.get("_saved_asphalt_state")
+            or st.session_state.get("saved_asphalt_state")
+            or {},
             "legend_keys": _legend_keys(),
             "latitude": str(st.session_state.get("est_latitude") or ""),
             "longitude": str(st.session_state.get("est_longitude") or ""),

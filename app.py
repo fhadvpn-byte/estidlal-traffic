@@ -6427,6 +6427,202 @@ def _flush_page1_editors_to_session() -> None:
 # === تذكّر/استرجاع الكروكي والجوي (قبل مسارات الحفظ — Top-level) ===
 SKETCH_DATA_URL_KEY = "sketch_data_url"
 SKETCH_URI_PATH = SAVED_IMAGES_DIR / "adopted_sketch_uri.txt"
+SKETCH_SVG_PATH = SAVED_IMAGES_DIR / "adopted_sketch.svg"
+SKETCH_SCENE_PATH = SAVED_IMAGES_DIR / "adopted_sketch_scene.json"
+
+
+def _sketch_store_paths():
+    folder = SAVED_IMAGES_DIR
+    return (
+        folder / "adopted_sketch_uri.txt",
+        folder / "adopted_sketch.svg",
+        folder / "adopted_sketch_scene.json",
+    )
+
+
+def _active_draft_key() -> str:
+    dept = str(st.session_state.get("active_dept_id") or "ardah").strip() or "ardah"
+    cid = str(st.session_state.get("browser_cid") or get_browser_cid() or "local").strip() or "local"
+    return f"{dept}:{cid}"
+
+
+def _scene_json_text(scene) -> str:
+    if isinstance(scene, str):
+        return scene.strip()
+    if isinstance(scene, dict) and scene:
+        try:
+            return json.dumps(scene, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return ""
+    return ""
+
+
+def _parse_scene(raw):
+    if isinstance(raw, dict):
+        return dict(raw)
+    text = str(raw or "").strip()
+    if not text:
+        return {}
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def persist_kroky_media(image: str = "", svg: str = "", scene=None, case_id=None) -> None:
+    """احفظ الكروكي في الجلسة والقرص ومسودة قاعدة البيانات والملف النشط."""
+    image = str(image or st.session_state.get("sketch_data_url") or "").strip()
+    svg = str(svg or st.session_state.get("sketch_svg") or "").strip()
+    scene_obj = scene if scene is not None else (
+        st.session_state.get("kroky_scene_json")
+        or st.session_state.get("_saved_asphalt_state")
+        or st.session_state.get("saved_asphalt_state")
+        or {}
+    )
+    scene_text = _scene_json_text(scene_obj)
+    if image.startswith("data:image/"):
+        st.session_state["sketch_data_url"] = image
+        st.session_state[SKETCH_DATA_URL_KEY] = image
+    if "<svg" in svg.lower():
+        st.session_state["sketch_svg"] = svg
+    if isinstance(scene_obj, dict) and scene_obj:
+        st.session_state["kroky_scene_json"] = dict(scene_obj)
+        st.session_state["_saved_asphalt_state"] = dict(scene_obj)
+        st.session_state["saved_asphalt_state"] = dict(scene_obj)
+    uri_path, svg_path, scene_path = _sketch_store_paths()
+    try:
+        SAVED_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
+        if image.startswith("data:image/"):
+            uri_path.write_text(image, encoding="utf-8")
+        if "<svg" in svg.lower():
+            svg_path.write_text(svg, encoding="utf-8")
+        if scene_text:
+            scene_path.write_text(scene_text, encoding="utf-8")
+    except OSError:
+        pass
+    resolved_id = case_id or st.session_state.get("active_record_id") or st.session_state.get("est_case_id")
+    try:
+        resolved_id = int(resolved_id) if resolved_id else None
+    except (TypeError, ValueError):
+        resolved_id = None
+    try:
+        from database import remember_session_case, save_active_draft, get_case, persist_sketch_copy, save_case
+
+        save_active_draft(
+            _active_draft_key(),
+            case_id=resolved_id,
+            sketch_data_url=image if image.startswith("data:image/") else "",
+            sketch_svg=svg if "<svg" in svg.lower() else "",
+            kroky_scene_json=scene_text,
+        )
+        sid = str(st.session_state.get("_session_sid") or "").strip()
+        if sid and resolved_id:
+            remember_session_case(sid, resolved_id)
+        if resolved_id:
+            payload = get_case(resolved_id) or {}
+            sketch = dict(payload.get("sketch") or {})
+            if image.startswith("data:image/"):
+                sketch["image_data_uri"] = image
+            if "<svg" in svg.lower():
+                sketch["svg_markup"] = svg
+            if scene_text:
+                sketch["kroky_scene_json"] = scene_text
+            payload["sketch"] = sketch
+            save_case(persist_sketch_copy(payload), resolved_id)
+    except Exception:
+        pass
+    if resolved_id:
+        try:
+            current = {str(key): str(value) for key, value in dict(st.query_params).items()}
+            if current.get("case_id") != str(resolved_id):
+                st.query_params["case_id"] = str(resolved_id)
+        except Exception:
+            pass
+
+
+def hydrate_active_kroky() -> None:
+    """أعد الكروكي بعد تحديث المتصفح قبل رسم التبويبات ومعاينة الطباعة."""
+    image = str(st.session_state.get("sketch_data_url") or "").strip()
+    svg = str(st.session_state.get("sketch_svg") or "").strip()
+    scene = _parse_scene(st.session_state.get("kroky_scene_json") or st.session_state.get("_saved_asphalt_state"))
+    try:
+        draft_path = get_draft_file_path()
+        if draft_path and os.path.exists(draft_path):
+            with open(draft_path, "r", encoding="utf-8") as draft_file:
+                draft_data = json.load(draft_file)
+            if isinstance(draft_data, dict):
+                if not image.startswith("data:image/"):
+                    image = str(draft_data.get("sketch_data_url") or "").strip()
+                if "<svg" not in svg.lower():
+                    svg = str(draft_data.get("sketch_svg") or "").strip()
+                if not scene:
+                    scene = _parse_scene(draft_data.get("kroky_scene_json") or draft_data.get("kroky_state") or draft_data.get("saved_asphalt_state"))
+    except Exception:
+        pass
+    uri_path, svg_path, scene_path = _sketch_store_paths()
+    if not image.startswith("data:image/") and uri_path.is_file():
+        try:
+            image = uri_path.read_text(encoding="utf-8").strip()
+        except OSError:
+            image = ""
+    if "<svg" not in svg.lower() and svg_path.is_file():
+        try:
+            svg = svg_path.read_text(encoding="utf-8").strip()
+        except OSError:
+            svg = ""
+    if not scene and scene_path.is_file():
+        try:
+            scene = _parse_scene(scene_path.read_text(encoding="utf-8"))
+        except OSError:
+            scene = {}
+    case_id = st.session_state.get("active_record_id") or st.session_state.get("est_case_id")
+    if not case_id:
+        try:
+            case_id = str(st.query_params.get("case_id") or "").strip()
+        except Exception:
+            case_id = ""
+    if not case_id:
+        try:
+            from database import session_last_case_id
+
+            case_id = session_last_case_id(str(st.session_state.get("_session_sid") or st.query_params.get("s") or ""))
+        except Exception:
+            case_id = None
+    try:
+        from database import get_active_draft, get_case, restore_sketch_copy
+
+        draft = get_active_draft(_active_draft_key()) or {}
+        if not case_id and draft.get("case_id"):
+            case_id = draft.get("case_id")
+        if not image.startswith("data:image/"):
+            image = str(draft.get("sketch_data_url") or "").strip()
+        if "<svg" not in svg.lower():
+            svg = str(draft.get("sketch_svg") or "").strip()
+        if not scene:
+            scene = _parse_scene(draft.get("kroky_scene_json"))
+        if case_id:
+            payload = restore_sketch_copy(get_case(int(case_id)) or {})
+            sketch = payload.get("sketch") or {}
+            if not image.startswith("data:image/"):
+                image = str(sketch.get("image_data_uri") or "").strip()
+            if "<svg" not in svg.lower():
+                svg = str(sketch.get("svg_markup") or "").strip()
+            if not scene:
+                scene = _parse_scene(sketch.get("kroky_scene_json"))
+            st.session_state["est_case_id"] = int(case_id)
+            st.session_state["active_record_id"] = int(case_id)
+    except Exception:
+        pass
+    if image.startswith("data:image/"):
+        st.session_state["sketch_data_url"] = image
+    if "<svg" in svg.lower():
+        st.session_state["sketch_svg"] = svg
+    if scene:
+        st.session_state["kroky_scene_json"] = dict(scene)
+        if not isinstance(st.session_state.get("_saved_asphalt_state"), dict) or not st.session_state.get("_saved_asphalt_state"):
+            st.session_state["_saved_asphalt_state"] = dict(scene)
+            st.session_state["saved_asphalt_state"] = dict(scene)
 AERIAL_DATA_URL_KEY = "aerial_sketch_data_url"
 AERIAL_URI_PATH = SAVED_IMAGES_DIR / "adopted_aerial_uri.txt"
 AERIAL_STATE_PATH = SAVED_IMAGES_DIR / "adopted_aerial_state.json"
@@ -6441,24 +6637,22 @@ def _remember_sketch_data_url(data_uri: str, state_key: str = SKETCH_DATA_URL_KE
         return
     st.session_state[state_key] = image
     st.session_state[SKETCH_DATA_URL_KEY] = image
-    try:
-        SAVED_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
-        SKETCH_URI_PATH.write_text(image, encoding="utf-8")
-    except OSError:
-        pass
+    persist_kroky_media(image=image)
 
 def _load_remembered_sketch():
     current = str(st.session_state.get(SKETCH_DATA_URL_KEY) or "").strip()
     if current.startswith("data:image/"):
         return
     stored = ""
-    if SKETCH_URI_PATH.is_file():
+    uri_path, _svg_path, _scene_path = _sketch_store_paths()
+    if uri_path.is_file():
         try:
-            stored = SKETCH_URI_PATH.read_text(encoding="utf-8").strip()
+            stored = uri_path.read_text(encoding="utf-8").strip()
         except OSError:
             stored = ""
     if stored.startswith("data:image/"):
         st.session_state[SKETCH_DATA_URL_KEY] = stored
+        hydrate_active_kroky()
         return
     try:
         from database import get_case, restore_sketch_copy
@@ -6477,15 +6671,28 @@ def _load_remembered_sketch():
 
 
 def _clear_remembered_sketch():
-    for key in (SKETCH_DATA_URL_KEY, "_saved_asphalt_state", "saved_asphalt_state", "_last_sketch_commit_ts"):
+    for key in (
+        SKETCH_DATA_URL_KEY,
+        "sketch_svg",
+        "kroky_scene_json",
+        "kroky_state",
+        "_saved_asphalt_state",
+        "saved_asphalt_state",
+        "_last_sketch_commit_ts",
+    ):
         st.session_state.pop(key, None)
+    uri_path, svg_path, scene_path = _sketch_store_paths()
     try:
-        if SKETCH_URI_PATH.is_file():
-            SKETCH_URI_PATH.unlink()
-        adopted_png = SAVED_IMAGES_DIR / "adopted_sketch.png"
-        if adopted_png.is_file():
-            adopted_png.unlink()
+        for path in (uri_path, svg_path, scene_path, SAVED_IMAGES_DIR / "adopted_sketch.png"):
+            if path.is_file():
+                path.unlink()
     except OSError:
+        pass
+    try:
+        from database import clear_active_draft
+
+        clear_active_draft(_active_draft_key())
+    except Exception:
         pass
 
 
@@ -6653,9 +6860,20 @@ def save_current_work():
         "analysis_api_key",
     ):
         data_to_save.pop(secret_key_name, None)
-    # DataURL الضخم خارج JSON؛ الملفات الدائمة + الخزنة الكاملة تحتفظ به دون مسحه من الجلسة
-    data_to_save.pop("aerial_sketch_data_url", None)
-    data_to_save.pop("sketch_data_url", None)
+    sketch_img_now = str(st.session_state.get("sketch_data_url") or "").strip()
+    sketch_svg_now = str(st.session_state.get("sketch_svg") or "").strip()
+    scene_now = st.session_state.get("kroky_scene_json") or st.session_state.get("_saved_asphalt_state") or {}
+    if sketch_img_now.startswith("data:image/"):
+        try:
+            from database import _compress_data_uri
+            data_to_save["sketch_data_url"] = _compress_data_uri(sketch_img_now)
+        except Exception:
+            data_to_save["sketch_data_url"] = sketch_img_now
+    if "<svg" in sketch_svg_now.lower():
+        data_to_save["sketch_svg"] = sketch_svg_now
+    if scene_now:
+        data_to_save["kroky_scene_json"] = scene_now
+        data_to_save["kroky_state"] = scene_now
     ensure_core_accident_fields_from_vault()
     page1_payload = _filter_loaded_mapping(export_page1_payload())
     data_to_save["page1_data"] = page1_payload
@@ -6686,7 +6904,11 @@ def save_current_work():
         data_to_save["satellite_img_b64"] = False
     sketch_img = str(st.session_state.get("sketch_data_url") or "")
     if sketch_img.startswith("data:image/"):
-        _remember_sketch_data_url(sketch_img, "sketch_data_url")
+        persist_kroky_media(
+            image=sketch_img,
+            svg=str(st.session_state.get("sketch_svg") or ""),
+            scene=st.session_state.get("kroky_scene_json") or st.session_state.get("_saved_asphalt_state"),
+        )
         data_to_save["has_sketch_image"] = True
     else:
         data_to_save["has_sketch_image"] = False
@@ -9033,11 +9255,17 @@ def _set_short_session_query(sid: str) -> None:
         current = {str(key): str(value) for key, value in dict(st.query_params).items()}
     except Exception:
         current = {}
-    if current == {"s": token}:
+    case_id = str(current.get("case_id") or st.session_state.get("active_record_id") or st.session_state.get("est_case_id") or "").strip()
+    wanted = {"s": token}
+    if case_id:
+        wanted["case_id"] = case_id
+    if current == wanted:
         return
     try:
         st.query_params.clear()
         st.query_params["s"] = token
+        if case_id:
+            st.query_params["case_id"] = case_id
     except Exception:
         pass
 
@@ -9353,6 +9581,10 @@ except Exception:
 import estidlal_persistence as _bayyinah_persist
 _bayyinah_persist.set_active_dept(_active_login_dept)
 _bayyinah_persist.activate(__file__)
+try:
+    hydrate_active_kroky()
+except Exception:
+    pass
 # === BAYYINAH_PERSIST_HOOK_END ===
 
 # === PERSISTENT_AUTOSAVE_START ===
@@ -10469,6 +10701,10 @@ st.markdown("""
 """, unsafe_allow_html=True)
 init_and_load_state()
 init_and_restore_page1_state()
+try:
+    hydrate_active_kroky()
+except Exception:
+    pass
 _maybe_seed_araq_accident_once()
 _maybe_apply_araq_speed_rule()
 _hold_tab_fields_across_pages()
@@ -12855,30 +13091,38 @@ def _accept_asphalt_commit(sketch_image_state_key: str, default_loc: str):
         key="bayyinah_asphalt_studio_v2",
         default=None,
     )
-    if isinstance(result, dict) and result.get("image"):
+    if isinstance(result, dict) and (result.get("image") or result.get("state")):
         last_ts = st.session_state.get("_last_sketch_commit_ts")
         if result.get("ts") != last_ts:
             st.session_state["_last_sketch_commit_ts"] = result.get("ts")
-            _store_committed_sketch(result["image"], sketch_image_state_key)
+            if result.get("image"):
+                _store_committed_sketch(result["image"], sketch_image_state_key)
             committed_state = result.get("state") if isinstance(result.get("state"), dict) else {}
             if committed_state.get("fallMeters") is None and isinstance(saved_state, dict) and saved_state.get("fallMeters") is not None:
                 committed_state["fallMeters"] = saved_state.get("fallMeters")
             st.session_state["_saved_asphalt_state"] = committed_state
             st.session_state["saved_asphalt_state"] = committed_state
+            st.session_state["kroky_scene_json"] = committed_state
+            persist_kroky_media(
+                image=str(result.get("image") or st.session_state.get("sketch_data_url") or ""),
+                svg=str(st.session_state.get("sketch_svg") or ""),
+                scene=committed_state,
+            )
             try:
                 _sync_sketch_legend_from_asphalt_items(committed_state, key_prefix="legend_key_")
             except Exception:
                 pass
-            try:
-                import estidlal_persistence as _bp
-                _bp.save_full_workspace(reason="sketch_commit")
-            except Exception:
-                pass
-            try:
-                commit_and_save_dossier("tab2_sketch", persist_db=True)
-            except Exception:
-                pass
-            st.toast("✅ تم اعتماد الكروكي في تقرير A4 بنجاح!")
+            if not result.get("auto"):
+                try:
+                    import estidlal_persistence as _bp
+                    _bp.save_full_workspace(reason="sketch_commit")
+                except Exception:
+                    pass
+                try:
+                    commit_and_save_dossier("tab2_sketch", persist_db=True)
+                except Exception:
+                    pass
+                st.toast("✅ تم اعتماد الكروكي في تقرير A4 بنجاح!")
 
 def _normalize_satellite_state(raw_state):
     state = dict(raw_state) if isinstance(raw_state, dict) else {}
