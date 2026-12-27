@@ -1073,6 +1073,9 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
             )
         )
     how_occurred = dedupe_prose(opinion.get("how_occurred") or "")
+    how_occurred = how_occurred.replace("على طريق / موقع", "على").replace("وفي المقابل / المسار الآخر", "بينما")
+    how_occurred = re.sub(r"وبصحبته\s*\(\d+\)\s*من المرافقين[^،.]*", "", how_occurred)
+    how_occurred = prose_piece(how_occurred)
     if how_occurred and how_occurred in {causes, inspection_notes, narrative}:
         how_occurred = ""
     if how_occurred and not accident_involves_stray_animal(case):

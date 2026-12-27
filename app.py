@@ -7425,14 +7425,7 @@ def _seed_araq_accident_memory() -> None:
     hijri = "1448/06/20"
     acc_time = "08:00 م"
     cause = "عدم إعطاء الأفضلية للمركبات القادمة من طريق رئيسة في حالة تقاطعها مع طريق فرعية"
-    how = (
-        "على (طريق عرق)، أثناء سير المركبة الأولى (بكب غمارتين 2008) بقيادة / يحي محمد علي خبراني، "
-        "وفي المقابل / المسار الآخر تسير المركبة الثانية (بكب غمارتين 2014) بقيادة / ابراهيم عبده بن محمد سفياني. "
-        "وبسبب (عدم إعطاء الأفضلية) من قبل قائد المركبة الأولى، وعدم سيطرة قائد المركبة الثانية على مركبته "
-        "وفق السرعة النظامية وظروف الطريق بما يحقق السلامة العامة لمستخدمي الطريق، نتج عن ذلك تصادم بين "
-        "المركبتين وجهاً لوجه. وبعد التصادم استمرت حركة المركبات وفق قوة الارتطام ثم استقرت في مواضعها "
-        "النهائية الموضحة في الرسم الكروكي المرفق."
-    )
+    how = ""
     p1_reasons = "\n".join((
         "المادة (50) من نظام المرور.",
         "المادة (50) والفقرة (50/4/10) والفقرة (16) جدول (4).",
@@ -7568,7 +7561,11 @@ def _seed_araq_accident_memory() -> None:
         "p1_acc_injuries", "p1_acc_deaths", "p1_parties_count", "p1_parties_records", "p1_vehicles_records",
     ):
         vault[key] = _clone_page1_value(st.session_state.get(key))
-    _write_tab3_saved_text("technical_description", how, mark_manual=True)
+    _write_tab3_saved_text("technical_description", how, mark_manual=False)
+    try:
+        apply_full_accident_narrative(force=True, selected_article_ids=list(article_ids))
+    except Exception:
+        pass
     _write_tab3_saved_text("p1_reasons", p1_reasons, mark_manual=True)
     _write_tab3_saved_text("p2_reasons", p2_reasons, mark_manual=True)
     _write_araq_speed_defaults()
@@ -10002,6 +9999,40 @@ st.markdown("""
         -webkit-text-fill-color: #ffffff !important;
         font-weight: 800 !important;
     }
+    .st-key-est_show_investigator [data-testid="stCheckbox"] label,
+    .st-key-est_show_unit_head [data-testid="stCheckbox"] label,
+    .st-key-est_show_director [data-testid="stCheckbox"] label,
+    .st-key-est_show_investigator [data-testid="stCheckbox"] label:has(input:checked),
+    .st-key-est_show_unit_head [data-testid="stCheckbox"] label:has(input:checked),
+    .st-key-est_show_director [data-testid="stCheckbox"] label:has(input:checked) {
+        background: #FFFFFF !important;
+        background-color: #FFFFFF !important;
+        border: 1.5px solid #0F2537 !important;
+        color: #000000 !important;
+    }
+    .st-key-est_show_investigator [data-testid="stCheckbox"] label *,
+    .st-key-est_show_unit_head [data-testid="stCheckbox"] label *,
+    .st-key-est_show_director [data-testid="stCheckbox"] label *,
+    .st-key-est_show_investigator [data-testid="stCheckbox"] label:has(input:checked) *,
+    .st-key-est_show_unit_head [data-testid="stCheckbox"] label:has(input:checked) *,
+    .st-key-est_show_director [data-testid="stCheckbox"] label:has(input:checked) *,
+    .st-key-est_show_investigator [data-testid="stCheckbox"] [aria-checked="true"],
+    .st-key-est_show_unit_head [data-testid="stCheckbox"] [aria-checked="true"],
+    .st-key-est_show_director [data-testid="stCheckbox"] [aria-checked="true"],
+    .st-key-est_show_investigator [data-testid="stCheckbox"] [aria-checked="true"] *,
+    .st-key-est_show_unit_head [data-testid="stCheckbox"] [aria-checked="true"] *,
+    .st-key-est_show_director [data-testid="stCheckbox"] [aria-checked="true"] * {
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
+        font-weight: 700 !important;
+    }
+    .st-key-est_show_investigator [data-testid="stCheckbox"] [aria-checked="true"],
+    .st-key-est_show_unit_head [data-testid="stCheckbox"] [aria-checked="true"],
+    .st-key-est_show_director [data-testid="stCheckbox"] [aria-checked="true"] {
+        background: #FFFFFF !important;
+        background-color: #FFFFFF !important;
+        border: 1.5px solid #0F2537 !important;
+    }
     [data-testid="stFileUploaderDropzone"] {
         background: #ffffff !important;
         border: 1.5px dashed #94A3B8 !important;
@@ -10805,6 +10836,7 @@ def _scrub_regulation_phrasing(text: str) -> str:
 # عبارات فعلية جازمة لبنود المحرك (بلا تخيير بـ«أو»)
 _ARTICLE_NARRATIVE_ACTIONS = {
     "art_8_c": "عدم وجود تأمين سارٍ يغطي المسؤولية المدنية للمركبة وقت الحادث",
+    "art_50_sub_to_main": "عدم إعطاء أفضلية المرور للمركبات القادمة من طريق رئيسة عند تقاطعها مع طريق فرعية",
     "art_28": "نقله أحمالاً مخالفة للأوزان والأبعاد مع عدم تغطية الحمولة المنقولة وتثبيتها وفق قواعد السلامة",
     "art_32": "قيادته المركبة قبل الحصول على رخصة القيادة اللازمة نظاماً",
     "art_77": "سماح مالك المركبة والمسؤول عنها لشخص غير حاصل على رخصة القيادة بقيادتها",
@@ -10911,11 +10943,12 @@ def _describe_party_vehicle_intro(party_index: int, *, counterpart: bool = False
         who = f"عابر الطريق (المشاة) / {name}" if name else "عابر الطريق (المشاة)"
         return (("وفي المقابل يتواجد " if counterpart else "يتواجد ") + who)
     veh = _vehicle_for_party_index(party_index, parties)
-    vtype = str(veh.get("نوع المركبة") or "").strip() or "مركبة"
+    vtype = re.sub(r"[()]", " ", str(veh.get("نوع المركبة") or "")).strip()
+    vtype = re.sub(r"\s+", " ", vtype) or "مركبة"
     ord_ar = _narrative_ordinal_ar(party_index)
-    lead = "وفي المقابل / المسار الآخر تسير" if counterpart else "أثناء سير"
+    lead = "بينما تسير" if counterpart else "أثناء سير"
     driver = f"بقيادة / {name}" if name else "بقيادة قائدها"
-    clause = f"{lead} المركبة {ord_ar} ({vtype}) {driver}"
+    clause = f"{lead} المركبة {ord_ar} {vtype} {driver}"
     comps = []
     for companion in parties:
         if not isinstance(companion, dict) or companion is party:
@@ -10925,9 +10958,9 @@ def _describe_party_vehicle_intro(party_index: int, *, counterpart: bool = False
         if _lookup_companion_vehicle_ordinal(companion, parties) != int(party_index):
             continue
         companion_name = str(companion.get("الاسم") or "").strip()
-        comps.append(companion_name or "مرافق")
+        comps.append(f"المرافق / {companion_name}" if companion_name else "المرافق")
     if comps:
-        clause += f"، وبصحبته ({len(comps)}) من المرافقين في المركبة {ord_ar}"
+        clause += "، وبرفقته " + "، و".join(comps)
     return clause
 
 def _article_action_phrase(article: dict) -> str:
@@ -10977,20 +11010,25 @@ def _collision_phrase() -> str:
 
 
 
+_MANEUVER_ALIASES = {
+    "تصادم أمامي / وجهاً لوجه": "تصادم أمامي وجهاً لوجه",
+    "دوران للخلف (يوتيرن)": "دوران للخلف",
+}
+
+
 def _narrative_quick_options_from_session() -> dict:
-    """خيارات سريعة فوق كيفية الوقوع + أي بيانات متاحة من الكروكي."""
-    direction = str(
-        st.session_state.get("narrative_travel_direction")
-        or st.session_state.get("sketch_travel_direction")
-        or st.session_state.get("p1_travel_direction")
-        or ""
-    ).strip()
+    """خيارات سريعة فوق كيفية الوقوع، مع تجاهل قيم البوصلة والسبب الخام."""
+    direction = str(st.session_state.get("narrative_travel_direction") or "").strip()
+    if direction not in TRAVEL_DIRECTION_OPTIONS:
+        direction = ""
     maneuver = str(
         st.session_state.get("narrative_maneuver_type")
         or st.session_state.get("sketch_maneuver_type")
-        or st.session_state.get("p1_acc_cause")
         or ""
     ).strip()
+    maneuver = _MANEUVER_ALIASES.get(maneuver, maneuver)
+    if maneuver not in MANEUVER_OPTIONS:
+        maneuver = ""
     impact = str(
         st.session_state.get("narrative_impact_point")
         or st.session_state.get("sketch_impact_point")
@@ -11007,8 +11045,172 @@ def _narrative_quick_options_from_session() -> dict:
     }
 
 
+TRAVEL_DIRECTION_OPTIONS = (
+    "تقاطع طريق فرعي مع طريق رئيسي",
+    "تقاطع رباعي متكافئ",
+    "اتجاه واحد — نفس المسار (أمام وخلف)",
+    "اتجاه واحد — مساران متجاوران",
+    "اتجاهان متقابلان على طريق مفرد",
+    "دخول ومنطقة دوران (دوار مروري)",
+    "مسار منفرد (حادث مركبة واحدة)",
+)
+MANEUVER_OPTIONS = (
+    "تصادم خلفي",
+    "تصادم جانبي",
+    "تصادم أمامي وجهاً لوجه",
+    "انحراف وتغيير مسار",
+    "دوران للخلف",
+    "تجاوز غير نظامي",
+    "عدم إعطاء أفضلية",
+    "دهس مشاة",
+    "اصطدام بجسم ثابت",
+    "انقلاب",
+)
+_ADMIN_ARTICLE_IDS = frozenset({
+    "art_8_c",
+    "art_32",
+    "art_77",
+    "art_32_3",
+    "art_33_expired",
+    "art_33_carry",
+    "art_14_reg_expired",
+})
+_ADMIN_MARKERS = (
+    "تأمين",
+    "رخصة قيادة",
+    "رخصة القيادة",
+    "رخصة سير",
+    "رخصة السير",
+    "بدون رخصة",
+    "طمس",
+    "عدم وضوح اللوحات",
+)
+_NARRATIVE_PARTY_ORDINAL = {1: "الأول", 2: "الثاني", 3: "الثالث", 4: "الرابع"}
+
+
+def _narrative_key(text: str) -> str:
+    body = str(text or "")
+    body = body.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي")
+    return re.sub(r"[^\u0600-\u06FFa-z0-9]", "", body)
+
+
+def _narrative_same_meaning(left: str, right: str) -> bool:
+    a = _narrative_key(left)
+    b = _narrative_key(right)
+    if not a or not b:
+        return False
+    if a in b or b in a:
+        return True
+    tokens_a = set(re.findall(r"[\u0600-\u06FF]{3,}", str(left or "")))
+    tokens_b = set(re.findall(r"[\u0600-\u06FF]{3,}", str(right or "")))
+    if not tokens_a or not tokens_b:
+        return False
+    return len(tokens_a & tokens_b) / min(len(tokens_a), len(tokens_b)) >= 0.62
+
+
+def _narrative_unique(items: list[str], *, semantic: bool = True) -> list[str]:
+    kept: list[str] = []
+    for item in items:
+        text = re.sub(r"\s+", " ", str(item or "")).strip(" ،.")
+        if not text:
+            continue
+        if semantic:
+            if any(_narrative_same_meaning(text, old) for old in kept):
+                continue
+        elif any(_narrative_key(text) == _narrative_key(old) for old in kept):
+            continue
+        kept.append(text)
+    return kept
+
+
+def _narrative_is_admin(text: str, article_id: str = "") -> bool:
+    if article_id in _ADMIN_ARTICLE_IDS:
+        return True
+    return any(marker in str(text or "") for marker in _ADMIN_MARKERS)
+
+
+def _narrative_road_phrase(location: str) -> str:
+    place = re.sub(r"\s+", " ", str(location or "")).strip()
+    if not place:
+        return "في موقع الحادث"
+    if place.startswith("طريق "):
+        return f"على ({place})"
+    return f"على (طريق {place})"
+
+
+def _narrative_vehicle_label(vehicle: dict) -> str:
+    raw = str((vehicle or {}).get("نوع المركبة") or "مركبة")
+    flat = re.sub(r"[()]", " ", raw)
+    flat = re.sub(r"\s+", " ", flat).strip() or "مركبة"
+    plate = str((vehicle or {}).get("رقم اللوحة") or "").strip()
+    if plate:
+        return f"{flat} لوحة رقم ({plate})"
+    return flat
+
+
+def _narrative_party_clause(slot: int, parties: list[dict]) -> str:
+    party = _driver_party_for_slot(slot, parties)
+    name = str((party or {}).get("الاسم") or "").strip()
+    vehicle = _vehicle_for_party_index(slot, parties)
+    label = _narrative_vehicle_label(vehicle)
+    ordinal = _narrative_ordinal_ar(slot)
+    party_ord = _NARRATIVE_PARTY_ORDINAL.get(slot, str(slot))
+    driver = f"بقيادة الطرف {party_ord} السائق / {name}" if name else "بقيادة قائدها"
+    companions = []
+    for companion in parties:
+        if not isinstance(companion, dict) or companion is party:
+            continue
+        if not _is_companion_role(companion.get("المشاركة")):
+            continue
+        if _lookup_companion_vehicle_ordinal(companion, parties) != int(slot):
+            continue
+        companion_name = str(companion.get("الاسم") or "").strip()
+        companions.append(f"المرافق / {companion_name}" if companion_name else "المرافق")
+    companion_bit = (" وبرفقته " + "، و".join(companions)) if companions else ""
+    return f"المركبة {ordinal} {label} {driver}{companion_bit}"
+
+
+def _narrative_outcome(parties: list[dict]) -> str:
+    bits = []
+    for party in parties:
+        if not isinstance(party, dict):
+            continue
+        name = str(party.get("الاسم") or "").strip()
+        role = str(party.get("المشاركة") or "").strip()
+        health = str(party.get("الحالة") or "").strip()
+        if not name and not health:
+            continue
+        who = name or role or "أحد الأطراف"
+        if any(token in health for token in ("متوف", "وفاة")):
+            bits.append(f"وفاة {who}")
+        elif "مصاب" in health:
+            bits.append(f"إصابة {who}")
+    if not bits:
+        return ""
+    if len(bits) == 1:
+        return f"وأسفر الحادث عن {bits[0]}"
+    return "وأسفر الحادث عن " + "، و".join(bits[:-1]) + f"، و{bits[-1]}"
+
+
+def _narrative_ratios() -> tuple[int, int]:
+    try:
+        resolved = resolve_liability_ratios_from_session(update_widget_state=False)
+        return int(resolved[1] or 0), int(resolved[4] or 0)
+    except Exception:
+        pass
+    try:
+        first = int(st.session_state.get("p1_ratio") or 0)
+    except (TypeError, ValueError):
+        first = 0
+    try:
+        second = int(st.session_state.get("p2_ratio") or 0)
+    except (TypeError, ValueError):
+        second = 0
+    return first, second
+
+
 def generate_full_accident_narrative(selected_article_ids=None, **_kwargs) -> str:
-    """سرد مروري فني يركّز على آلية الوقوع ميدانياً دون بيانات مكررة من جداول التقرير."""
+    """فقرة مرورية جنائية واحدة: مسار، خطر، سبب حركي، استقرار كروكي، ثم المخالفات الإدارية."""
     selected_ids = list(selected_article_ids if selected_article_ids is not None else (st.session_state.get("selected_articles") or []))
     aliases = globals().get("_TRAFFIC_ARTICLE_ID_ALIASES") or {}
     norm_ids = []
@@ -11021,148 +11223,156 @@ def generate_full_accident_narrative(selected_article_ids=None, **_kwargs) -> st
     except Exception:
         pass
     selected_articles = [TRAFFIC_LAW_BY_ID[aid] for aid in norm_ids if aid in TRAFFIC_LAW_BY_ID]
-
     parties = [p for p in (st.session_state.get("parties") or []) if isinstance(p, dict)]
-    drivers = [p for p in parties if not _is_non_driver_role(p.get("المشاركة"))]
+    vehicles = [v for v in (st.session_state.get("vehicles") or []) if isinstance(v, dict)]
     quick = _narrative_quick_options_from_session()
-
     location = str(
         st.session_state.get("sketch_road_name")
         or _read_core_accident_value("p1_acc_location")
         or st.session_state.get("p1_acc_location")
         or ""
     ).strip()
-
-    paragraphs = []
-
-    # أ) الطريق واتجاه السير ومسار كل مركبة قبل الحادث
-    place = f"على طريق / موقع ({location})" if location else "في موقع الحادث"
-    dir_bit = f"، باتجاه السير ({quick['direction']})" if quick.get("direction") else ""
-    p1_intro = _describe_party_vehicle_intro(1, counterpart=False)
-    if quick.get("lane1"):
-        p1_intro += f" في المسار ({quick['lane1']})"
-    line1 = f"{place}{dir_bit}، {p1_intro}" if p1_intro else f"{place}{dir_bit}"
-
     acc_type = str(st.session_state.get("p1_acc_type_choice") or st.session_state.get("p1_acc_type") or "").strip()
-    line1_extra = ""
-    if acc_type == "دهس مشاة" or any(_is_pedestrian_party(p) for p in parties):
-        ped_idx = None
-        for i, p in enumerate(parties, start=1):
-            if _is_pedestrian_party(p):
-                ped_idx = i
-                break
-        if ped_idx:
-            # للمشاة استخدم وصف مباشر دون خلط بترقيم السائقين
-            pname = str(parties[ped_idx - 1].get("الاسم") or "").strip()
-            who = f"عابر الطريق (المشاة) / {pname}" if pname else "عابر الطريق (المشاة)"
-            line1_extra = f"، وفي المقابل يتواجد {who}"
+    direction = str(quick.get("direction") or "").strip()
+    maneuver = str(quick.get("maneuver") or "").strip()
+    impact = str(quick.get("impact") or "").strip()
+    cause = str(st.session_state.get("p1_acc_cause") or "").strip()
+    road = _narrative_road_phrase(location)
+    first_vehicle = _narrative_party_clause(1, parties)
+    second_vehicle = _narrative_party_clause(2, parties) if len([p for p in parties if not _is_non_driver_role(p.get("المشاركة"))]) >= 2 or acc_type in ("تصادم مركبتين", "تصادم متعدد") else ""
+    pedestrian = next((p for p in parties if _is_pedestrian_party(p)), None)
+    pedestrian_name = str((pedestrian or {}).get("الاسم") or "").strip()
+    pedestrian_who = f"عابر الطريق المشاة / {pedestrian_name}" if pedestrian_name else "عابر الطريق المشاة"
+    if not direction and any(token in f"{cause} {maneuver}" for token in ("تقاطع", "أفضل", "فرعي", "رئيسي")):
+        direction = TRAVEL_DIRECTION_OPTIONS[0]
+    causal: list[str] = []
+    administrative: list[str] = []
+    if cause and not _narrative_is_admin(cause):
+        causal.append(cause)
+    elif cause:
+        administrative.append(cause)
+    if maneuver and maneuver not in {"دهس مشاة", "اصطدام بجسم ثابت", "انقلاب"} and not _narrative_is_admin(maneuver):
+        causal.append(maneuver)
+    for article in selected_articles:
+        phrase = _article_action_phrase(article)
+        aid = str(article.get("id") or "")
+        if not phrase:
+            continue
+        if _narrative_is_admin(phrase, aid):
+            administrative.append(phrase)
         else:
-            line1_extra = "، وفي المقابل يتواجد عابر الطريق (المشاة)"
-    elif acc_type == "اصطدام بجسم ثابت":
-        line1_extra = "، وفي المقابل يوجد جسم ثابت في حرم الطريق"
-    elif _session_accident_is_stray_animal():
-        line1_extra = "، وفي المقابل يتواجد حيوان سائب في حرم الطريق"
-    elif len(drivers) >= 2 or acc_type in ("تصادم مركبتين", "تصادم متعدد"):
-        p2_intro = _describe_party_vehicle_intro(2, counterpart=True)
-        if quick.get("lane2"):
-            p2_intro += f" في المسار ({quick['lane2']})"
-        line1_extra = "، " + p2_intro
-
-    # ب) الحركة/المناورة المسببة ونوع وموضع الالتقاء
-    cause_parts = []
-    maneuver = quick.get("maneuver") or ""
-    actions = [_article_action_phrase(a) for a in selected_articles]
-    actions = [a for a in actions if a]
-    # أزل تكرار عبارات الأفعال بعد التطبيع
-    _seen_actions: set[str] = set()
-    _uniq_actions = []
-    for _act in actions:
-        _ak = re.sub(r"\s+", " ", str(_act or "").strip())
-        if _ak and _ak not in _seen_actions:
-            _seen_actions.add(_ak)
-            _uniq_actions.append(_act)
-    actions = _uniq_actions
-    control_actions = [a for a in actions if "عدم سيطر" in a]
-    other_actions = [a for a in actions if a not in control_actions]
-
-    # الفاصلة بعد اسم/وصف الطرف الأول قبل «وعدم سيطرة...» بدل النقطة
-    if control_actions:
-        ctrl_joined = (
-            control_actions[0]
-            if len(control_actions) == 1
-            else "، و".join(control_actions[:-1]) + f"، و{control_actions[-1]}"
+            causal.append(phrase)
+    for vehicle in vehicles:
+        insurance = str(vehicle.get("التأمين") or "")
+        if "غير مؤمن" in insurance or "بدون تأمين" in insurance:
+            plate = str(vehicle.get("رقم اللوحة") or "").strip()
+            plate_bit = f" لوحة رقم ({plate})" if plate else ""
+            administrative.append(
+                f"عدم وجود تأمين سارٍ على المركبة {_narrative_vehicle_label(vehicle)}"
+                if plate
+                else "عدم وجود تأمين سارٍ على المركبة"
+            )
+    causal = _narrative_unique(causal)
+    administrative = _narrative_unique(administrative, semantic=False)
+    if any("تأمين" in item and "لوحة" in item for item in administrative):
+        administrative = [item for item in administrative if not ("تأمين" in item and "لوحة" not in item)]
+    causal = [item for item in causal if not any(_narrative_same_meaning(item, admin) for admin in administrative)]
+    primary = causal[0] if causal else ""
+    secondary = next((item for item in causal[1:] if not _narrative_same_meaning(item, primary)), "")
+    ratio_1, ratio_2 = _narrative_ratios()
+    higher = 1 if ratio_1 >= ratio_2 else 2
+    lower = 2 if higher == 1 else 1
+    if "عدم سيطر" in secondary and ((lower == 2 and ratio_2 <= 0) or (lower == 1 and ratio_1 <= 0)):
+        secondary = ""
+    if "عدم سيطر" in primary and ratio_1 <= 0 and ratio_2 > 0:
+        primary, secondary = secondary or primary, ""
+    impact_bit = f" في {impact}" if impact else ""
+    if acc_type == "دهس مشاة" or pedestrian:
+        motion = (
+            f"{road}، كانت {first_vehicle} سائرة في مسارها، "
+            f"ودخل {pedestrian_who} نهر الطريق حتى التقى بالمركبة{impact_bit}"
         )
-        base = (line1 + line1_extra).rstrip(" .،")
-        paragraphs.append(_strip_doubt_or(f"{base}، و{ctrl_joined}."))
-        actions = other_actions
+        result = f"فوقع الالتقاء بين المركبة و{pedestrian_who} في نهر الطريق"
+    elif acc_type == "انقلاب" or "منفرد" in direction or (not second_vehicle and "حيوان" not in acc_type and "جسم" not in acc_type):
+        motion = f"{road}، كانت {first_vehicle} سائرة في مسارها المنفرد"
+        result = "فاختلت سيطرتها وانقلبت حتى استقرت في موضعها النهائي"
+        if "جسم" in acc_type or maneuver == "اصطدام بجسم ثابت":
+            result = "فاعترضها جسم ثابت في حرم الطريق وارتطمت به حتى استقرت في موضعها النهائي"
+        elif _session_accident_is_stray_animal() or "حيوان" in acc_type:
+            result = "فاعترضها حيوان سائب في حرم الطريق وارتطمت به حتى استقرت في موضعها النهائي"
+    elif "فرعي" in direction:
+        motion = (
+            f"{road}، كانت {first_vehicle} قادمة من الطريق الفرعي نحو الطريق الرئيسي، "
+            f"بينما كانت {second_vehicle} سائرة على الطريق الرئيسي في مسارها النظامي"
+        )
+        result = f"فوقع الالتقاء بين المركبتين{impact_bit}"
+    elif "رباعي" in direction:
+        motion = (
+            f"{road}، اقتربت {first_vehicle} و{second_vehicle} من تقاطع رباعي متكافئ من اتجاهين متقاطعين"
+        )
+        result = f"فنشأ الالتقاء داخل التقاطع{impact_bit}"
+    elif "أمام وخلف" in direction or "خلفي" in maneuver:
+        motion = f"{road}، كانت {first_vehicle} تسير خلف {second_vehicle} في المسار نفسه"
+        result = f"فوقع الاصطدام من الخلف{impact_bit}"
+    elif "متجاور" in direction or "جانبي" in maneuver:
+        motion = f"{road}، كانت {first_vehicle} و{second_vehicle} تسيران في اتجاه واحد على مسارين متجاورين"
+        result = f"فوقع الاصطدام الجانبي بينهما{impact_bit}"
+    elif "دوار" in direction:
+        motion = f"{road}، دخلت {first_vehicle} منطقة دوران الدوار بينما كانت {second_vehicle} داخل منطقة الدوران"
+        result = f"فوقع الالتقاء داخل الدوار{impact_bit}"
+    elif "متقابل" in direction or "وجهاً" in maneuver:
+        motion = f"{road}، كانت {first_vehicle} و{second_vehicle} تسيران باتجاهين متقابلين على طريق مفرد"
+        result = f"فوقع التصادم الأمامي بينهما{impact_bit}"
+    elif second_vehicle:
+        motion = f"{road}، كانت {first_vehicle}، بينما كانت {second_vehicle}"
+        result = f"فوقع الالتقاء بين المركبتين{impact_bit}"
     else:
-        paragraphs.append(_strip_doubt_or(line1 + line1_extra + "."))
-
-    if maneuver and actions:
-        joined = "، و".join(actions) if len(actions) > 1 else actions[0]
-        cause_parts.append(
-            f"وبسبب المناورة ({maneuver}) وما صاحبها من {joined}"
+        motion = f"{road}، كانت {first_vehicle} سائرة في مسارها"
+        result = f"فوقع الحادث{impact_bit}"
+    if ratio_1 > 0 and ratio_2 <= 0:
+        fault = (
+            f"ونشأ الخطر في المسافة الحرجة بسبب {primary or 'اعتراض المركبة الأولى للمسار'} من قائد المركبة الأولى، "
+            "ففوجئ قائد المركبة الثانية وهو سالك مساره النظامي باعتراض المركبة الأولى دون تمكنه من تلافي الاصطدام"
         )
-    elif maneuver and not control_actions:
-        cause_parts.append(f"وبسبب المناورة ({maneuver})")
-    elif actions:
-        if len(actions) == 1:
-            joined = actions[0]
-        else:
-            joined = "، و".join(actions[:-1]) + f"، و{actions[-1]}"
-        cause_parts.append(
-            f"وبسبب عدم التزام قائد المركبة {_narrative_ordinal_ar(1)} بواجبات القيادة الآمنة، و{joined}"
+    elif ratio_2 > 0 and ratio_1 <= 0:
+        fault = (
+            f"ونشأ الخطر في المسافة الحرجة بسبب {primary or 'اعتراض المركبة الثانية للمسار'} من قائد المركبة الثانية، "
+            "ففوجئ قائد المركبة الأولى وهو سالك مساره النظامي بذلك الاعتراض دون تمكنه من تلافي الاصطدام"
         )
-    elif str(st.session_state.get("p1_acc_cause") or "").strip() and not control_actions:
-        cause_parts.append(f"وبسبب {str(st.session_state.get('p1_acc_cause')).strip()}")
-    if cause_parts:
-        paragraphs.append(_strip_doubt_or(cause_parts[0].rstrip(".") + "."))
-
-    collision = _collision_phrase()
-    impact = quick.get("impact") or ""
-    head_on_hint = "وجهاً" in (maneuver or "") or "أمامي" in (maneuver or "") or "وجهاً" in (collision or "")
-    if acc_type == "دهس مشاة":
-        collide_line = "وقد نتج عن ذلك دهس عابر الطريق (المشاة)"
-    elif impact:
-        collide_line = f"وقد نتج عن ذلك {impact}"
-    elif "خلفي" in collision:
-        collide_line = "وقد نتج عن ذلك اصطدام من الخلف بالمركبة الأمامية"
-    elif "جانبي" in collision or "يوتيرن" in collision:
-        collide_line = "وقد نتج عن ذلك اصطدام جانبي بين المركبتين"
-    elif head_on_hint or "أمامي" in collision:
-        # نقطة في نهاية جملة نوع التصادم: «وجهاً لوجه.»
-        collide_line = "وقد نتج عن ذلك اصطدام وجهاً لوجه."
-    elif "انقلاب" in collision:
-        collide_line = "وقد نتج عن ذلك انقلاب المركبة عن مسارها"
-    elif "جسم" in collision:
-        collide_line = "وقد نتج عن ذلك اصطدام بجسم ثابت في موقع الحادث"
-    elif "حيوان" in collision:
-        collide_line = "وقد نتج عن ذلك اصطدام بحيوان سائب في حرم الطريق"
+    elif ratio_1 > 0 and ratio_2 > 0 and secondary:
+        fault = (
+            f"ونشأ الخطر في المسافة الحرجة بسبب {primary} من قائد المركبة {_narrative_ordinal_ar(higher)}، "
+            f"واقترن ذلك بالتقصير التفاعلي لقائد المركبة {_narrative_ordinal_ar(lower)} المتمثل في {secondary}"
+        )
+    elif primary:
+        fault = f"ونشأ الخطر في المسافة الحرجة بسبب {primary}"
     else:
-        collide_line = f"وقد نتج عن ذلك {collision}" if collision else "وقد نتج عن ذلك التصادم بين أطراف الحادث"
-    paragraphs.append(_strip_doubt_or(collide_line.rstrip(".") + "."))
-
-    # ج) حركة ما بعد التصادم وموضع الاستقرار النهائي كما في الكروكي
+        fault = "ونشأ الخطر في المسافة الحرجة قبيل نقطة الالتقاء"
     settle = (
-        "وبعد التصادم استمرت حركة المركبات وفق زخم الارتطام ثم استقرت في مواضعها النهائية "
-        "الموضحة في الرسم الكروكي المرفق."
+        "وبعد الارتطام استمرت حركة المركبات وفق محصلة الدفع الحركي وزاوية الاصطدام حتى استقرارها "
+        "في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)"
     )
-    paragraphs.append(_strip_doubt_or(settle))
-
-    narrative = "\n".join(p.strip() for p in paragraphs if p and p.strip())
-    narrative = _scrub_regulation_phrasing(_strip_doubt_or(narrative)).strip()
-    # احذف أي بقايا نسب مئوية أو طقس أو لوحات إن تسربت
+    outcome = _narrative_outcome(parties)
+    admin_tail = ""
+    if administrative:
+        joined_admin = "، و".join(administrative)
+        admin_tail = f"، كما تبيّن من التدقيق النظامي {joined_admin} وقت وقوع الحادث"
+    narrative = "، ".join(
+        part.strip(" ،")
+        for part in (motion, fault, result, settle, outcome)
+        if str(part or "").strip()
+    ).rstrip(" ،.")
+    narrative = f"{narrative}{admin_tail}."
+    narrative = _scrub_regulation_phrasing(_strip_doubt_or(narrative))
+    narrative = narrative.replace("على طريق / موقع", "على").replace("وفي المقابل / المسار الآخر", "بينما")
+    narrative = re.sub(r"وبصحبته\s*\(\d+\)\s*من المرافقين[^،.]*", "", narrative)
     narrative = re.sub(r"\(?\s*\d{1,3}\s*%\s*\)?", "", narrative)
-    narrative = re.sub(r"وحالة الطقس\s*\([^)]*\)", "", narrative)
-    narrative = re.sub(r"لوحة\s+[^\s،.]+", "", narrative)
-    narrative = re.sub(r"سنة\s*الصنع\s*[^\s،.]*", "", narrative)
-    # اضبط الترقيم: فاصلة قبل «وعدم سيطرة» لا نقطة
-    narrative = re.sub(r"([^\s])\.\s*وعدم\s+سيطر", r"\1، وعدم سيطر", narrative)
     narrative = re.sub(r"\s{2,}", " ", narrative)
     narrative = re.sub(r"\s+([،.])", r"\1", narrative)
+    narrative = re.sub(r"،\s*،", "،", narrative)
     if not _accident_involves_pedestrians():
         narrative = re.sub(r"و?تعريض\s+المشاة\s+للخطر", "", narrative)
-    return narrative.strip()
+    return narrative.replace("\n", " ").strip()
 
 
 def apply_full_accident_narrative(*, force: bool = False, selected_article_ids=None) -> str:
@@ -11897,52 +12107,55 @@ if st.session_state.active_tab in (MAIN_TAB_OPTIONS[2], MAIN_TAB_OPTIONS[4]):
         st.markdown("##### خيارات سريعة لصياغة كيفية الوقوع")
         _nq1, _nq2, _nq3 = st.columns(3)
         with _nq1:
+            if st.session_state.get("narrative_travel_direction") not in TRAVEL_DIRECTION_OPTIONS:
+                st.session_state.pop("narrative_travel_direction", None)
             st.selectbox(
                 "اتجاه السير",
-                options=["", "شمال", "جنوب", "شرق", "غرب", "شمال شرق", "شمال غرب", "جنوب شرق", "جنوب غرب"],
+                options=list(TRAVEL_DIRECTION_OPTIONS),
+                index=None,
+                placeholder="اختر اتجاه السير...",
                 key="narrative_travel_direction",
             )
         with _nq2:
+            if st.session_state.get("narrative_maneuver_type") not in MANEUVER_OPTIONS:
+                st.session_state.pop("narrative_maneuver_type", None)
             st.selectbox(
-                "نوع المناورة / التصادم",
-                options=[
-                    "",
-                    "تصادم خلفي",
-                    "تصادم جانبي",
-                    "تصادم أمامي / وجهاً لوجه",
-                    "انحراف وتغيير مسار",
-                    "دوران للخلف (يوتيرن)",
-                    "تجاوز غير نظامي",
-                    "عدم إعطاء أفضلية",
-                    "دهس مشاة",
-                    "اصطدام بجسم ثابت",
-                    "انقلاب",
-                ],
+                "آلية التصادم والمناورة",
+                options=list(MANEUVER_OPTIONS),
+                index=None,
+                placeholder="اختر آلية التصادم...",
                 key="narrative_maneuver_type",
             )
         with _nq3:
+            _impact_options = [
+                "اصطدام بالمقدمة",
+                "اصطدام بالمؤخرة",
+                "اصطدام بالجانب الأيمن",
+                "اصطدام بالجانب الأيسر",
+                "اصطدام بزاوية أمامية يمنى",
+                "اصطدام بزاوية أمامية يسرى",
+                "دهس عند ممر المشاة",
+                "ارتطام في منتصف التقاطع",
+            ]
+            if st.session_state.get("narrative_impact_point") not in _impact_options:
+                st.session_state.pop("narrative_impact_point", None)
             st.selectbox(
                 "موضع الاصطدام",
-                options=[
-                    "",
-                    "اصطدام بالمقدمة",
-                    "اصطدام بالمؤخرة",
-                    "اصطدام بالجانب الأيمن",
-                    "اصطدام بالجانب الأيسر",
-                    "اصطدام بزاوية أمامية يمنى",
-                    "اصطدام بزاوية أمامية يسرى",
-                    "دهس عند ممر المشاة",
-                    "ارتطام في منتصف التقاطع",
-                ],
+                options=_impact_options,
+                index=None,
+                placeholder="اختر موضع الاصطدام...",
                 key="narrative_impact_point",
             )
-        # اقرأ أي بيانات اتجاه/مسار متاحة من الكروكي إن وُجدت
-        if not str(st.session_state.get("narrative_travel_direction") or "").strip():
-            for _sk in ("sketch_travel_direction", "sketch_direction", "road_direction"):
-                _sv = str(st.session_state.get(_sk) or "").strip()
-                if _sv:
-                    st.session_state["narrative_travel_direction"] = _sv
-                    break
+        if st.button(
+            "✨ إعادة توليد الصياغة الفنية العميقة",
+            key="regen_deep_forensic_narrative",
+            width="stretch",
+        ):
+            apply_full_accident_narrative(
+                force=True,
+                selected_article_ids=list(st.session_state.get("selected_articles") or []),
+            )
+            st.rerun()
         acc_how = render_tab3_locked_text_area(
             "technical_description",
             "كيفية وقوع الحادث (الصياغة الفنية الدقيقة)",
