@@ -2006,6 +2006,11 @@ div[data-testid="stMultiSelect"] [data-baseweb="tag"] span {
 }
 .estidlal-cmd-bar,
 .estidlal-cmd-bar span,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-title,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-sub,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-title,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-sub,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-ver,
 .estidlal-hero-title,
 .estidlal-hero-sub,
 .estidlal-side-title,

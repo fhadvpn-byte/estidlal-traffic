@@ -160,6 +160,8 @@ BRAND_CSS = """
     padding: 14px 18px;
     margin: 0 0 12px 0;
     box-shadow: 0 8px 22px rgba(15, 37, 55, 0.28);
+    direction: rtl;
+    text-align: right;
 }
 .estidlal-hero-logo {
     width: 72px;
@@ -170,6 +172,11 @@ BRAND_CSS = """
     box-shadow: 0 4px 12px rgba(15, 37, 55, 0.35);
     flex: 0 0 72px;
 }
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-title,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-sub,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-title,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-sub,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-ver,
 .estidlal-hero-title,
 .estidlal-hero-sub,
 .estidlal-side-title,
@@ -182,12 +189,45 @@ BRAND_CSS = """
     font-size: 1.35rem;
     font-weight: 800;
     line-height: 1.45;
+    direction: rtl;
+    text-align: right;
 }
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-sub,
 .estidlal-hero-sub {
     font-size: 0.92rem;
     font-weight: 600;
     color: #CBD5E1 !important;
     -webkit-text-fill-color: #CBD5E1 !important;
+    direction: rtl;
+    text-align: right;
+}
+.estidlal-hero-text,
+.estidlal-side-text {
+    min-width: 0;
+    flex: 1 1 auto;
+    direction: rtl;
+    text-align: right;
+}
+@media screen and (max-width: 768px) {
+    .estidlal-hero {
+        gap: 12px;
+        padding: 12px 14px;
+        align-items: center;
+    }
+    .estidlal-hero-logo {
+        width: 56px;
+        height: 56px;
+        flex: 0 0 56px;
+        border-radius: 14px;
+    }
+    .estidlal-hero-title {
+        font-size: 1.02rem;
+        line-height: 1.4;
+    }
+    .estidlal-hero-sub {
+        font-size: 0.82rem;
+        line-height: 1.35;
+    }
 }
 .estidlal-side-brand {
     display: flex;
