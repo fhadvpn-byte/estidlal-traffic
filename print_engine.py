@@ -518,7 +518,7 @@ def _css() -> str:
     :root { --line-h: 10.2mm; }
     html, body {
         margin: 0; padding: 0; background: #d9d9d9; color: #111;
-        font-family: "Cairo", "Traditional Arabic", "Sakkal Majalla", "Arial", "Tahoma", sans-serif;
+        font-family: "Noto Naskh Arabic", "Traditional Arabic", "Sakkal Majalla", "Arial", serif;
         direction: rtl;
     }
     .toolbar {
@@ -554,7 +554,10 @@ def _css() -> str:
         display: inline-block; vertical-align: middle;
     }
     .logo-wrap img.ps-emblem.grayscale { filter: grayscale(100%) contrast(1.05); }
-    .cover-title { text-align: center; font-size: 20pt; font-weight: 800; margin: 2mm 0 0; }
+    .cover-title {
+        text-align: center; font-size: 20pt; font-weight: 800; margin: 2mm 0 0;
+        font-family: "Noto Kufi Arabic", "Noto Naskh Arabic", sans-serif;
+    }
     .cover-sub { text-align: center; font-size: 12.5pt; font-weight: 700; margin: 1mm 0 3mm; }
     .sec-labels {
         display: flex; flex-direction: row; direction: rtl;
@@ -598,12 +601,15 @@ def _css() -> str:
     .case-no-title { text-align: center; font-weight: 800; font-size: 13.5pt; margin-top: 6mm; }
     .case-boxes { justify-content: center; margin-top: 2mm; }
     .case-boxes .digit-table { margin: 0 auto; }
-    .instructions { padding: 12mm 14mm; font-size: 12.2pt; line-height: 1.55; }
-    .instructions h1 { text-align: center; font-size: 20pt; margin: 0 0 4mm; }
-    .instructions h2 { font-size: 14pt; margin: 3.5mm 0 1.5mm; }
-    .instructions p { margin: 0 0 2.2mm; text-align: justify; }
+    .instructions {
+        padding: 11mm 13mm; font-size: 12.4pt; line-height: 1.62;
+        font-family: "Noto Naskh Arabic", "Traditional Arabic", serif;
+    }
+    .instructions h1 { text-align: center; font-size: 20pt; font-weight: 700; margin: 0 0 3.5mm; }
+    .instructions h2 { font-size: 14.2pt; font-weight: 700; margin: 3mm 0 1.4mm; }
+    .instructions p { margin: 0 0 2mm; text-align: justify; }
     .instructions ol { margin: 1mm 6mm 0 0; padding: 0 6mm 0 0; }
-    .instructions li { margin: 0 0 1.4mm; text-align: justify; }
+    .instructions li { margin: 0 0 1.2mm; text-align: justify; }
     .lined-page, .face.inner-face {
         height: 297mm; padding: 10mm 13mm 8mm 13mm; box-sizing: border-box;
         display: flex; flex-direction: column;
@@ -616,16 +622,17 @@ def _css() -> str:
     .sheet-row {
         min-height: 0; border-bottom: 1.1px dotted #334155;
         display: flex; align-items: center; box-sizing: border-box;
-        padding: 0 2.2mm; overflow: hidden;
+        padding: 0 2.2mm; overflow: visible;
     }
     .sheet-row-last { border-bottom: none; }
     .sheet-line {
         width: 100%; white-space: nowrap; display: flex; align-items: center;
         direction: rtl; text-align: justify; text-align-last: justify;
-        font-size: 11.2pt; line-height: 1; color: #000000;
+        font-size: 12pt; line-height: 1.15; color: #000000;
+        font-family: "Noto Naskh Arabic", "Traditional Arabic", serif;
     }
     .sheet-line.sheet-line-last, .sheet-line.sheet-line-start { text-align: right; text-align-last: right; justify-content: flex-start; }
-    .sheet-line.sheet-line-title { justify-content: center; text-align: center; font-weight: 900; }
+    .sheet-line.sheet-line-title { justify-content: center; text-align: center; font-weight: 700; }
     .sheet-line.sheet-line-sign {
         justify-content: stretch; text-align: right; text-align-last: right;
     }
@@ -653,17 +660,17 @@ def _css() -> str:
         margin: 0 !important;
         padding: 0 !important;
         text-align: center;
-        font-family: "Cairo", "Traditional Arabic", "Sakkal Majalla", sans-serif;
-        font-weight: 900;
+        font-family: "Noto Naskh Arabic", "Traditional Arabic", serif;
+        font-weight: 700;
         font-size: 1.2em;
         color: #000000;
         -webkit-text-stroke: 0.35px #000000;
     }
     .section-heading-line {
         display: block !important;
-        font-family: "Cairo", "Traditional Arabic", "Sakkal Majalla", sans-serif;
+        font-family: "Noto Naskh Arabic", "Traditional Arabic", serif;
         font-size: 1.2em !important;
-        font-weight: 900 !important;
+        font-weight: 700 !important;
         color: #000000 !important;
         -webkit-text-stroke: 0.35px #000000;
         line-height: var(--line-h) !important;
@@ -692,7 +699,7 @@ def _css() -> str:
         text-align: justify !important;
         text-align-last: right !important;
         line-height: var(--line-h) !important;
-        font-size: 11.2pt;
+        font-size: 12pt;
         color: #000000 !important;
         word-break: normal !important;
         overflow-wrap: break-word !important;
@@ -712,7 +719,7 @@ def _css() -> str:
         line-height: var(--line-h) !important;
         margin: 0 !important;
         padding: 0 !important;
-        font-size: 11.2pt;
+        font-size: 12pt;
         color: #000000 !important;
         word-break: normal !important;
         overflow-wrap: break-word !important;
@@ -770,14 +777,14 @@ def _css() -> str:
     }
     .lined-page-body[data-flow="inspection"] .continuous-prose,
     .lined-page-body[data-flow="inspection"] .closing-line {
-        font-size: 15px;
+        font-size: 12pt;
         line-height: var(--line-h) !important;
     }
     .lined-page-body[data-flow="inspection"] .section-head,
     .lined-page-body[data-flow="inspection"] .section-heading-line,
     .lined-page-body[data-flow="inspection"] .lined-title {
-        font-size: 1.2em;
-        font-weight: 900;
+        font-size: 1.15em;
+        font-weight: 700;
         line-height: var(--line-h) !important;
     }
     .page-foot { display: none; }
@@ -1475,7 +1482,7 @@ def build_kroky_svg(case: dict[str, Any]) -> str:
     if not cards:
         cards.append('<text x="320" y="220" text-anchor="middle" font-size="16">تُثبت مواقع المركبات وفق المعاينة</text>')
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" role="img" aria-label="الرسم الكروكي">'
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" role="img" aria-label="الرسم الكروكي" font-family="Noto Naskh Arabic, Traditional Arabic, serif">'
         '<rect x="8" y="8" width="624" height="404" fill="#ffffff" stroke="#111" stroke-width="2"/>'
         '<rect x="40" y="70" width="560" height="280" fill="#e5e7eb" stroke="#111" stroke-width="2"/>'
         '<line x1="40" y1="210" x2="600" y2="210" stroke="#111" stroke-width="2" stroke-dasharray="16 12"/>'
@@ -2152,7 +2159,7 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
   <title>{esc(title)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@700;800&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     {_css()}
     @page {{ size: {"A4 portrait" if page_css_name == "a4" else "A3 landscape"}; margin: 0; }}
@@ -2861,9 +2868,9 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         }}
         function fontsFor(size) {{
           return {{
-            body: "400 " + size + "pt Cairo, 'Traditional Arabic', sans-serif",
-            title: "900 " + (size * 1.2) + "pt Cairo, 'Traditional Arabic', sans-serif",
-            sign: "700 " + Math.max(9.5, size - 0.8) + "pt Cairo, 'Traditional Arabic', sans-serif"
+            body: "400 " + size + "pt 'Noto Naskh Arabic', 'Traditional Arabic', serif",
+            title: "700 " + (size * 1.15) + "pt 'Noto Naskh Arabic', 'Traditional Arabic', serif",
+            sign: "700 " + Math.max(10, size - 0.6) + "pt 'Noto Naskh Arabic', 'Traditional Arabic', serif"
           }};
         }}
         function paint(body, items, startRow) {{
@@ -3004,7 +3011,7 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
           return true;
         }}
         function fitSize(tester) {{
-          var size = 11.2;
+          var size = 12;
           while (size >= 9) {{
             if (tester(size)) return;
             size = Math.round((size - 0.3) * 10) / 10;
@@ -3015,8 +3022,8 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
           fitSize(function (size) {{ return layoutSimple(flowId, size); }});
         }});
         fitSize(layoutInspection);
-        layoutFlow("statements", 11.2);
-        layoutFlow("opinion", 11.2);
+        layoutFlow("statements", 12);
+        layoutFlow("opinion", 12);
         document.querySelectorAll(".lined-page-body").forEach(function (body) {{
           body.setAttribute("data-rows-ready", "1");
         }});
