@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import html
+import json
 import re
+from pathlib import Path
 from typing import Any
 
 from opinion_engine import opinion_print_lines
@@ -178,6 +180,18 @@ _PARTY_ORDINALS = (
     "التاسع",
     "العاشر",
 )
+_VEHICLE_ORDINALS = (
+    "الأولى",
+    "الثانية",
+    "الثالثة",
+    "الرابعة",
+    "الخامسة",
+    "السادسة",
+    "السابعة",
+    "الثامنة",
+    "التاسعة",
+    "العاشرة",
+)
 _ANIMAL_STATUTE_MARKERS = (
     "يحظر ترك هذه الحيوانات قرب الطريق",
     "50/1/9",
@@ -349,7 +363,7 @@ def vehicle_inspection_clause(index: int, vehicle: dict[str, Any], case: dict[st
         extras.append(f"موديل {year}")
     model_bit = (" " + " ".join(extras)) if extras else ""
     plate_bit = f" ولوحتها {ltr(plate)}" if plate else ""
-    ordinal = _PARTY_ORDINALS[index - 1] if 1 <= index <= len(_PARTY_ORDINALS) else to_arabic_digits(index)
+    ordinal = _VEHICLE_ORDINALS[index - 1] if 1 <= index <= len(_VEHICLE_ORDINALS) else to_arabic_digits(index)
     return f"المركبة {ordinal} نوعها {kind}{model_bit}{plate_bit} وقد لحق بها {damage}"
 
 
@@ -463,9 +477,7 @@ def statement_opening(
     if data.get("place") != PLACE_HOSPITAL:
         return officer_opening(case, settings, f"سماع أقوال {title}")
     meta = case.get("meta") or {}
-    rank = meta.get("investigator_rank") or settings.get("investigator_rank") or ""
-    name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
-    job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
+    job, rank, name = _file_open_officer(case, settings)
     report = case.get("report") or {}
     date = meta.get("opened_date") or report.get("accident_date") or "............"
     time = format_print_time_phrase(meta.get("opened_time") or report.get("accident_time") or "")
@@ -482,9 +494,7 @@ def statement_opening(
 
 def officer_opening(case: dict[str, Any], settings: dict[str, Any], title: str) -> str:
     meta = case.get("meta") or {}
-    rank = meta.get("investigator_rank") or settings.get("investigator_rank") or ""
-    name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
-    job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
+    job, rank, name = _file_open_officer(case, settings)
     date = meta.get("opened_date") or (case.get("report") or {}).get("accident_date") or "............... "
     time = format_print_time_phrase(meta.get("opened_time") or (case.get("report") or {}).get("accident_time") or "")
     place = meta.get("place") or settings.get("department_name") or "قسم المرور"
@@ -927,7 +937,7 @@ def face_front_cover(case: dict[str, Any], settings: dict[str, Any]) -> str:
         body_rows.append(
             "<tr>"
             f"<td>{to_arabic_digits(i)}</td>"
-            f"<td>{esc(row.get('rank_name'))}</td>"
+            f"<td>{esc(_assignment_rank_name(row, i, settings, case))}</td>"
             f"<td>{esc(row.get('assign_date'))}</td>"
             f"<td>{esc(row.get('assign_sign'))}</td>"
             f"<td>{esc(row.get('complete_date'))}</td>"
@@ -1119,8 +1129,40 @@ def _first_identity(*values: Any) -> str:
     return ""
 
 
+def _load_dept_staff() -> dict[str, Any]:
+    path = Path(__file__).resolve().parent / ".bayyinah_dept_staff.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _with_saved_signers(settings: dict[str, Any] | None) -> dict[str, Any]:
+    merged = dict(settings or {})
+    staff = _load_dept_staff()
+    pairs = (
+        ("investigator_name", ("investigator_name", "officer_1_name", "officer_name"), "officer_name"),
+        ("investigator_rank", ("investigator_rank", "officer_1_rank", "officer_rank"), "officer_rank"),
+        ("unit_head_name", ("unit_head_name", "officer_2_name", "supervisor_name"), "supervisor_name"),
+        ("unit_head_rank", ("unit_head_rank", "officer_2_rank", "supervisor_rank"), "supervisor_rank"),
+        ("director_name", ("director_name", "manager_name"), "director_name"),
+        ("director_rank", ("director_rank", "manager_rank"), "director_rank"),
+    )
+    for dest, keys, staff_key in pairs:
+        if _plain_identity(merged.get(dest)):
+            continue
+        value = _first_identity(*(merged.get(key) for key in keys), staff.get(staff_key))
+        if value:
+            merged[dest] = value
+    return merged
+
+
 def _file_open_officer(case: dict[str, Any], settings: dict[str, Any]) -> tuple[str, str, str]:
     meta = case.get("meta") or {}
+    settings = _with_saved_signers(settings)
     rank = _first_identity(
         meta.get("investigator_rank"),
         settings.get("investigator_rank"),
@@ -1271,10 +1313,7 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
     report_time = format_print_time(report.get("report_time") or report.get("accident_time") or "")
     report_date = prose_piece(report.get("report_date") or report.get("accident_date") or "")
     meta = case.get("meta") or {}
-    rank = prose_piece(meta.get("investigator_rank") or settings.get("investigator_rank") or "")
-    officer_name = prose_piece(meta.get("investigator_name") or settings.get("investigator_name") or "")
-    if officer_name in {"................", "............"}:
-        officer_name = ""
+    _job, rank, officer_name = _file_open_officer(case, settings)
     officer_identity = f"{rank} / {officer_name}".strip(" /") if (rank or officer_name) else "المناوب"
     source = prose_piece(report.get("report_source") or "مباشرة ميدانية")
     report_body = (
@@ -1611,8 +1650,8 @@ def _death_proof_context(
     kind = prose_piece(vehicle.get("vehicle_type") or vehicle.get("نوع المركبة") or "مركبة")
     model = prose_piece(vehicle.get("model") or vehicle.get("year") or vehicle.get("الموديل") or "")
     plate = prose_piece(vehicle.get("plate") or vehicle.get("رقم اللوحة") or "")
-    ordinal = _PARTY_ORDINALS[vehicle_index] if 0 <= vehicle_index < len(_PARTY_ORDINALS) else to_arabic_digits(vehicle_index + 1)
-    vehicle_bits = [f"المركبة {ordinal}", kind]
+    ordinal = _VEHICLE_ORDINALS[vehicle_index] if 0 <= vehicle_index < len(_VEHICLE_ORDINALS) else to_arabic_digits(vehicle_index + 1)
+    vehicle_bits = [ordinal, kind]
     if model and model not in kind:
         vehicle_bits.append(f"موديل {model}")
     if plate:
@@ -2042,7 +2081,29 @@ def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[st
     return pages_html
 
 
+def _assignment_rank_name(row: dict[str, Any], index: int, settings: dict[str, Any], case: dict[str, Any]) -> str:
+    current = str(row.get("rank_name") or "").strip()
+    meta = case.get("meta") or {}
+    if index == 1:
+        rank = _first_identity(meta.get("investigator_rank"), settings.get("investigator_rank"), settings.get("officer_1_rank"))
+        name = _first_identity(meta.get("investigator_name"), settings.get("investigator_name"), settings.get("officer_1_name"), settings.get("officer_name"))
+    elif index == 2:
+        rank = _first_identity(meta.get("unit_head_rank"), settings.get("unit_head_rank"), settings.get("officer_2_rank"))
+        name = _first_identity(meta.get("unit_head_name"), settings.get("unit_head_name"), settings.get("officer_2_name"), settings.get("supervisor_name"))
+    else:
+        return current
+    identity = " ".join(part for part in (rank, name) if part).strip()
+    if not identity:
+        return current
+    if not current or current in {rank, "ضابط الخفر", "رئيس الحوادث", "مباشر الحادث"}:
+        return identity
+    if name and name not in current:
+        return f"{current} {name}".strip()
+    return current
+
+
 def build_faces(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
+    settings = _with_saved_signers(settings)
     inner = build_inner_pages(case, settings)
     return [
         face_front_cover(case, settings),
@@ -2125,6 +2186,13 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
             if (!body || !body.children.length) return false;
             return isSignClose(body.children[body.children.length - 1]);
           }}
+          function isBreakBefore(node) {{
+            return !!(node && node.getAttribute && node.getAttribute("data-break-before") === "1");
+          }}
+          function isAtomicNode(node) {{
+            if (!node || !node.classList) return true;
+            return node.classList.contains("qa-line") || node.classList.contains("lined-title") || node.classList.contains("section-heading-line") || node.classList.contains("decl-card") || node.classList.contains("duty-sign") || node.classList.contains("party-sign") || isSignClose(node);
+          }}
           function shrinkPageToFitSign(body, signNode) {{
             var size = parseFloat(getComputedStyle(body).fontSize) || 15;
             body.appendChild(signNode);
@@ -2201,102 +2269,49 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
             body.removeChild(prev);
             return prev;
           }}
-          for (var page = 0; page < bodies.length; page++) {{
+          var page = 0;
+          var guard = 0;
+          while (index < queue.length && guard < 4000) {{
+            guard++;
+            if (page >= bodies.length) cloneFlowPage(flowId, bodies);
             var body = bodies[page];
-            while (index < queue.length) {{
-              if (pageHasSign(body)) break;
-              var node = queue[index];
-              var lineH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-h")) || 38;
-              var remaining = body.clientHeight - body.scrollHeight;
-              var mustBreak = node.getAttribute && node.getAttribute("data-break-before") === "1" && body.children.length > 0;
-              var keepTogether = node.getAttribute && node.getAttribute("data-keep-together") === "1";
-              var signNode = isSignClose(node);
-              if (body.children.length > 0 && (mustBreak || (keepTogether && remaining < 114))) {{
-                break;
-              }}
-              if (signNode && body.children.length > 0) {{
-                body.appendChild(node);
-                if (body.scrollHeight <= body.clientHeight + 1) {{
-                  index++;
-                  break;
-                }}
-                body.removeChild(node);
-                if (shrinkPageToFitSign(body, node)) {{
-                  index++;
-                  break;
-                }}
-                var carried = takeLastQaPair(body);
-                if (carried.length) {{
-                  for (var c = carried.length - 1; c >= 0; c--) queue.splice(index, 0, carried[c]);
-                }}
-                break;
-              }}
+            var node = queue[index];
+            if (!body) {{
+              page++;
+              continue;
+            }}
+            if (body.children.length && (pageHasSign(body) || isBreakBefore(node))) {{
+              page++;
+              continue;
+            }}
+            body.appendChild(node);
+            if (body.scrollHeight <= body.clientHeight + 1) {{
+              index++;
+              if (isSignClose(node)) page++;
+              continue;
+            }}
+            body.removeChild(node);
+            if (!body.children.length) {{
               body.appendChild(node);
-              if (body.scrollHeight <= body.clientHeight + 1) {{
-                index++;
-                if (signNode) break;
-                continue;
-              }}
-              if (keepTogether && body.children.length > 1) {{
-                body.removeChild(node);
-                break;
-              }}
-              var isProse = node.classList && node.classList.contains("continuous-prose");
-              if (isProse && String(node.textContent || "").trim()) {{
-                var original = String(node.textContent || "").replace(/\\s+/g, " ").trim();
-                var words = original.split(" ");
-                var lo = 0;
-                var hi = words.length;
-                while (lo < hi) {{
-                  var mid = Math.ceil((lo + hi) / 2);
-                  node.textContent = words.slice(0, mid).join(" ");
-                  if (body.scrollHeight <= body.clientHeight + 1) lo = mid;
-                  else hi = mid - 1;
-                }}
-                if (lo === 0) {{
-                  body.removeChild(node);
-                  node.textContent = original;
-                  break;
-                }}
-                node.textContent = words.slice(0, lo).join(" ");
-                var rest = words.slice(lo).join(" ");
-                if (rest) {{
-                  var clone = node.cloneNode(false);
-                  clone.textContent = rest;
-                  queue.splice(index + 1, 0, clone);
-                }}
-                index++;
-                break;
-              }}
-              body.removeChild(node);
-              break;
+              index++;
+              if (isSignClose(node)) page++;
+              continue;
             }}
-          }}
-          var last = bodies[bodies.length - 1];
-          for (var back = bodies.length - 1; back >= 0; back--) {{
-            if (!pageHasSign(bodies[back])) {{
-              last = bodies[back];
-              break;
-            }}
-          }}
-          while (index < queue.length) {{
-            if (pageHasSign(last) || (last.children.length && last.scrollHeight > last.clientHeight + 1)) {{
-              var emptyNext = null;
-              for (var look = 0; look < bodies.length; look++) {{
-                if (!bodies[look].children.length) {{
-                  emptyNext = bodies[look];
-                  break;
-                }}
+            if (isSignClose(node)) {{
+              var last = body.lastElementChild;
+              var prev = last ? last.previousElementSibling : null;
+              var lastText = last ? String(last.textContent || "").trim() : "";
+              var prevText = prev ? String(prev.textContent || "").trim() : "";
+              if (prev && /^ج/.test(lastText) && /^س/.test(prevText)) {{
+                body.removeChild(last);
+                body.removeChild(prev);
+                queue.splice(index, 0, prev, last);
+              }} else if (last && !isSignClose(last)) {{
+                body.removeChild(last);
+                queue.splice(index, 0, last);
               }}
-              last = emptyNext || cloneFlowPage(flowId, bodies);
             }}
-            last.appendChild(queue[index]);
-            if (last.scrollHeight > last.clientHeight + 1 && last.children.length > 1) {{
-              last.removeChild(queue[index]);
-              last = cloneFlowPage(flowId, bodies);
-              last.appendChild(queue[index]);
-            }}
-            index++;
+            page++;
           }}
         }});
       }}
@@ -2502,7 +2517,7 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         if (sign) sign.style.marginTop = "0";
       }}
       function keepSignaturesAttached() {{
-        ["statements", "opinion"].forEach(function (flowId) {{
+        ["opinion"].forEach(function (flowId) {{
           var bodies = Array.prototype.slice.call(document.querySelectorAll('[data-flow="' + flowId + '"]'));
           bodies.sort(function (a, b) {{
             return Number(a.getAttribute("data-flow-order") || 0) - Number(b.getAttribute("data-flow-order") || 0);
@@ -2560,7 +2575,6 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
           return bodies.every(function (body) {{ return body.scrollHeight <= body.clientHeight + 2; }});
         }}
         while (size >= 8) {{
-          flowLinedPages();
           apply(size);
           keepSignaturesAttached();
           if (opinionFits()) break;
@@ -2733,8 +2747,10 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         function afterFonts() {{
           setTimeout(runOnce, 300);
         }}
-        if (document.fonts && document.fonts.ready) document.fonts.ready.then(afterFonts);
-        else setTimeout(runOnce, 300);
+        if (document.fonts && document.fonts.ready) {{
+          document.fonts.ready.then(afterFonts);
+          setTimeout(afterFonts, 1200);
+        }} else setTimeout(runOnce, 300);
       }}
       scheduleLockedBoot();
     }})();

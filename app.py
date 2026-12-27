@@ -1043,6 +1043,19 @@ def render_persistent_sidebar_settings():
         current["saved_officers"] = presets
         if save_permanent_dept_staff(current):
             _mirror_dept_staff_local_storage(current)
+            try:
+                from database import get_settings, save_settings
+
+                saved = get_settings()
+                saved["investigator_name"] = str(current.get("officer_name") or "")
+                saved["investigator_rank"] = str(current.get("officer_rank") or saved.get("investigator_rank") or "")
+                saved["unit_head_name"] = str(current.get("supervisor_name") or "")
+                saved["unit_head_rank"] = str(current.get("supervisor_rank") or saved.get("unit_head_rank") or "")
+                saved["director_name"] = str(current.get("director_name") or "")
+                saved["director_rank"] = str(current.get("director_rank") or saved.get("director_rank") or "")
+                save_settings(saved)
+            except Exception:
+                pass
             st.toast("تم حفظ الإعدادات الثابتة", icon="💾")
             st.session_state["_sidebar_save_ok"] = True
 
