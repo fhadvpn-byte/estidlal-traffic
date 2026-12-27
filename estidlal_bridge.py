@@ -16,6 +16,7 @@ from investigation_engine import (
     normalize_declarations,
     normalize_interrogation_blocks,
     purge_ineligible_statements,
+    resolve_vehicle_index,
     sync_death_count,
     sync_injury_count,
     sync_smart_declarations,
@@ -37,6 +38,20 @@ def _vehicle_rows() -> list[dict[str, Any]]:
     return [dict(row) for row in rows if isinstance(row, dict)]
 
 
+def _saved_case_sketch() -> dict[str, Any]:
+    case_id = st.session_state.get("est_case_id")
+    if not case_id:
+        return {}
+    try:
+        from database import get_case
+
+        payload = get_case(int(case_id)) or {}
+    except Exception:
+        return {}
+    sketch = payload.get("sketch") or {}
+    return sketch if isinstance(sketch, dict) else {}
+
+
 def _sketch_uri() -> str:
     for key in (
         "sketch_data_url",
@@ -48,6 +63,10 @@ def _sketch_uri() -> str:
         value = str(st.session_state.get(key) or "").strip()
         if value.startswith("data:image"):
             return value
+    stored = str(_saved_case_sketch().get("image_data_uri") or "").strip()
+    if stored.startswith("data:image"):
+        st.session_state.sketch_data_url = stored
+        return stored
     return ""
 
 
@@ -56,6 +75,10 @@ def _sketch_svg() -> str:
         value = str(st.session_state.get(key) or "").strip()
         if "<svg" in value.lower():
             return value
+    stored = str(_saved_case_sketch().get("svg_markup") or "").strip()
+    if "<svg" in stored.lower():
+        st.session_state.sketch_svg = stored
+        return stored
     return ""
 
 
@@ -171,25 +194,70 @@ def _investigation_context() -> dict[str, Any]:
     }
 
 
+def _companion_vehicle_index(row: dict[str, Any], parties_src: list[dict[str, Any]]) -> int | None:
+    role = str(row.get("المشاركة") or row.get("نوع المشاركة") or row.get("role") or "")
+    if "مشاة" in role or "عابر" in role or "شاهد" in role:
+        return None
+    if "مرافق" not in role and "راكب" not in role:
+        return None
+    saved = st.session_state.get("_persisted_companion_vehicles") or {}
+    if not isinstance(saved, dict):
+        saved = {}
+    label = str(row.get("الطرف") or row.get("label") or "").strip()
+    name = str(row.get("الاسم") or row.get("name") or "").strip()
+    raw = saved.get(label) if label else None
+    if raw is None and name:
+        raw = saved.get(name)
+    if raw is not None:
+        try:
+            ordinal = int(raw)
+        except (TypeError, ValueError):
+            ordinal = 1
+        return max(0, ordinal - 1)
+    stored = row.get("vehicle_index")
+    try:
+        index = int(stored)
+    except (TypeError, ValueError):
+        return 0
+    return max(0, index)
+
+
+def _session_vehicle_index(row: dict[str, Any], parties: list[dict[str, Any]], vehicles: list[dict[str, Any]]) -> int | None:
+    companion = _companion_vehicle_index(row, parties)
+    probe = dict(row)
+    if companion is not None:
+        probe["vehicle_index"] = companion
+        probe["role"] = str(row.get("المشاركة") or row.get("role") or probe.get("role") or "")
+        probe["name"] = str(row.get("الاسم") or row.get("name") or "")
+        probe["id_number"] = str(row.get("الهوية") or row.get("id_number") or "")
+    return resolve_vehicle_index(probe, parties, vehicles)
+
+
 def generate_interrogations_from_session() -> list[dict[str, Any]]:
     parties = []
     consciousness = dict(st.session_state.get("est_party_consciousness") or {})
-    for index, row in enumerate(_party_rows()):
-        parties.append(
-            {
-                "name": str(row.get("الاسم") or ""),
-                "id_number": str(row.get("الهوية") or ""),
-                "role": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
-                "license_number": str(row.get("التأهيل") or ""),
-                "health_status": str(row.get("الحالة") or row.get("الحالة الصحية") or row.get("health") or row.get("status") or row.get("injury") or ""),
-                "consciousness": str(consciousness.get(str(index)) or consciousness.get(index) or row.get("حالة الوعي") or ""),
-                "nationality": str(row.get("الجنسية") or ""),
-                "age": str(row.get("العمر") or ""),
-                "occupation": str(row.get("المهنة") or ""),
-                "address": str(row.get("السكن") or row.get("مقر السكن") or ""),
-                "phone": str(row.get("الجوال") or row.get("رقم الجوال") or ""),
-            }
-        )
+    source_rows = _party_rows()
+    vehicles_preview = [{"plate": str(row.get("رقم اللوحة") or "")} for row in _vehicle_rows()]
+    for index, row in enumerate(source_rows):
+        party = {
+            "name": str(row.get("الاسم") or ""),
+            "id_number": str(row.get("الهوية") or ""),
+            "role": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
+            "license_number": str(row.get("التأهيل") or ""),
+            "health_status": str(row.get("الحالة") or row.get("الحالة الصحية") or row.get("health") or row.get("status") or row.get("injury") or ""),
+            "consciousness": str(consciousness.get(str(index)) or consciousness.get(index) or row.get("حالة الوعي") or ""),
+            "nationality": str(row.get("الجنسية") or ""),
+            "age": str(row.get("العمر") or ""),
+            "occupation": str(row.get("المهنة") or ""),
+            "address": str(row.get("السكن") or row.get("مقر السكن") or ""),
+            "phone": str(row.get("الجوال") or row.get("رقم الجوال") or ""),
+            "label": str(row.get("الطرف") or ""),
+            "المشاركة": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
+            "الاسم": str(row.get("الاسم") or ""),
+            "الطرف": str(row.get("الطرف") or ""),
+        }
+        party["vehicle_index"] = _session_vehicle_index(row, source_rows, vehicles_preview)
+        parties.append(party)
     vehicles = []
     for row in _vehicle_rows():
         vehicles.append(
@@ -220,22 +288,26 @@ def build_case_from_session() -> dict[str, Any]:
     parties = []
     consciousness = dict(st.session_state.get("est_party_consciousness") or {})
     for index, row in enumerate(parties_src):
-        parties.append(
-            {
-                "role": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
-                "label": str(row.get("الطرف") or ""),
-                "name": str(row.get("الاسم") or ""),
-                "id_number": str(row.get("الهوية") or ""),
-                "nationality": str(row.get("الجنسية") or ""),
-                "phone": str(row.get("الجوال") or row.get("رقم الجوال") or ""),
-                "license_number": "",
-                "license_type": str(row.get("التأهيل") or ""),
-                "health_status": str(row.get("الحالة") or row.get("الحالة الصحية") or row.get("health") or row.get("status") or row.get("injury") or ""),
-                "consciousness": str(consciousness.get(str(index)) or consciousness.get(index) or ""),
-                "vehicle_index": 0,
-                "address": "",
-            }
-        )
+        party = {
+            "role": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
+            "label": str(row.get("الطرف") or ""),
+            "name": str(row.get("الاسم") or ""),
+            "id_number": str(row.get("الهوية") or ""),
+            "nationality": str(row.get("الجنسية") or ""),
+            "phone": str(row.get("الجوال") or row.get("رقم الجوال") or ""),
+            "license_number": "",
+            "license_type": str(row.get("التأهيل") or ""),
+            "health_status": str(row.get("الحالة") or row.get("الحالة الصحية") or row.get("health") or row.get("status") or row.get("injury") or ""),
+            "consciousness": str(consciousness.get(str(index)) or consciousness.get(index) or ""),
+            "address": "",
+            "المشاركة": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
+            "الاسم": str(row.get("الاسم") or ""),
+            "الطرف": str(row.get("الطرف") or ""),
+        }
+        parties.append(party)
+    vehicles_preview = [{"plate": str(row.get("رقم اللوحة") or "")} for row in vehicles_src]
+    for index, row in enumerate(parties_src):
+        parties[index]["vehicle_index"] = _session_vehicle_index(row, parties, vehicles_preview)
     vehicles = []
     for row in vehicles_src:
         vehicles.append(
@@ -430,6 +502,8 @@ def build_case_from_session() -> dict[str, Any]:
             "place": str(_ss("p1_acc_location") or settings.get("department_name") or ""),
             "mandate": "مباشرة حادث مروري واستكمال إجراءات الاستدلال",
         },
+        "include_sketch": bool(st.session_state.get("include_sketch", True)) and not bool(st.session_state.get("_omit_sketch_page")),
+        "omit_sketch_page": bool(st.session_state.get("_omit_sketch_page")) or st.session_state.get("include_sketch") is False,
     }
 
 

@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import secrets
 import sqlite3
 import time
+import zlib
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -275,6 +278,66 @@ def case_status(payload: dict[str, Any]) -> str:
     return status or FILE_STATUS_DRAFT
 
 
+def _compress_data_uri(data_uri: str, max_side: int = 1400) -> str:
+    text = str(data_uri or "").strip()
+    if not text.startswith("data:image") or "," not in text:
+        return text
+    header, encoded = text.split(",", 1)
+    try:
+        raw = base64.b64decode(encoded)
+    except Exception:
+        return text
+    try:
+        from PIL import Image
+    except Exception:
+        return text
+    try:
+        image = Image.open(BytesIO(raw))
+        image.load()
+        if image.mode not in {"RGB", "L"}:
+            image = image.convert("RGB")
+        width, height = image.size
+        scale = min(1.0, float(max_side) / float(max(width, height) or 1))
+        if scale < 1.0:
+            image = image.resize((max(1, int(width * scale)), max(1, int(height * scale))))
+        buffer = BytesIO()
+        image.save(buffer, format="JPEG", quality=72, optimize=True)
+        packed = base64.b64encode(buffer.getvalue()).decode("ascii")
+        compressed = f"data:image/jpeg;base64,{packed}"
+        return compressed if len(compressed) < len(text) else text
+    except Exception:
+        return text
+
+
+def persist_sketch_copy(payload: dict[str, Any]) -> dict[str, Any]:
+    data = dict(payload or {})
+    sketch = dict(data.get("sketch") or {})
+    svg = str(sketch.get("svg_markup") or "").strip()
+    if svg:
+        sketch["svg_markup"] = svg
+        sketch["svg_zlib_b64"] = base64.b64encode(zlib.compress(svg.encode("utf-8"), 9)).decode("ascii")
+    image = str(sketch.get("image_data_uri") or "").strip()
+    if image.startswith("data:image"):
+        sketch["image_data_uri"] = _compress_data_uri(image)
+    uploaded = str(sketch.get("uploaded_image_data_uri") or "").strip()
+    if uploaded.startswith("data:image"):
+        sketch["uploaded_image_data_uri"] = _compress_data_uri(uploaded)
+    data["sketch"] = sketch
+    return data
+
+
+def restore_sketch_copy(payload: dict[str, Any] | None) -> dict[str, Any]:
+    data = dict(payload or {})
+    sketch = dict(data.get("sketch") or {})
+    if not str(sketch.get("svg_markup") or "").strip() and sketch.get("svg_zlib_b64"):
+        try:
+            sketch["svg_markup"] = zlib.decompress(base64.b64decode(str(sketch.get("svg_zlib_b64")))).decode("utf-8")
+        except Exception:
+            pass
+    data["sketch"] = sketch
+    return data
+
+
 def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
     init_db()
     now = datetime.now().isoformat(timespec="seconds")
@@ -284,7 +347,7 @@ def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
     party_names = collect_party_names(payload)
     title = case_title(payload)
     status = case_status(payload)
-    payload = dict(payload)
+    payload = persist_sketch_copy(dict(payload))
     workflow = dict(payload.get("workflow") or {})
     workflow["status"] = status
     payload["workflow"] = workflow
@@ -339,7 +402,7 @@ def get_case(case_id: int) -> dict[str, Any] | None:
         row = conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
     if row is None:
         return None
-    payload = json.loads(row["payload"])
+    payload = restore_sketch_copy(json.loads(row["payload"]))
     payload["id"] = int(row["id"])
     payload["_meta_db"] = {
         "created_at": row["created_at"],

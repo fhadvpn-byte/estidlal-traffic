@@ -84,7 +84,6 @@ from investigation_engine import (
     normalize_declarations,
     normalize_interrogation_blocks,
     purge_ineligible_statements,
-    seed_convictions,
     sync_death_count,
     sync_smart_declarations,
 )
@@ -298,6 +297,19 @@ def apply_saved_case(payload: dict) -> None:
         st.session_state.p1_acc_location = report.get("location")
     if report.get("inspection_notes"):
         st.session_state.p1_inspection_notes = report.get("inspection_notes")
+    sketch = dict(payload.get("sketch") or {})
+    sketch_uri = str(sketch.get("image_data_uri") or "").strip()
+    if sketch_uri.startswith("data:image"):
+        st.session_state.sketch_data_url = sketch_uri
+    sketch_svg = str(sketch.get("svg_markup") or "").strip()
+    if "<svg" in sketch_svg.lower():
+        st.session_state.sketch_svg = sketch_svg
+    if "include_sketch" in payload:
+        st.session_state.include_sketch = bool(payload.get("include_sketch"))
+        if payload.get("include_sketch"):
+            st.session_state.pop("_omit_sketch_page", None)
+        else:
+            st.session_state["_omit_sketch_page"] = True
     if report.get("saher_status"):
         st.session_state.p1_saher_status = report.get("saher_status")
     if "saher_notes" in report:
@@ -311,6 +323,7 @@ def apply_saved_case(payload: dict) -> None:
                 "المشاركة": party.get("role") or "",
                 "الحالة": party.get("health_status") or "",
                 "التأهيل": party.get("license_type") or "",
+                "vehicle_index": party.get("vehicle_index"),
             }
         )
     if parties:
@@ -891,7 +904,7 @@ def render_estidlal_investigation_section() -> None:
         _investigation_party_rows(),
         st.session_state.get("p1_acc_deaths") or 0,
     )
-    if synced_deaths and int(st.session_state.get("p1_acc_deaths") or 0) != synced_deaths:
+    if int(st.session_state.get("p1_acc_deaths") or 0) != synced_deaths:
         st.session_state.p1_acc_deaths = synced_deaths
     workflow = dict(st.session_state.get("est_workflow") or {})
     st.subheader("حالة الملف")
@@ -1216,6 +1229,13 @@ def render_estidlal_investigation_section() -> None:
             value=heirs.get("waiver_text") or "",
             key="est_decl_heirs_text",
         )
+        hw1, hw2 = st.columns(2)
+        with hw1:
+            heirs["witness_1_name"] = st.text_input("اسم الشاهد الأول", value=heirs.get("witness_1_name") or "", key="est_decl_heirs_w1_name")
+            heirs["witness_1_id"] = st.text_input("هوية الشاهد الأول", value=heirs.get("witness_1_id") or "", key="est_decl_heirs_w1_id")
+        with hw2:
+            heirs["witness_2_name"] = st.text_input("اسم الشاهد الثاني", value=heirs.get("witness_2_name") or "", key="est_decl_heirs_w2_name")
+            heirs["witness_2_id"] = st.text_input("هوية الشاهد الثاني", value=heirs.get("witness_2_id") or "", key="est_decl_heirs_w2_id")
         heirs["capture"] = render_capture_panel(heirs.get("capture") or {}, f"est_cap_heirs_{qa_rev}")
     declarations["heirs_waiver"] = heirs
     declarations["death_records"] = death_records

@@ -26,6 +26,15 @@ INSURANCE_OWNER_LINE = (
     "والتي تنص على: ( يلزم كل مالك مركبة بالتأمين على مركبته، وتحدد اللائحة الأحكام المنظمة لذلك )، "
     "وذلك بصفته مالكاً للمركبة لعدم وجود تأمين سارٍ لها."
 )
+INSURANCE_ADMIN_LINE = (
+    "مخالفة مرورية إدارية لعدم وجود تأمين سارٍ على مالك المركبة بموجب المادة (8/ج) من نظام المرور "
+    "والفقرة (3) من جدول المخالفات رقم (1) الملحق بالنظام، دون إعمال تضامن المادة (17) "
+    "والفقرة (17/1) من اللائحة التنفيذية؛ إذ لم تترتب على سائقها نسبة مسؤولية في وقوع الحادث."
+)
+SPEED_ADMIN_LINE = (
+    "مخالفة مرورية إدارية لتجاوز السرعة النظامية بموجب المادة (68) من نظام المرور، "
+    "باستقلال عن سبب وقوع الحادث ودون تحميل السائق نسبة من مسؤولية وقوعه."
+)
 OWNERSHIP_OWNER = "السائق هو مالك المركبة"
 OWNERSHIP_NOT_OWNER = "السائق ليس مالكاً للمركبة"
 TAADDI_NONE = "لا يوجد — انتفاء صور التعدي والتفريط"
@@ -127,12 +136,12 @@ def driver_is_owner(ownership: Any) -> bool:
 def vehicle_uninsured(vehicle: dict[str, Any] | None) -> bool:
     if not isinstance(vehicle, dict):
         return False
-    ins = _text(vehicle.get("التأمين") or vehicle.get("insurance"))
+    ins = _text(vehicle.get("التأمين") or vehicle.get("insurance_status") or vehicle.get("insurance"))
     return any(token in ins for token in ("غير مؤمن", "غير مؤمنة", "منته"))
 
 
 def party_deceased(party: dict[str, Any]) -> bool:
-    health = _text(party.get("الحالة") or party.get("health") or party.get("الحالة الصحية"))
+    health = _text(party.get("الحالة") or party.get("health_status") or party.get("health") or party.get("الحالة الصحية"))
     return "متوف" in health
 
 
@@ -296,11 +305,47 @@ def build_structured_opinion(payload: dict[str, Any]) -> str:
         veh_ord = VEHICLE_ORDS[index] if index < len(VEHICLE_ORDS) else str(index + 1)
         veh_desc = vehicle_label(vehicle)
         name = slot["name"]
+        speed = _int(control.get("speed"))
+        band = match_speed_band(road_speed, speed)
+        speed_row = None
+        if band and band.get("para"):
+            speed_row = {**band, "name": name, "veh_ord": veh_ord, "proof": control.get("proof") or "إفادته"}
+        elif speed > 0 and road_speed > 0 and speed > road_speed:
+            speed_row = {
+                **(band or {}),
+                "excess": speed - road_speed,
+                "limit": road_speed,
+                "actual": speed,
+                "over_ceiling": (speed - road_speed) > (30 if road_speed >= 140 else 50),
+                "ceiling": 30 if road_speed >= 140 else 50,
+                "road_phrase": (
+                    "الطرق المحددة سرعتها بـ (140 كلم/ساعة)"
+                    if road_speed >= 140
+                    else "الطرق المحددة سرعتها بـ (120 كلم/ساعة فأقل)"
+                ),
+                "name": name,
+                "veh_ord": veh_ord,
+                "proof": control.get("proof") or "إفادته",
+            }
+        if speed_row:
+            speed_rows.append(speed_row)
+        deceased = party_deceased(party)
+        owner_deceased = deceased and owner
         if ratio <= 0:
             lines.append(
                 f"{ordinal}: عدم تحميل قائد المركبة {veh_ord} ({veh_desc}) / {name} "
                 "أي نسبة من مسؤولية وقوع الحادث (0%)؛ لثبوت التزامه بمساره النظامي وعدم ثبوت خطأ مروري مسبب للحادث من جانبه."
             )
+            if speed_row and not deceased:
+                proof = "الرصد الفني" if "رصد" in _text(speed_row.get("proof")) else "إفادته"
+                lines.append(
+                    f"{SPEED_ADMIN_LINE} وذلك حسب {proof} بسرعة ({speed_row.get('actual')}) كلم/ساعة "
+                    f"على طريق محددة سرعته النظامية بـ ({speed_row.get('limit')}) كلم/ساعة."
+                )
+            if vehicle_uninsured(vehicle) and not owner_deceased:
+                lines.append(INSURANCE_ADMIN_LINE)
+            if deceased and (speed_row or (vehicle_uninsured(vehicle) and owner)):
+                lines.append(DECEASED_ADMIN_LINE)
         else:
             lines.append(
                 f"{ordinal}: تحديد المسؤولية بنسبة ({ratio}%) على قائد المركبة {veh_ord} ({veh_desc}) / {name}؛ "
@@ -314,32 +359,18 @@ def build_structured_opinion(payload: dict[str, Any]) -> str:
                 line = format_violation_line(article_id)
                 if line and line not in items:
                     items.append(line)
-            speed = _int(control.get("speed"))
-            band = match_speed_band(road_speed, speed)
-            if band and band.get("para"):
-                speed_line = format_speed_line(band, _text(control.get("proof") or "إفادته"))
-                if speed_line:
+            if speed_row:
+                speed_line = format_speed_line(speed_row, _text(control.get("proof") or "إفادته"))
+                if not speed_line:
+                    proof = "الرصد الفني" if "رصد" in _text(control.get("proof")) else "إفادته"
+                    table = speed_row.get("table") or ("8/ب" if road_speed >= 140 else "8/أ")
+                    speed_line = (
+                        f"المادة (68) من نظام المرور وجدول المخالفات رقم ({table}) الملحق بالنظام؛ "
+                        f"وذلك حسب {proof} بقيادة مركبته بسرعة ({speed_row.get('actual')}) كلم/ساعة "
+                        f"على طريق محددة سرعته النظامية بـ ({speed_row.get('limit')}) كلم/ساعة."
+                    )
+                if speed_line not in items:
                     items.append(speed_line)
-                speed_rows.append({**band, "name": name, "veh_ord": veh_ord, "proof": control.get("proof") or "إفادته"})
-            elif speed > 0 and road_speed > 0 and speed > road_speed:
-                speed_rows.append(
-                    {
-                        **(band or {}),
-                        "excess": speed - road_speed,
-                        "limit": road_speed,
-                        "actual": speed,
-                        "over_ceiling": (speed - road_speed) > (30 if road_speed >= 140 else 50),
-                        "ceiling": 30 if road_speed >= 140 else 50,
-                        "road_phrase": (
-                            "الطرق المحددة سرعتها بـ (140 كلم/ساعة)"
-                            if road_speed >= 140
-                            else "الطرق المحددة سرعتها بـ (120 كلم/ساعة فأقل)"
-                        ),
-                        "name": name,
-                        "veh_ord": veh_ord,
-                        "proof": control.get("proof") or "إفادته",
-                    }
-                )
             if vehicle_uninsured(vehicle) and owner:
                 items.append(INSURANCE_OWNER_LINE)
             elif vehicle_uninsured(vehicle) and not owner:
@@ -347,7 +378,7 @@ def build_structured_opinion(payload: dict[str, Any]) -> str:
             for letter_index, item in enumerate(items):
                 mark = LETTER_MARKS[letter_index] if letter_index < len(LETTER_MARKS) else str(letter_index + 1)
                 lines.append(f"{mark}. {item}")
-        if party_deceased(party) and ratio > 0:
+        if deceased and ratio > 0:
             lines.append(DECEASED_ADMIN_LINE)
     lines.extend(insurance_rulings)
     lines.append(_taaddi_paragraph(speed_rows, taaddi_selected, road_speed))

@@ -226,6 +226,10 @@ def empty_heirs_waiver() -> dict[str, Any]:
             "بالتنازل عن الحق الخاص في هذه الواقعة. ونقر بأن هذا التنازل لا يسقط الحق العام، "
             "ويبقى الحق العام قائماً وفق الاختصاص النظامي."
         ),
+        "witness_1_name": "",
+        "witness_1_id": "",
+        "witness_2_name": "",
+        "witness_2_id": "",
         "capture": empty_capture(),
     }
 
@@ -463,12 +467,28 @@ def _as_count(value: Any) -> int:
         return 0
 
 
+def _registered_parties(parties: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    rows = []
+    for party in parties or []:
+        if not isinstance(party, dict):
+            continue
+        if party_display_name(party) or party_health_status(party) or party_display_role(party):
+            rows.append(party)
+    return rows
+
+
 def sync_death_count(parties: list[dict[str, Any]] | None, current_deaths: Any = 0) -> int:
-    return max(_as_count(current_deaths), deceased_count(parties))
+    rows = _registered_parties(parties)
+    if rows:
+        return deceased_count(rows)
+    return _as_count(current_deaths)
 
 
 def sync_injury_count(parties: list[dict[str, Any]] | None, current_injuries: Any = 0) -> int:
-    return max(_as_count(current_injuries), injured_count(parties))
+    rows = _registered_parties(parties)
+    if rows:
+        return injured_count(rows)
+    return _as_count(current_injuries)
 
 
 def _same_person(name: str, ident: str, party: dict[str, Any]) -> bool:
@@ -729,7 +749,7 @@ def _role_kind(role: str) -> str:
         return "witness"
     if "مالك" in text:
         return "owner"
-    if "ماش" in text or "دهس" in text:
+    if "ماش" in text or "مشاة" in text or "دهس" in text or "عابر" in text:
         return "pedestrian"
     if "مرافق" in text or "راكب" in text:
         return "passenger"
@@ -1042,6 +1062,53 @@ def generate_party_interrogation(
     }
 
 
+def resolve_vehicle_index(
+    party: dict[str, Any] | None,
+    parties: list[dict[str, Any]] | None,
+    vehicles: list[dict[str, Any]] | None,
+) -> int | None:
+    """يربط السائق بترتيب السائقين، والمرافق بمركبته، والمشاة والشاهد بلا مركبة."""
+    row = party or {}
+    role = str(row.get("role") or row.get("المشاركة") or "")
+    kind = _role_kind(role)
+    vehicle_rows = [item for item in vehicles or [] if isinstance(item, dict)]
+    if kind in {"pedestrian", "witness"}:
+        return None
+    if kind == "passenger":
+        raw = row.get("vehicle_index")
+        try:
+            index = int(raw)
+        except (TypeError, ValueError):
+            index = 0
+        if 0 <= index < len(vehicle_rows):
+            return index
+        return 0 if vehicle_rows else None
+    driver_index = 0
+    target_name = party_display_name(row)
+    target_id = party_display_id(row)
+    for item in parties or []:
+        if not isinstance(item, dict):
+            continue
+        item_kind = _role_kind(str(item.get("role") or item.get("المشاركة") or ""))
+        if item_kind != "driver":
+            continue
+        same = item is row or (
+            (target_id and party_display_id(item) == target_id)
+            or (target_name and party_display_name(item) == target_name)
+        )
+        if same:
+            return driver_index if driver_index < len(vehicle_rows) else None
+        driver_index += 1
+    raw = row.get("vehicle_index")
+    try:
+        index = int(raw)
+    except (TypeError, ValueError):
+        index = -1
+    if 0 <= index < len(vehicle_rows):
+        return index
+    return 0 if vehicle_rows else None
+
+
 def generate_interrogations(
     parties: list[dict[str, Any]],
     vehicles: list[dict[str, Any]],
@@ -1049,7 +1116,8 @@ def generate_interrogations(
     context: dict[str, Any],
 ) -> list[dict[str, Any]]:
     context = dict(context or {})
-    context["deaths"] = max(int(context.get("deaths") or 0), deceased_count(parties))
+    context["deaths"] = sync_death_count(parties, context.get("deaths") or 0)
+    context["injuries"] = sync_injury_count(parties, context.get("injuries") or 0)
     scenario = scenario if scenario in INVESTIGATION_SCENARIOS else infer_scenario(
         str(context.get("accident_type") or ""),
         int(context.get("injuries") or 0),
@@ -1060,7 +1128,8 @@ def generate_interrogations(
     for index, party in enumerate(parties):
         if not is_party_eligible_for_interrogation(party):
             continue
-        vehicle = vehicles[index] if index < len(vehicles) else (vehicles[0] if vehicles else {})
+        vehicle_index = resolve_vehicle_index(party, parties, vehicles)
+        vehicle = vehicles[vehicle_index] if vehicle_index is not None and vehicle_index < len(vehicles) else {}
         blocks.append(generate_party_interrogation(party, vehicle, scenario, context, index))
     if scenario == "قيادة مركبة بدون رخصة — استجواب السائق ومالك المركبة":
         owners_present = any(_role_kind(str(p.get("role") or p.get("المشاركة") or "")) == "owner" for p in parties)
@@ -1304,10 +1373,6 @@ def sync_smart_declarations(
     return data
 
 
-def seed_convictions(parties: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return sync_smart_declarations(empty_declarations(), parties).get("convictions") or []
-
-
 def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[str, Any]]:
     data = declarations or empty_declarations()
     blocks: list[dict[str, Any]] = []
@@ -1339,6 +1404,10 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
                 "party_name": name,
                 "party_id": str(row.get("injured_id") or ""),
                 "lines": lines,
+                "witness_1_name": str(row.get("witness_1_name") or ""),
+                "witness_1_id": str(row.get("witness_1_id") or ""),
+                "witness_2_name": str(row.get("witness_2_name") or ""),
+                "witness_2_id": str(row.get("witness_2_id") or ""),
                 "capture": capture,
             }
         )
@@ -1369,6 +1438,10 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
                 "party_name": str(heirs.get("agent_or_heirs") or "الورثة"),
                 "party_id": str(heirs.get("id_number") or ""),
                 "lines": lines,
+                "witness_1_name": str(heirs.get("witness_1_name") or ""),
+                "witness_1_id": str(heirs.get("witness_1_id") or ""),
+                "witness_2_name": str(heirs.get("witness_2_name") or ""),
+                "witness_2_id": str(heirs.get("witness_2_id") or ""),
                 "capture": capture,
             }
         )

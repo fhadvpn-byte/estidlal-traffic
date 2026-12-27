@@ -479,24 +479,6 @@ def officer_opening(case: dict[str, Any], settings: dict[str, Any], title: str) 
     return prose_piece(text)
 
 
-def page_auth_lines(case: dict[str, Any], settings: dict[str, Any], extra_signers: list[str] | None = None) -> list[str]:
-    meta = case.get("meta") or {}
-    rank = meta.get("investigator_rank") or settings.get("investigator_rank") or ""
-    name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
-    lines = []
-    for signer in extra_signers or []:
-        lines.append(f"التوقيع / البصمة للمقر ({signer}): ........................")
-    lines.append(f"مُعد الإجراء: {rank} / {name}     التوقيع: ........................")
-    return lines
-
-
-def pad_lines(lines: list[str], count: int = LINES_PER_PAGE) -> list[str]:
-    filled = [str(item or "") for item in lines]
-    while len(filled) < count:
-        filled.append("")
-    return filled
-
-
 def _css() -> str:
     return """
     @page a4 { size: A4 portrait; margin: 0; }
@@ -505,7 +487,7 @@ def _css() -> str:
     :root { --line-h: 10.2mm; }
     html, body {
         margin: 0; padding: 0; background: #d9d9d9; color: #111;
-        font-family: "Traditional Arabic", "Sakkal Majalla", "Arial", "Tahoma", sans-serif;
+        font-family: "Cairo", "Traditional Arabic", "Sakkal Majalla", "Arial", "Tahoma", sans-serif;
         direction: rtl;
     }
     .toolbar {
@@ -600,14 +582,40 @@ def _css() -> str:
     .lined-title {
         display: block;
         width: 100%;
-        height: auto !important;
+        height: var(--line-h) !important;
         line-height: var(--line-h) !important;
         margin: 0 !important;
         padding: 0 !important;
         text-align: center;
-        font-weight: 800;
-        font-size: 12pt;
-        color: #000;
+        font-family: "Cairo", "Traditional Arabic", "Sakkal Majalla", sans-serif;
+        font-weight: 900;
+        font-size: 1.2em;
+        color: #000000;
+        -webkit-text-stroke: 0.35px #000000;
+    }
+    .section-heading-line {
+        display: block !important;
+        font-family: "Cairo", "Traditional Arabic", "Sakkal Majalla", sans-serif;
+        font-size: 1.2em !important;
+        font-weight: 900 !important;
+        color: #000000 !important;
+        -webkit-text-stroke: 0.35px #000000;
+        line-height: var(--line-h) !important;
+        height: var(--line-h) !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        text-align: right !important;
+    }
+    .section-heading-line span {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        text-decoration-thickness: 1.6px;
+        padding: 0 !important;
+    }
+    .opinion-line .section-heading-line {
+        display: inline !important;
+        height: auto !important;
+        line-height: var(--line-h) !important;
     }
     .opinion-line {
         display: block !important;
@@ -660,7 +668,7 @@ def _css() -> str:
     .closing-line { font-weight: 700; }
     .duty-sign, .officer-sign, .sign-grid, .sign-col, .sign-stack,
     .party-sign, .receipt-sign, .receipt-sign-right, .receipt-sign-left,
-    .auth-wrap, .sig-box, .fingerprint-box, .thumb-box, .pen-space,
+    .auth-wrap, .fingerprint-box, .thumb-box, .pen-space,
     .auth-table, .auth-table th, .auth-table td, .sign-row, .sign-cell {
         border: none !important;
         background: transparent !important;
@@ -681,29 +689,32 @@ def _css() -> str:
     }
     .duty-sign-line, .sign-line, .officer-left {
         display: block;
-        height: var(--line-h);
+        min-height: var(--line-h);
+        height: auto;
         line-height: var(--line-h) !important;
         margin: 0 !important;
         padding: 0 !important;
         border: none !important;
         background: transparent !important;
         font-weight: 700;
-        font-size: 11.2pt;
+        font-size: 0.92em;
         color: #000000;
-        white-space: nowrap;
+        white-space: normal;
+        overflow-wrap: break-word;
     }
     .lined-page-body[data-flow="inspection"] .continuous-prose,
-    .lined-page-body[data-flow="inspection"] .section-head,
-    .lined-page-body[data-flow="inspection"] .closing-line,
-    .lined-page-body[data-flow="inspection"] .lined-title {
+    .lined-page-body[data-flow="inspection"] .closing-line {
         font-size: 15px;
         line-height: var(--line-h) !important;
     }
-    .page-foot { display: none; }
-    .qa-blank {
-        display: block; width: 100%; height: var(--line-h); margin: 0; padding: 0;
-        border-bottom: 1px dotted #222; line-height: var(--line-h);
+    .lined-page-body[data-flow="inspection"] .section-head,
+    .lined-page-body[data-flow="inspection"] .section-heading-line,
+    .lined-page-body[data-flow="inspection"] .lined-title {
+        font-size: 1.2em;
+        font-weight: 900;
+        line-height: var(--line-h) !important;
     }
+    .page-foot { display: none; }
     .decl-card { break-inside: avoid; page-break-inside: avoid; background: transparent; border: none; }
     .sign-grid, .body-witness-sign {
         display: grid;
@@ -724,27 +735,32 @@ def _css() -> str:
     .sign-col.left { text-align: left; }
     .sign-col.left .sign-stack { display: inline-block; text-align: right; direction: rtl; }
     .party-sign {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
         width: 100%;
         margin: 0 !important;
         margin-top: 0 !important;
         padding: 0 !important;
         direction: rtl;
-        height: calc(2 * var(--line-h));
-        max-height: calc(2 * var(--line-h));
-        overflow: hidden;
+        overflow: visible;
+        height: auto;
+        max-height: none;
     }
-    .party-sign-line {
-        display: flex; direction: rtl; justify-content: space-between; align-items: flex-start;
-        width: 100%; min-height: var(--line-h); line-height: var(--line-h) !important;
-        margin: 0 !important; border: none !important; background: transparent !important;
+    .party-sign-right, .party-sign-left {
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
     }
-    .party-right { text-align: right; font-weight: 700; }
-    .party-left { position: relative; text-align: left; font-weight: 700; min-width: 28mm; }
-    .party-left img, .sign-live {
-        position: absolute; inset-inline-start: 0; top: 0;
-        height: var(--line-h); width: auto; max-width: 34mm;
+    .party-sign-right { text-align: right; position: relative; }
+    .party-sign-left { text-align: right; margin-inline-start: auto !important; }
+    .party-touch { position: relative; }
+    .party-touch img, .party-sign .sign-live {
+        position: absolute; inset-inline-start: 18mm; top: 0;
+        height: calc(var(--line-h) * 1.6); width: auto; max-width: 42mm;
         object-fit: contain; background: transparent !important; border: none !important;
-        box-shadow: none !important; padding: 0 !important;
+        box-shadow: none !important; padding: 0 !important; opacity: 0.92;
     }
     .officer-left { text-align: left; direction: rtl; }
     .body-witness-sign .sign-col { text-align: right; }
@@ -782,7 +798,7 @@ def _css() -> str:
         font-size: 10.5pt; font-weight: 700;
     }
     .sketch-box {
-        flex: 1; border: 1.2px solid #111; background: #fff;
+        flex: 1; border: none; background: #fff;
         display: flex; align-items: center; justify-content: center; overflow: hidden;
         min-height: 0;
     }
@@ -948,45 +964,32 @@ def _signer_identity(rank: Any, name: Any) -> str:
     if rank_text and name_text:
         return f"{rank_text} / {name_text}"
     if name_text:
-        return name_text
-    return "...................."
+        return f"الاسم / {name_text}"
+    if rank_text:
+        return f"{rank_text} /"
+    return "الاسم /"
 
 
 def _plain_sign_stack(job: str, rank: Any, name: Any) -> str:
-    rank_text = str(rank or "").strip()
-    name_text = str(name or "").strip()
-    if rank_text and name_text:
-        identity = f"{rank_text} / {name_text}"
-    elif rank_text:
-        identity = f"{rank_text} /"
-    elif name_text:
-        identity = name_text
-    else:
-        identity = "...................."
     return (
         "<div class='sign-stack'>"
         f"<div class='sign-line'>{esc(job)}</div>"
-        f"<div class='sign-line'>{esc(identity)}</div>"
+        f"<div class='sign-line'>{esc(_signer_identity(rank, name))}</div>"
         "<div class='sign-line'>التوقيع /</div>"
         "</div>"
     )
 
 
+def _duty_job_title(settings: dict[str, Any], job: Any = "") -> str:
+    title = str(job or settings.get("investigator_job") or "ضابط الخفر").strip() or "ضابط الخفر"
+    station = _traffic_station_phrase(settings)
+    if station and station not in title:
+        return f"{title} {station}".strip()
+    return title
+
+
 def _signer_cells(settings: dict[str, Any], closing: dict[str, Any] | None = None, case: dict[str, Any] | None = None) -> str:
-    closing = closing or {}
-    meta = (case or {}).get("meta") or {}
-    specs = [
-        ("right", closing.get("show_investigator", True), settings.get("investigator_job") or meta.get("investigator_job") or "ضابط الخفر", meta.get("investigator_rank") or settings.get("investigator_rank"), meta.get("investigator_name") or settings.get("investigator_name")),
-        ("center", closing.get("show_unit_head", True), settings.get("unit_head_job") or "رئيس الحوادث", meta.get("unit_head_rank") or settings.get("unit_head_rank"), meta.get("unit_head_name") or settings.get("unit_head_name")),
-        ("left", closing.get("show_director", True), _director_sign_job(settings.get("director_job")), meta.get("director_rank") or settings.get("director_rank"), meta.get("director_name") or settings.get("director_name")),
-    ]
-    cells = []
-    for align, show, job, rank, name in specs:
-        body = _plain_sign_stack(str(job), rank, name) if show else ""
-        cells.append(f"<div class='sign-col {align}'>{body}</div>")
-    if not any(show for _align, show, *_rest in specs):
-        return ""
-    return f"<div class='sign-grid' data-sign-close='1' data-force-page='4'>{''.join(cells)}</div>"
+    return _opinion_sign_html(settings, case, force_page4=True)
 
 
 def face_lined_shell(
@@ -1113,15 +1116,16 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
 
 
 def _duty_officer_sign_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
-    _job, rank, name = _file_open_officer(case, settings)
-    station = _traffic_station_phrase(settings)
-    rank_line = f"{rank} /" if rank else "/"
-    name_line = f"الاسم / {name}" if name else "الاسم /"
+    job, rank, name = _file_open_officer(case, settings)
+    if not name:
+        name = _plain_identity(settings.get("investigator_name"))
+    if not rank:
+        rank = _plain_identity(settings.get("investigator_rank"))
     return (
         '<div class="duty-sign" data-sign-close="1">'
-        f'<div class="duty-sign-line">ضابط الخفر {esc(station)}</div>'
-        f'<div class="duty-sign-line">{esc(rank_line)}</div>'
-        f'<div class="duty-sign-line">{esc(name_line)}</div>'
+        f'<div class="duty-sign-line">{esc(_duty_job_title(settings, job))}</div>'
+        f'<div class="duty-sign-line">{esc(_signer_identity(rank, name))}</div>'
+        '<div class="duty-sign-line">التوقيع /</div>'
         "</div>"
     )
 
@@ -1138,7 +1142,7 @@ def _file_open_inner(case: dict[str, Any], settings: dict[str, Any]) -> str:
 def _inspection_section_html(title: str, body: str, force_page4: bool = False) -> str:
     force = ' data-force-page="4"' if force_page4 else ""
     return (
-        f'<div class="section-head"{force}><b>{esc(title)}</b></div>'
+        f'<div class="section-head section-heading-line"{force}><span>{esc(title)}</span></div>'
         f'<div class="continuous-prose"{force}>{esc(body)}</div>'
     )
 
@@ -1161,9 +1165,8 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
     ]
     liability_bits = []
     for item in opinion.get("liability") or []:
-        reasons = " ".join(filter_legal_texts_for_cause(str(item.get("reasons") or "").splitlines(), case))
         liability_bits.append(
-            f"{item.get('party_name') or ''} بنسبة {to_arabic_digits(item.get('percent') or 0)}٪ {reasons}"
+            f"{item.get('party_name') or ''} بنسبة {to_arabic_digits(item.get('percent') or 0)}٪"
         )
     inspection_notes = _clean_inspection_notes(report.get("inspection_notes") or "")
     narrative = dedupe_prose(report.get("narrative") or "")
@@ -1227,7 +1230,20 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
     if response_minutes < 0:
         response_minutes = 10
     vehicles_arrival = prose_piece(report.get("vehicles_arrival") or "") or "مستقرة في موضعها النهائي داخل نهر الطريق"
-    casualty_arrival = prose_piece(report.get("casualty_arrival") or "") or "لا توجد إصابات بشرية والأطراف متواجدون بالموقع بحالة سليمة"
+    from investigation_engine import sync_death_count, sync_injury_count
+    injuries_n = sync_injury_count(parties, report.get("injuries_count") or 0)
+    deaths_n = sync_death_count(parties, report.get("deaths_count") or 0)
+    casualty_arrival = prose_piece(report.get("casualty_arrival") or "")
+    no_injury_default = "لا توجد إصابات بشرية والأطراف متواجدون بالموقع بحالة سليمة"
+    if (not casualty_arrival) or (casualty_arrival == no_injury_default and (deaths_n or injuries_n)):
+        if deaths_n and injuries_n:
+            casualty_arrival = "وجود حالة وفاة ومصابين جرى التعامل معهم وإسعاف المصابين للمستشفى"
+        elif deaths_n:
+            casualty_arrival = "وجود حالة وفاة في الموقع جرى التحفظ عليها واستكمال إجراءات النقل الرسمي للمستشفى"
+        elif injuries_n:
+            casualty_arrival = "وجود مصابين جرى إسعافهم ونقلهم للمستشفى لتلقي العلاج"
+        else:
+            casualty_arrival = no_injury_default
     hospital_name = prose_piece(report.get("hospital_name") or "")
     if hospital_name and hospital_name not in casualty_arrival:
         casualty_arrival = f"{casualty_arrival} إلى {hospital_name}"
@@ -1237,32 +1253,39 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
         f"كما تبيّن ({casualty_arrival})، "
         f"وعلى الفور جرى تأمين مسرح الحادث بوسائل السلامة التحذيرية وتنظيم حركة السير للمحافظة على معالم الموقع والآثار المادية."
     )
+    if inspection_notes and causes and re.sub(r"\s+", "", inspection_notes) == re.sub(r"\s+", "", causes):
+        inspection_notes = ""
+    if how_occurred and causes and re.sub(r"\s+", "", how_occurred) == re.sub(r"\s+", "", causes):
+        how_occurred = ""
     notes_blob = inspection_notes or _clean_inspection_notes(how_occurred or narrative)
+    if notes_blob and causes and re.sub(r"\s+", "", notes_blob) == re.sub(r"\s+", "", causes):
+        notes_blob = ""
     if not notes_blob:
-        visibility = (
-            f"ومستوى الإضاءة {lighting}"
-            if lighting
-            else "ومستوى الإضاءة واضح"
-        )
+        visibility = f"مستوى الإضاءة {lighting}" if lighting else "مستوى الإضاءة واضح"
         clue_bit = (
             f"ومن القرائن والآثار المادية المرصودة في مسرح الحادث: {clue_text}"
             if clue_text
             else "وجرى تتبع آثار الفرملة والاحتكاك وتناثر الأجزاء وتسرب السوائل في مسرح الحادث"
         )
+        party_text = "، ".join(bit for bit in party_bits if bit) or "الأطراف المسجلة في الملف"
+        vehicle_text = "، ".join(bit for bit in vehicle_bits if bit) or "المركبات المشتركة في الحادث"
+        how_bit = how_occurred or narrative or (
+            "ومن واقع المعاينة الميدانية وتتبع مسارات المركبات والقرائن المادية اتضحت كيفية وقوع الحادث"
+        )
         notes_blob = join_prose(
             (
                 f"بمعاينة مسرح الحادث على {place or 'موقع الحادث'} تبيّن أن {visibility}، "
-                f"وأن طبيعة وهندسة الموقع {geometry}، وأن حالة سطح الأسفلت {surface}"
+                f"وأن طبيعة وهندسة الموقع {geometry}، وأن حالة سطح الطريق {surface}"
             ),
+            f"والأطراف هم {party_text}",
+            f"والمركبات هي {vehicle_text}",
             clue_bit,
             (
                 f"وحُدد مركز نقطة الالتقاء"
                 f"{(' عند ' + impact) if impact else ''} "
                 "استناداً إلى القرائن المادية المرصودة"
             ),
-            (
-                "ومن واقع المعاينة الميدانية وتتبع مسارات المركبات والقرائن المادية اتضحت كيفية وقوع الحادث"
-            ),
+            how_bit,
             "وقد استقرت المركبات في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)",
         )
     inspection_body = notes_blob
@@ -1272,9 +1295,6 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
         f"والمواد النظامية {legal_texts}" if legal_texts else "",
         "ونسب المسؤولية " + "، ".join(liability_bits) if liability_bits else "",
     )
-    from investigation_engine import sync_death_count, sync_injury_count
-    injuries_n = sync_injury_count(parties, report.get("injuries_count") or 0)
-    deaths_n = sync_death_count(parties, report.get("deaths_count") or 0)
     results_body = join_prose(
         f"الإصابات {to_arabic_digits(injuries_n)}",
         f"والوفيات {to_arabic_digits(deaths_n)}",
@@ -1338,7 +1358,7 @@ def build_kroky_svg(case: dict[str, Any]) -> str:
     )
 
 
-def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
+def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any], page_no: int = 2) -> str:
     sketch = case.get("sketch") or {}
     report = case.get("report") or {}
     cover = case.get("cover") or {}
@@ -1382,7 +1402,7 @@ def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
         <div class="sketch-box">{drawing}</div>
         <div class="sketch-legend"><strong>مفتاح الدلالات:</strong> {legend_html}</div>
       </div>
-      <div class="page-num even">{to_arabic_digits(2)}</div>
+      <div class="page-num {'odd' if page_no % 2 else 'even'}">{to_arabic_digits(page_no)}</div>
     </div>
     """
 
@@ -1411,20 +1431,22 @@ def live_auth_table(
     signature = _print_image(data.get("signature_png") if digital else "", "sign-live")
     if data.get("auth_mode") == MODE_UNABLE:
         signature = _print_image(data.get("witness_signature_png") or "", "sign-live")
-    station = _traffic_station_phrase(settings)
-    officer_bits = [f"ضابط الخفر {station}".strip()]
-    if rank:
-        officer_bits.append(rank)
-    if name:
-        officer_bits.append(name)
-    officer = " / ".join(officer_bits)
+    if not name:
+        name = str(settings.get("investigator_name") or "").strip()
+    if not rank:
+        rank = str(settings.get("investigator_rank") or "").strip()
+    job = _duty_job_title(settings, job)
     return (
         '<div class="party-sign" data-sign-close="1">'
-        '<div class="party-sign-line">'
-        f'<span class="party-right">المُقر بما فيه / {esc(party_name or "................")}</span>'
-        f'<span class="party-left">التوقيع /{signature}</span>'
+        '<div class="party-sign-right">'
+        f'<div class="sign-line">المُقر بما فيه / {esc(party_name or "................")}</div>'
+        f'<div class="sign-line party-touch">التوقيع /{signature}</div>'
         "</div>"
-        f'<div class="sign-line officer-left">{esc(officer)}</div>'
+        '<div class="party-sign-left">'
+        f'<div class="sign-line">{esc(job)}</div>'
+        f'<div class="sign-line">{esc(_signer_identity(rank, name))}</div>'
+        '<div class="sign-line">التوقيع /</div>'
+        "</div>"
         "</div>"
     )
 
@@ -1465,32 +1487,27 @@ def _body_receipt_sign_html(item: dict[str, Any]) -> str:
     )
 
 
-def _receipt_sign_html(
-    signer_name: str,
-    signer_id: str,
-    case: dict[str, Any],
-    settings: dict[str, Any],
-    capture: dict[str, Any] | None = None,
-) -> str:
-    _job, rank, name = _file_open_officer(case, settings)
-    station = _traffic_station_phrase(settings)
-    rank_line = f"{rank} /" if rank else "/"
-    name_line = f"الاسم / {name}" if name else "الاسم /"
-    data = normalize_capture(capture)
-    digital = data.get("auth_mode") not in {MODE_PAPER, MODE_UNABLE}
-    signature = _print_image(data.get("signature_png") if digital else "", "sign-live")
+def _waiver_sign_html(item: dict[str, Any]) -> str:
+    declarant = _witness_stack(
+        "المُقر بالتنازل",
+        str(item.get("party_name") or ""),
+        str(item.get("party_id") or ""),
+    )
+    first = _witness_stack(
+        "الشاهد الأول",
+        str(item.get("witness_1_name") or ""),
+        str(item.get("witness_1_id") or ""),
+    )
+    second = _witness_stack(
+        "الشاهد الثاني",
+        str(item.get("witness_2_name") or ""),
+        str(item.get("witness_2_id") or ""),
+    )
     return (
-        '<div class="receipt-sign" data-sign-close="1">'
-        '<div class="receipt-sign-right">'
-        f'<div class="sign-line">المُقر والمستلم / {esc(signer_name or "................")}</div>'
-        f'<div class="sign-line">الهوية / {esc(signer_id or "................")}</div>'
-        f'<div class="sign-line receipt-touch">التوقيع /{signature}</div>'
-        "</div>"
-        '<div class="receipt-sign-left">'
-        f'<div class="sign-line">ضابط الخفر {esc(station)}</div>'
-        f'<div class="sign-line">{esc(rank_line)}</div>'
-        f'<div class="sign-line">{esc(name_line)}</div>'
-        "</div>"
+        "<div class='body-witness-sign sign-grid' data-sign-close='1'>"
+        f"<div class='sign-col right'>{declarant}</div>"
+        f"<div class='sign-col center'>{first}</div>"
+        f"<div class='sign-col left'>{second}</div>"
         "</div>"
     )
 
@@ -1668,6 +1685,8 @@ def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> st
         parts.append(f'<div class="continuous-prose">{esc(body)}</div>')
         if smart_receipt:
             parts.append(_body_receipt_sign_html(item))
+        elif item.get("kind") in {"injured_waiver", "heirs_waiver"}:
+            parts.append(_waiver_sign_html(item))
         else:
             parts.append(
                 live_auth_table(
@@ -1729,11 +1748,48 @@ def _structured_opinion_text(case: dict[str, Any]) -> str:
     ).strip()
 
 
+_OPINION_HEADING_PREFIXES = (
+    "أولاً:",
+    "ثانياً:",
+    "ثالثاً:",
+    "رابعاً:",
+    "خامساً:",
+    "سادساً:",
+    "سابعاً:",
+    "ثامناً:",
+    "تاسعاً:",
+    "عاشراً:",
+    "التكييف النظامي للتعدي والتفريط (المادة 62):",
+)
+
+
+def _opinion_heading_prefix(line: str) -> str:
+    text = str(line or "").strip()
+    for prefix in _OPINION_HEADING_PREFIXES:
+        if text.startswith(prefix):
+            return prefix
+    if text.startswith("حكم ملكية وتأمين المركبة"):
+        colon = text.find(":")
+        if colon != -1:
+            return text[: colon + 1]
+    return ""
+
+
+def _opinion_line_html(line: str) -> str:
+    prefix = _opinion_heading_prefix(line)
+    if not prefix:
+        return f'<div class="continuous-prose opinion-line">{esc(line)}</div>'
+    rest = str(line or "").strip()[len(prefix):].strip()
+    heading = f'<span class="section-heading-line"><span>{esc(prefix)}</span></span>'
+    body = f" {esc(rest)}" if rest else ""
+    return f'<div class="continuous-prose opinion-line">{heading}{body}</div>'
+
+
 def _opinion_lines_html(case: dict[str, Any]) -> str:
     text = _structured_opinion_text(case)
     parts = ['<div class="lined-title">محضر الرأي والمسؤولية والإحالة</div>']
     for line in opinion_print_lines(text):
-        parts.append(f'<div class="continuous-prose opinion-line">{esc(line)}</div>')
+        parts.append(_opinion_line_html(line))
     return "".join(parts)
 
 
@@ -1746,7 +1802,7 @@ def _director_sign_job(value: Any) -> str:
     return text
 
 
-def _opinion_sign_html(settings: dict[str, Any], case: dict[str, Any] | None = None) -> str:
+def _opinion_sign_html(settings: dict[str, Any], case: dict[str, Any] | None = None, force_page4: bool = False) -> str:
     case = case or {}
     closing = case.get("closing") or {}
     meta = case.get("meta") or {}
@@ -1754,7 +1810,7 @@ def _opinion_sign_html(settings: dict[str, Any], case: dict[str, Any] | None = N
     if closing.get("show_investigator", True):
         active.append(
             _plain_sign_stack(
-                str(settings.get("investigator_job") or meta.get("investigator_job") or "ضابط الخفر"),
+                _duty_job_title(settings, settings.get("investigator_job") or meta.get("investigator_job") or "ضابط الخفر"),
                 meta.get("investigator_rank") or settings.get("investigator_rank"),
                 meta.get("investigator_name") or settings.get("investigator_name"),
             )
@@ -1783,8 +1839,9 @@ def _opinion_sign_html(settings: dict[str, Any], case: dict[str, Any] | None = N
         slots = {"right": active[0], "center": "", "left": active[1]}
     else:
         slots = {"right": active[0], "center": active[1], "left": active[2]}
+    force = ' data-force-page="4"' if force_page4 else ""
     return (
-        "<div class='sign-grid' data-sign-close='1'>"
+        f"<div class='sign-grid' data-sign-close='1'{force}>"
         f"<div class='sign-col right'>{slots['right']}</div>"
         f"<div class='sign-col center'>{slots['center']}</div>"
         f"<div class='sign-col left'>{slots['left']}</div>"
@@ -1792,13 +1849,12 @@ def _opinion_sign_html(settings: dict[str, Any], case: dict[str, Any] | None = N
     )
 
 
-def _flow_page_budget(source_html: str, *, minimum: int = 2, maximum: int = 12) -> int:
-    plain = re.sub(r"<[^>]+>", " ", source_html or "")
-    plain = re.sub(r"\s+", " ", plain).strip()
-    breaks = (source_html or "").count("data-break-before")
-    signs = (source_html or "").count("data-sign-close")
-    estimate = 1 + (len(plain) // 520) + breaks + max(0, signs - 1) // 2
-    return max(minimum, min(maximum, estimate))
+def _include_sketch_page(case: dict[str, Any]) -> bool:
+    if case.get("omit_sketch_page") or case.get("_omit_sketch_page"):
+        return False
+    if "include_sketch" in case:
+        return bool(case.get("include_sketch"))
+    return True
 
 
 def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
@@ -1808,8 +1864,9 @@ def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[st
         face_lined_shell(page_no, "file-open", "source", _file_open_inner(case, settings))
     )
     page_no += 1
-    pages_html.append(_sketch_page_html(case, settings))
-    page_no += 1
+    if _include_sketch_page(case):
+        pages_html.append(_sketch_page_html(case, settings, page_no))
+        page_no += 1
 
     pages_html.append(
         face_lined_shell(
@@ -1831,7 +1888,6 @@ def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[st
 
     statement_html = _statement_source_html(case, settings)
     statement_marker = "<!-- محضر تحقيق إقرار محضر استلام -->"
-    statement_pages = _flow_page_budget(statement_html, minimum=1, maximum=12)
     pages_html.append(
         face_lined_shell(
             page_no,
@@ -1842,11 +1898,10 @@ def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[st
         )
     )
     page_no += 1
-    for _extra in range(statement_pages - 1):
-        pages_html.append(
-            face_lined_shell(page_no, "statements", "continue", marker=statement_marker)
-        )
-        page_no += 1
+    pages_html.append(
+        face_lined_shell(page_no, "statements", "continue", marker=statement_marker)
+    )
+    page_no += 1
 
     workflow = case.get("workflow") or {}
     review = case.get("chief_review") or {}
@@ -1887,6 +1942,9 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
   <meta charset="utf-8">
   <meta name="viewport" content="width={"794" if page_css_name == "a4" else "1588"}">
   <title>{esc(title)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800;900&display=swap" rel="stylesheet">
   <style>
     {_css()}
     @page {{ size: {"A4 portrait" if page_css_name == "a4" else "A3 landscape"}; margin: 0; }}
@@ -1954,7 +2012,7 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
             for (var step = 0; step < 14; step++) {{
               if (body.scrollHeight <= body.clientHeight + 1) return true;
               lineH = Math.max(27, lineH - 1.1);
-              size = Math.max(9, Math.round((size - 0.35) * 10) / 10);
+              size = Math.max(11.5, Math.round((size - 0.35) * 10) / 10);
               body.style.setProperty("--line-h", lineH + "px");
               body.style.fontSize = size + "px";
               Array.prototype.forEach.call(body.querySelectorAll(".continuous-prose, .lined-title, .sign-line, .qa-line, .party-sign-line"), function (item) {{
@@ -1965,6 +2023,46 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
             if (body.scrollHeight <= body.clientHeight + 1) return true;
             body.removeChild(signNode);
             return false;
+          }}
+          function takeLastQaPair(body) {{
+            var last = body.lastElementChild;
+            var prev = last ? last.previousElementSibling : null;
+            var lastText = last ? String(last.textContent || "").trim() : "";
+            var prevText = prev ? String(prev.textContent || "").trim() : "";
+            if (prev && /^ج/.test(lastText) && /^س/.test(prevText)) {{
+              body.removeChild(last);
+              body.removeChild(prev);
+              return [prev, last];
+            }}
+            var one = takeLastTextLine(body);
+            return one ? [one] : [];
+          }}
+          function cloneFlowPage(flowId, bodies) {{
+            var lastBody = bodies[bodies.length - 1];
+            var face = lastBody.closest(".face");
+            if (!face) return lastBody;
+            var sheet = face.closest(".sheet-a4");
+            var newFace = face.cloneNode(true);
+            var newBody = newFace.querySelector("[data-flow]");
+            if (!newBody) return lastBody;
+            newBody.innerHTML = "";
+            newBody.dataset.flowOriginal = "";
+            newBody.setAttribute("data-flow", flowId);
+            newBody.setAttribute("data-flow-role", "continue");
+            newBody.setAttribute("data-flow-order", String(bodies.length + 1));
+            newBody.style.overflow = "";
+            var frame = newFace.querySelector(".lined-frame");
+            if (frame) frame.style.overflow = "";
+            if (sheet && sheet.parentNode) {{
+              var newSheet = document.createElement("section");
+              newSheet.className = "sheet-a4";
+              newSheet.appendChild(newFace);
+              sheet.parentNode.insertBefore(newSheet, sheet.nextSibling);
+            }} else if (face.parentNode) {{
+              face.parentNode.insertBefore(newFace, face.nextSibling);
+            }}
+            bodies.push(newBody);
+            return newBody;
           }}
           function takeLastTextLine(body) {{
             var prev = body.lastElementChild;
@@ -2016,8 +2114,10 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
                   index++;
                   break;
                 }}
-                var carried = takeLastTextLine(body);
-                if (carried) queue.splice(index, 0, carried);
+                var carried = takeLastQaPair(body);
+                if (carried.length) {{
+                  for (var c = carried.length - 1; c >= 0; c--) queue.splice(index, 0, carried[c]);
+                }}
                 break;
               }}
               body.appendChild(node);
@@ -2069,26 +2169,23 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
             }}
           }}
           while (index < queue.length) {{
-            if (pageHasSign(last) && last !== bodies[bodies.length - 1]) {{
-              last = bodies[bodies.length - 1];
-            }}
-            last.appendChild(queue[index]);
-            index++;
-            if (isSignClose(last.lastElementChild) && index < queue.length) {{
-              var nextEmpty = null;
+            if (pageHasSign(last) || (last.children.length && last.scrollHeight > last.clientHeight + 1)) {{
+              var emptyNext = null;
               for (var look = 0; look < bodies.length; look++) {{
                 if (!bodies[look].children.length) {{
-                  nextEmpty = bodies[look];
+                  emptyNext = bodies[look];
                   break;
                 }}
               }}
-              if (nextEmpty) last = nextEmpty;
+              last = emptyNext || cloneFlowPage(flowId, bodies);
             }}
-          }}
-          if (last.scrollHeight > last.clientHeight + 1) {{
-            last.style.overflow = "visible";
-            var frame = last.closest(".lined-frame");
-            if (frame) frame.style.overflow = "visible";
+            last.appendChild(queue[index]);
+            if (last.scrollHeight > last.clientHeight + 1 && last.children.length > 1) {{
+              last.removeChild(queue[index]);
+              last = cloneFlowPage(flowId, bodies);
+              last.appendChild(queue[index]);
+            }}
+            index++;
           }}
         }});
       }}
@@ -2118,9 +2215,17 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         bodies.forEach(function (body) {{
           body.style.fontSize = sizePx + "px";
           Array.prototype.forEach.call(
-            body.querySelectorAll(".continuous-prose, .section-head, .closing-line, .lined-title"),
+            body.querySelectorAll(".continuous-prose, .closing-line"),
             function (node) {{
               node.style.fontSize = sizePx + "px";
+              node.style.lineHeight = "var(--line-h)";
+            }}
+          );
+          Array.prototype.forEach.call(
+            body.querySelectorAll(".section-head, .section-heading-line, .lined-title"),
+            function (node) {{
+              node.style.fontSize = (sizePx * 1.2) + "px";
+              node.style.fontWeight = "900";
               node.style.lineHeight = "var(--line-h)";
             }}
           );
@@ -2232,11 +2337,6 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         while (page4Queue.length) {{
           page4.appendChild(page4Queue.shift());
         }}
-        if (!fitsBody(page4)) {{
-          page4.style.overflow = "visible";
-          var page4Frame = page4.closest(".lined-frame");
-          if (page4Frame) page4Frame.style.overflow = "visible";
-        }}
         return fitsBody(page3) && fitsBody(page4);
       }}
       function fitInspectionPages() {{
@@ -2252,10 +2352,15 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
           if (fitted) break;
           size = Math.round((size - 0.5) * 10) / 10;
         }}
-        if (!fitted) {{
+        var lineH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-h")) || 38;
+        while (!fitted && lineH > 24) {{
+          lineH = Math.max(24, lineH - 1);
           restoreInspectionOriginals(bodies);
           applyInspectionFont(bodies, 6);
-          flowInspectionOnce(bodies);
+          bodies.forEach(function (body) {{
+            body.style.setProperty("--line-h", lineH + "px");
+          }});
+          fitted = flowInspectionOnce(bodies);
         }}
       }}
       function fitPreview() {{
@@ -2282,12 +2387,7 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
           apply(size);
         }}
         var sign = body.querySelector(".duty-sign");
-        var closing = body.querySelector(".closing-line");
-        if (sign && closing) {{
-          var gap = sign.getBoundingClientRect().top - closing.getBoundingClientRect().bottom;
-          var lineH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--line-h")) || 38;
-          if (gap + 1 < lineH * 0.6) sign.style.marginTop = "var(--line-h)";
-        }}
+        if (sign) sign.style.marginTop = "0";
       }}
       function keepSignaturesAttached() {{
         ["statements", "opinion"].forEach(function (flowId) {{
@@ -2316,7 +2416,7 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
             var fitted = false;
             for (var step = 0; step < 14; step++) {{
               lineH = Math.max(27, lineH - 1.1);
-              size = Math.max(9, Math.round((size - 0.35) * 10) / 10);
+              size = Math.max(11.5, Math.round((size - 0.35) * 10) / 10);
               prev.style.setProperty("--line-h", lineH + "px");
               prev.style.fontSize = size + "px";
               if (prev.scrollHeight <= prev.clientHeight + 2) {{ fitted = true; break; }}
@@ -2324,7 +2424,13 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
             if (fitted) continue;
             body.insertBefore(sign, body.firstChild);
             var lastText = prev.lastElementChild;
-            if (lastText && !signed(lastText)) body.insertBefore(lastText, sign);
+            var beforeLast = lastText ? lastText.previousElementSibling : null;
+            if (lastText && beforeLast && /^ج/.test(String(lastText.textContent || "").trim()) && /^س/.test(String(beforeLast.textContent || "").trim())) {{
+              body.insertBefore(lastText, sign);
+              body.insertBefore(beforeLast, lastText);
+            }} else if (lastText && !signed(lastText)) {{
+              body.insertBefore(lastText, sign);
+            }}
           }}
         }});
       }}
@@ -2335,8 +2441,13 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         function apply(px) {{
           bodies.forEach(function (body) {{
             body.style.fontSize = px + "px";
-            Array.prototype.forEach.call(body.querySelectorAll(".continuous-prose, .opinion-line, .lined-title, .sign-line"), function (node) {{
+            Array.prototype.forEach.call(body.querySelectorAll(".continuous-prose, .opinion-line, .sign-line"), function (node) {{
               node.style.fontSize = px + "px";
+            }});
+            Array.prototype.forEach.call(body.querySelectorAll(".lined-title, .section-heading-line"), function (node) {{
+              node.style.fontSize = (px * 1.2) + "px";
+              node.style.fontWeight = "900";
+              node.style.lineHeight = "var(--line-h)";
             }});
           }});
         }}
@@ -2351,6 +2462,33 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
           size = Math.round((size - 0.5) * 10) / 10;
         }}
         keepSignaturesAttached();
+      }}
+      function unassembleBooklet() {{
+        var source = document.getElementById("print-faces");
+        var root = document.getElementById("booklet-root");
+        if (!source || !root || !root.children.length) return;
+        var faces = Array.prototype.slice.call(root.querySelectorAll(".face"));
+        function rank(face) {{
+          if (face.classList.contains("cover") && !face.classList.contains("back-cover")) return -2;
+          if (face.classList.contains("instructions")) return -1;
+          if (face.classList.contains("back-cover")) return 100000;
+          var num = face.querySelector(".page-num");
+          var text = num ? String(num.textContent || "") : "";
+          var western = text.replace(/[٠-٩]/g, function (digit) {{
+            return String("٠١٢٣٤٥٦٧٨٩".indexOf(digit));
+          }});
+          var value = parseInt(western, 10);
+          return isNaN(value) ? 50000 : value;
+        }}
+        faces.sort(function (a, b) {{ return rank(a) - rank(b); }});
+        source.innerHTML = "";
+        faces.forEach(function (face) {{ source.appendChild(face); }});
+        source.style.display = "";
+        root.innerHTML = "";
+      }}
+      function resetPagination() {{
+        document.body.dataset.paginated = "";
+        unassembleBooklet();
       }}
       function bootPrint() {{
         document.body.style.zoom = "1";
@@ -2464,6 +2602,12 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         document.addEventListener("DOMContentLoaded", bootPrint);
       }} else {{
         bootPrint();
+      }}
+      if (document.fonts && document.fonts.ready) {{
+        document.fonts.ready.then(function () {{
+          resetPagination();
+          bootPrint();
+        }});
       }}
     }})();
   </script>

@@ -6366,14 +6366,29 @@ def _load_remembered_sketch():
     current = str(st.session_state.get(SKETCH_DATA_URL_KEY) or "").strip()
     if current.startswith("data:image/"):
         return
-    if not SKETCH_URI_PATH.is_file():
-        return
-    try:
-        stored = SKETCH_URI_PATH.read_text(encoding="utf-8").strip()
-    except OSError:
-        return
+    stored = ""
+    if SKETCH_URI_PATH.is_file():
+        try:
+            stored = SKETCH_URI_PATH.read_text(encoding="utf-8").strip()
+        except OSError:
+            stored = ""
     if stored.startswith("data:image/"):
         st.session_state[SKETCH_DATA_URL_KEY] = stored
+        return
+    try:
+        from database import get_case, restore_sketch_copy
+        case_id = st.session_state.get("est_case_id")
+        if case_id:
+            payload = restore_sketch_copy(get_case(int(case_id)) or {})
+            sketch = payload.get("sketch") or {}
+            image = str(sketch.get("image_data_uri") or "").strip()
+            svg = str(sketch.get("svg_markup") or "").strip()
+            if image.startswith("data:image/"):
+                st.session_state[SKETCH_DATA_URL_KEY] = image
+            if "<svg" in svg.lower():
+                st.session_state["sketch_svg"] = svg
+    except Exception:
+        pass
 
 
 def _clear_remembered_sketch():
@@ -6616,6 +6631,23 @@ def save_current_work():
         Path(draft_path).parent.mkdir(parents=True, exist_ok=True)
         with open(draft_path, "w", encoding="utf-8") as draft_file:
             json.dump(data_to_save, draft_file, ensure_ascii=False, indent=2, default=str)
+        try:
+            from database import get_case, persist_sketch_copy, save_case
+            from estidlal_bridge import _sketch_svg, _sketch_uri
+            case_id = st.session_state.get("est_case_id")
+            if case_id:
+                payload = get_case(int(case_id)) or {}
+                sketch = dict(payload.get("sketch") or {})
+                image = str(st.session_state.get("sketch_data_url") or _sketch_uri() or "").strip()
+                svg = str(st.session_state.get("sketch_svg") or _sketch_svg() or "").strip()
+                if image.startswith("data:image"):
+                    sketch["image_data_uri"] = image
+                if "<svg" in svg.lower():
+                    sketch["svg_markup"] = svg
+                payload["sketch"] = sketch
+                save_case(persist_sketch_copy(payload), int(case_id))
+        except Exception:
+            pass
         return True
     except OSError as error:
         st.error(f"حدث خطأ أثناء حفظ المسودة: {error}")
@@ -9746,7 +9778,7 @@ st.components.v1.html("""
 # تنسيق واجهة استدلال: كحلي ملكي ونص أسود وحقول بيضاء
 st.markdown("""
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap');
     html, body, [class*="css"] {
         font-family: 'Tajawal', sans-serif;
         direction: rtl;
