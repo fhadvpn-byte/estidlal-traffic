@@ -343,11 +343,36 @@ def _clean_inspection_notes(value: Any) -> str:
         "تلفياتها تُثبت حسب المعاينة",
         "تُثبت حسب المعاينة",
         "تثبت حسب المعاينة",
+        "مع إبقاء هذه المعاينة قابلة للاستكمال بما يظهر من آثار فنية لاحقة.",
+        "مع إبقاء هذه المعاينة قابلة للاستكمال بما يظهر من آثار فنية لاحقة",
     )
     for phrase in banned:
         text = text.replace(phrase, "")
     text = re.sub(r"السائق/الطرف\s*\([^)]*\)\s*", "", text)
     text = re.sub(r"وهويته\s*(?=و|،|\.|$)", "", text)
+    text = re.sub(
+        r"إنه في يوم المعاينة الميدانية،?\s*وبعد الانتقال إلى مسرح الحادث المروري في [^،.]+،?\s*",
+        "",
+        text,
+    )
+    drop_markers = (
+        "وسرعة الطريق المحددة غير مثبتة في الملف",
+        "وسرعة الطريق المحددة",
+        "كما أُثبت في المحضر وضع الرصد الآلي ساهر",
+        "وحالة الرصد الآلي",
+        "وبلغ عدد الإصابات",
+        "وحصر النتائج المادية والبشرية",
+        "1- وفاة",
+        "2- إصابة",
+        "4- تلفيات",
+    )
+    chunks = [chunk.strip() for chunk in re.split(r"(?<=[\.\!\?؟])\s+", text) if chunk.strip()]
+    kept = []
+    for chunk in chunks:
+        if any(marker in chunk for marker in drop_markers):
+            continue
+        kept.append(chunk)
+    text = " ".join(kept) if kept else text
     return prose_piece(text)
 
 
@@ -1083,7 +1108,7 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
             f"والتصنيف {report.get('accident_class') or ''}"
         ),
         parties_text,
-        f"ووصف البلاغ الأولي {report.get('narrative') or report.get('inspection_notes') or ''}",
+        f"ووصف البلاغ الأولي {report.get('cause') or 'وفق بيانات البلاغ المسجلة'}",
     )
 
 
@@ -1212,68 +1237,38 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
         f"كما تبيّن ({casualty_arrival})، "
         f"وعلى الفور جرى تأمين مسرح الحادث بوسائل السلامة التحذيرية وتنظيم حركة السير للمحافظة على معالم الموقع والآثار المادية."
     )
-    visibility = (
-        f"ومستوى الرؤية والإضاءة وقت المعاينة {lighting}"
-        if lighting
-        else "ومستوى الرؤية وقت المعاينة واضح"
-    )
-    road_pillar = (
-        f"بمعاينة مسرح الحادث تبيّن أن طبيعة الطريق وهندسته {geometry}، "
-        f"وأن حالة سطح الأسفلت {surface}، {visibility}"
-    )
-    if clue_text:
-        point_pillar = (
-            f"وحُدد مركز نقطة الالتقاء على الطريق"
-            f"{(' عند ' + impact) if impact else ''} "
-            f"استناداً إلى القرائن المادية المرصودة ومنها {clue_text}، "
-            f"مع مراعاة آثار الفرملة والاحتكاك وتناثر الأجزاء واتجاه الدفع الحركي بعد التصادم"
+    notes_blob = inspection_notes or _clean_inspection_notes(how_occurred or narrative)
+    if not notes_blob:
+        visibility = (
+            f"ومستوى الإضاءة {lighting}"
+            if lighting
+            else "ومستوى الإضاءة واضح"
         )
-    else:
-        point_pillar = (
-            f"وحُدد مركز نقطة الالتقاء على الطريق"
-            f"{(' عند ' + impact) if impact else ''} "
-            f"استناداً إلى القرائن المادية المرصودة من آثار الفرملة والاحتكاك وتناثر الأجزاء واتجاه الدفع الحركي بعد التصادم"
+        clue_bit = (
+            f"ومن القرائن والآثار المادية المرصودة في مسرح الحادث: {clue_text}"
+            if clue_text
+            else "وجرى تتبع آثار الفرملة والاحتكاك وتناثر الأجزاء وتسرب السوائل في مسرح الحادث"
         )
-    vehicles_pillar = "والمركبات المشتركة " + "، ".join(vehicle_bits) if vehicle_bits else ""
-    parties_pillar = "والأطراف " + "، ".join(party_bits) if party_bits else ""
-    kroky_pillar = (
-        "وقد استقرت المركبات في مواضعها النهائية الموقّعة بالأبعاد والاتجاهات في الرسم الكروكي الميداني بالصفحة رقم (٢)"
-    )
-    notes_blob = inspection_notes
-    merged_bits = []
-    if notes_blob:
-        merged_bits.append(notes_blob)
-        if geometry and geometry not in notes_blob:
-            merged_bits.append(road_pillar)
-        elif surface and surface not in notes_blob:
-            merged_bits.append(f"وحالة سطح الأسفلت {surface}، {visibility}")
-        if clue_text and clue_text not in notes_blob:
-            merged_bits.append(point_pillar)
-        elif "نقطة الالتقاء" not in notes_blob:
-            merged_bits.append(point_pillar)
-    else:
-        merged_bits.extend([road_pillar, point_pillar])
-    missing_vehicles = [
-        bit for bit, vehicle in zip(vehicle_bits, [row for row in vehicles if isinstance(row, dict)])
-        if prose_piece(vehicle.get("plate") or "") not in notes_blob
-    ] if notes_blob else vehicle_bits
-    if missing_vehicles:
-        merged_bits.append("والمركبات المشتركة " + "، ".join(missing_vehicles))
-    missing_parties = [
-        bit for bit, party in zip(party_bits, [row for row in parties if isinstance(row, dict)])
-        if prose_piece(party.get("name") or "") not in notes_blob
-    ] if notes_blob else party_bits
-    if missing_parties:
-        merged_bits.append("والأطراف " + "، ".join(missing_parties))
-    if "الصفحة رقم (٢)" not in notes_blob and "الصفحة رقم ٢" not in notes_blob and "الكروكي" not in notes_blob:
-        merged_bits.append(kroky_pillar)
-    elif not notes_blob:
-        merged_bits.append(kroky_pillar)
-    inspection_body = join_prose(*merged_bits)
+        notes_blob = join_prose(
+            (
+                f"بمعاينة مسرح الحادث على {place or 'موقع الحادث'} تبيّن أن {visibility}، "
+                f"وأن طبيعة وهندسة الموقع {geometry}، وأن حالة سطح الأسفلت {surface}"
+            ),
+            clue_bit,
+            (
+                f"وحُدد مركز نقطة الالتقاء"
+                f"{(' عند ' + impact) if impact else ''} "
+                "استناداً إلى القرائن المادية المرصودة"
+            ),
+            (
+                "ومن واقع المعاينة الميدانية وتتبع مسارات المركبات والقرائن المادية اتضحت كيفية وقوع الحادث"
+            ),
+            "وقد استقرت المركبات في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)",
+        )
+    inspection_body = notes_blob
     legal_texts = " ".join(filter_legal_texts_for_cause(opinion.get("legal_texts") or [], case))
     causes_body = join_prose(
         causes or "تُحدد أسباب الحادث وفق المعاينة وأقوال الأطراف.",
-        f"وكيفية الوقوع {how_occurred}" if how_occurred and how_occurred != causes else "",
         f"والمواد النظامية {legal_texts}" if legal_texts else "",
         "ونسب المسؤولية " + "، ".join(liability_bits) if liability_bits else "",
     )
@@ -2219,9 +2214,18 @@ def _document(title: str, body: str, page_css_name: str) -> str:
           body.innerHTML = "";
         }});
         fillInspectionPage(page3, page3Queue);
-        while (page3Queue.length) page4Queue.unshift(page3Queue.pop());
+        page4Queue = page3Queue.concat(page4Queue);
+        page3Queue.length = 0;
         fillInspectionPage(page4, page4Queue);
-        return page4Queue.length === 0 && fitsBody(page3) && fitsBody(page4);
+        while (page4Queue.length) {{
+          page4.appendChild(page4Queue.shift());
+        }}
+        if (!fitsBody(page4)) {{
+          page4.style.overflow = "visible";
+          var page4Frame = page4.closest(".lined-frame");
+          if (page4Frame) page4Frame.style.overflow = "visible";
+        }}
+        return fitsBody(page3) && fitsBody(page4);
       }}
       function fitInspectionPages() {{
         var bodies = inspectionBodies();

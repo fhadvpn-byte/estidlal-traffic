@@ -138,6 +138,12 @@ html body .st-key-p1_vehicles_position [data-baseweb="select"],
 html body .st-key-p1_vehicles_position [data-baseweb="select"] *,
 html body .st-key-p1_scene_clues [data-baseweb="select"],
 html body .st-key-p1_scene_clues [data-baseweb="select"] *,
+html body .st-key-narrative_travel_direction [data-baseweb="select"],
+html body .st-key-narrative_travel_direction [data-baseweb="select"] *,
+html body .st-key-narrative_maneuver_type [data-baseweb="select"],
+html body .st-key-narrative_maneuver_type [data-baseweb="select"] *,
+html body .st-key-narrative_impact_point [data-baseweb="select"],
+html body .st-key-narrative_impact_point [data-baseweb="select"] *,
 html body .st-key-p1_inspection_notes textarea,
 html body .st-key-p1_inspection_style,
 html body .st-key-p1_inspection_style *,
@@ -391,6 +397,15 @@ html body [data-testid="stMain"] [data-testid="stBaseButton-primaryFormSubmit"],
 html body [data-testid="stMain"] [data-testid="stBaseButton-secondaryFormSubmit"] {
     background: #0F2537 !important;
     background-color: #0F2537 !important;
+}
+html body .st-key-generate_unified_inspection button,
+html body .st-key-generate_unified_inspection button *,
+html body [data-testid="stMain"] .st-key-generate_unified_inspection button,
+html body [data-testid="stMain"] .st-key-generate_unified_inspection button * {
+    background: #0F2537 !important;
+    background-color: #0F2537 !important;
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
 }
 </style>
 """
@@ -11159,6 +11174,9 @@ def _narrative_vehicle_label(vehicle: dict) -> str:
     raw = str((vehicle or {}).get("نوع المركبة") or "مركبة")
     flat = re.sub(r"[()]", " ", raw)
     flat = re.sub(r"\s+", " ", flat).strip() or "مركبة"
+    model = str((vehicle or {}).get("الموديل") or (vehicle or {}).get("موديل") or "").strip()
+    if model and "موديل" not in flat and model not in flat:
+        flat = f"{flat} موديل {model}"
     plate = str((vehicle or {}).get("رقم اللوحة") or "").strip()
     if plate:
         return f"{flat} لوحة رقم ({plate})"
@@ -11392,20 +11410,31 @@ def generate_full_accident_narrative(selected_article_ids=None, **_kwargs) -> st
     return narrative.replace("\n", " ").strip()
 
 
+def _unified_inspection_paragraph() -> str:
+    from inspection_studio import compose_unified_inspection
+
+    return compose_unified_inspection()
+
+
 def apply_full_accident_narrative(*, force: bool = False, selected_article_ids=None) -> str:
-    """اكتب السرد الكامل في حقل كيفية وقوع الحادث (مع تجاوز القفل اليدوي عند force)."""
-    text = generate_full_accident_narrative(selected_article_ids)
+    """اكتب الصياغة المدمجة للمعيانة وكيفية الوقوع في الحقل الموحد."""
+    text = _unified_inspection_paragraph() or generate_full_accident_narrative(selected_article_ids)
     if not text:
         return ""
+    text = re.sub(r"\s+", " ", text).strip()
     if force:
         try:
             st.session_state["technical_description_is_manual"] = False
+            st.session_state["p1_inspection_notes_is_manual"] = False
         except Exception:
             pass
         _write_tab3_saved_text("technical_description", text, mark_manual=False)
         _bump_tab3_text_rev("technical_description")
+        st.session_state["p1_inspection_notes"] = text
     else:
         _set_tab3_generated_text("technical_description", text)
+        if not st.session_state.get("p1_inspection_notes_is_manual"):
+            st.session_state["p1_inspection_notes"] = text
     return text
 
 def generate_accident_report_fields(selected_article_ids):
@@ -11869,6 +11898,15 @@ def _mark_casualty_arrival_manual() -> None:
     st.session_state["_p1_casualty_arrival_manual"] = True
 
 
+def _sync_unified_inspection_from_widget() -> None:
+    text = re.sub(r"\s+", " ", str(st.session_state.get("p1_inspection_notes") or "")).strip()
+    st.session_state["p1_inspection_notes"] = text
+    st.session_state["p1_inspection_notes_is_manual"] = True
+    if text:
+        _write_tab3_saved_text("technical_description", text, mark_manual=True)
+        st.session_state["_persisted_technical_description"] = text
+
+
 def _render_inspection_dispatch_fields() -> None:
     """حقول البلاغ والانتقال والطقس والإضاءة والمعاينة مع الإبقاء على مفاتيح الحفظ."""
     ensure_core_accident_fields_from_vault()
@@ -11945,13 +11983,14 @@ def _render_inspection_dispatch_fields() -> None:
             analysis_base = _analysis_base_url(analysis_key)
     except Exception:
         analysis_key = ""
-    render_inspection_studio(api_key=analysis_key, base_url=analysis_base)
     ensure_initial_inspection_draft()
+    render_inspection_studio(api_key=analysis_key, base_url=analysis_base)
     st.text_area(
-        "المعاينة الميدانية للموقع والمركبات",
+        "المعاينة الميدانية وكيفية وقوع الحادث (الصياغة الفنية المدمجة)",
         key="p1_inspection_notes",
-        height=180,
+        height=220,
         persist_state="session",
+        on_change=_sync_unified_inspection_from_widget,
     )
 
 
@@ -12026,7 +12065,7 @@ if st.session_state.active_tab in (MAIN_TAB_OPTIONS[2], MAIN_TAB_OPTIONS[4]):
         if force_how:
             apply_full_accident_narrative(force=True, selected_article_ids=selected_law_ids)
         else:
-            _set_tab3_generated_text("technical_description", generated_fields["technicalDraftText"])
+            apply_full_accident_narrative(force=False, selected_article_ids=selected_law_ids)
         opinion_text = generated_fields.get("legalOpinionText") or ""
         # وزّع النصوص الحرفية على الأطراف المسؤولين فقط (وليس p1 دائماً)
         try:
@@ -12120,63 +12159,6 @@ if st.session_state.active_tab in (MAIN_TAB_OPTIONS[2], MAIN_TAB_OPTIONS[4]):
             "accident_results",
             "نتائج الحادث (معاينة/تعديل يدوي قبل الطباعة)",
             height=110,
-        )
-        st.markdown("##### خيارات سريعة لصياغة كيفية الوقوع")
-        _nq1, _nq2, _nq3 = st.columns(3)
-        with _nq1:
-            if st.session_state.get("narrative_travel_direction") not in TRAVEL_DIRECTION_OPTIONS:
-                st.session_state.pop("narrative_travel_direction", None)
-            st.selectbox(
-                "اتجاه السير",
-                options=list(TRAVEL_DIRECTION_OPTIONS),
-                index=None,
-                placeholder="اختر اتجاه السير...",
-                key="narrative_travel_direction",
-            )
-        with _nq2:
-            if st.session_state.get("narrative_maneuver_type") not in MANEUVER_OPTIONS:
-                st.session_state.pop("narrative_maneuver_type", None)
-            st.selectbox(
-                "آلية التصادم والمناورة",
-                options=list(MANEUVER_OPTIONS),
-                index=None,
-                placeholder="اختر آلية التصادم...",
-                key="narrative_maneuver_type",
-            )
-        with _nq3:
-            _impact_options = [
-                "اصطدام بالمقدمة",
-                "اصطدام بالمؤخرة",
-                "اصطدام بالجانب الأيمن",
-                "اصطدام بالجانب الأيسر",
-                "اصطدام بزاوية أمامية يمنى",
-                "اصطدام بزاوية أمامية يسرى",
-                "دهس عند ممر المشاة",
-                "ارتطام في منتصف التقاطع",
-            ]
-            if st.session_state.get("narrative_impact_point") not in _impact_options:
-                st.session_state.pop("narrative_impact_point", None)
-            st.selectbox(
-                "موضع الاصطدام",
-                options=_impact_options,
-                index=None,
-                placeholder="اختر موضع الاصطدام...",
-                key="narrative_impact_point",
-            )
-        if st.button(
-            "✨ إعادة توليد الصياغة الفنية العميقة",
-            key="regen_deep_forensic_narrative",
-            width="stretch",
-        ):
-            apply_full_accident_narrative(
-                force=True,
-                selected_article_ids=list(st.session_state.get("selected_articles") or []),
-            )
-            st.rerun()
-        acc_how = render_tab3_locked_text_area(
-            "technical_description",
-            "كيفية وقوع الحادث (الصياغة الفنية الدقيقة)",
-            height=140,
         )
     if "p1_title_input" not in st.session_state:
         st.session_state.p1_title_input = DEFAULT_REPORT_STATE["p1_title_input"]

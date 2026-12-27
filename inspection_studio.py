@@ -46,7 +46,98 @@ INSPECTION_STUDIO_KEYS = (
     "p1_vehicles_position",
     "p1_scene_clues",
     "p1_inspection_style",
+    "narrative_travel_direction",
+    "narrative_maneuver_type",
+    "narrative_impact_point",
 )
+TRAVEL_DIRECTION_OPTIONS = (
+    "تقاطع طريق فرعي مع طريق رئيسي",
+    "تقاطع رباعي متكافئ",
+    "اتجاه واحد — نفس المسار (أمام وخلف)",
+    "اتجاه واحد — مساران متجاوران",
+    "اتجاهان متقابلان على طريق مفرد",
+    "دخول ومنطقة دوران (دوار مروري)",
+    "مسار منفرد (حادث مركبة واحدة)",
+)
+MANEUVER_OPTIONS = (
+    "تصادم خلفي",
+    "تصادم جانبي",
+    "تصادم أمامي وجهاً لوجه",
+    "انحراف وتغيير مسار",
+    "دوران للخلف",
+    "تجاوز غير نظامي",
+    "عدم إعطاء أفضلية",
+    "دهس مشاة",
+    "اصطدام بجسم ثابت",
+    "انقلاب",
+)
+IMPACT_POINT_OPTIONS = (
+    "اصطدام بالمقدمة",
+    "اصطدام بالمؤخرة",
+    "اصطدام بالجانب الأيمن",
+    "اصطدام بالجانب الأيسر",
+    "اصطدام بزاوية أمامية يمنى",
+    "اصطدام بزاوية أمامية يسرى",
+    "دهس عند ممر المشاة",
+    "ارتطام في منتصف التقاطع",
+)
+GEOMETRY_DIRECTION_DEFAULT = {
+    "طريق مزدوج مفصول بجزيرة وسطية": "اتجاه واحد — مساران متجاوران",
+    "طريق مفرد باتجاهين": "اتجاهان متقابلان على طريق مفرد",
+    "تقاطع رباعي منظم": "تقاطع رباعي متكافئ",
+    "تقاطع فرعي مع طريق رئيسي": "تقاطع طريق فرعي مع طريق رئيسي",
+    "منحنى طرق جبلي": "اتجاهان متقابلان على طريق مفرد",
+    "دوار مروري": "دخول ومنطقة دوران (دوار مروري)",
+}
+GEOMETRY_COMPATIBLE_DIRECTIONS = {
+    "طريق مزدوج مفصول بجزيرة وسطية": (
+        "اتجاه واحد — نفس المسار (أمام وخلف)",
+        "اتجاه واحد — مساران متجاوران",
+        "مسار منفرد (حادث مركبة واحدة)",
+    ),
+    "طريق مفرد باتجاهين": (
+        "اتجاهان متقابلان على طريق مفرد",
+        "اتجاه واحد — نفس المسار (أمام وخلف)",
+        "مسار منفرد (حادث مركبة واحدة)",
+    ),
+    "تقاطع رباعي منظم": (
+        "تقاطع رباعي متكافئ",
+        "مسار منفرد (حادث مركبة واحدة)",
+    ),
+    "تقاطع فرعي مع طريق رئيسي": (
+        "تقاطع طريق فرعي مع طريق رئيسي",
+        "مسار منفرد (حادث مركبة واحدة)",
+    ),
+    "منحنى طرق جبلي": (
+        "اتجاهان متقابلان على طريق مفرد",
+        "اتجاه واحد — نفس المسار (أمام وخلف)",
+        "مسار منفرد (حادث مركبة واحدة)",
+    ),
+    "دوار مروري": (
+        "دخول ومنطقة دوران (دوار مروري)",
+        "مسار منفرد (حادث مركبة واحدة)",
+    ),
+}
+DIRECTION_GEOMETRY_MAP = {
+    "تقاطع طريق فرعي مع طريق رئيسي": "تقاطع فرعي مع طريق رئيسي",
+    "تقاطع رباعي متكافئ": "تقاطع رباعي منظم",
+    "اتجاهان متقابلان على طريق مفرد": "طريق مفرد باتجاهين",
+    "دخول ومنطقة دوران (دوار مروري)": "دوار مروري",
+    "اتجاه واحد — نفس المسار (أمام وخلف)": "طريق مزدوج مفصول بجزيرة وسطية",
+    "اتجاه واحد — مساران متجاوران": "طريق مزدوج مفصول بجزيرة وسطية",
+}
+_ADMIN_CAUSE_MARKERS = (
+    "تأمين",
+    "رخصة قيادة",
+    "رخصة القيادة",
+    "رخصة سير",
+    "رخصة السير",
+    "بدون رخصة",
+)
+_VEHICLE_ORDINALS = {1: "الأولى", 2: "الثانية", 3: "الثالثة", 4: "الرابعة"}
+_PARTY_ORDINALS = {1: "الأول", 2: "الثاني", 3: "الثالث", 4: "الرابع"}
+OLD_INSPECTION_OPENING = "إنه في يوم المعاينة الميدانية"
+OLD_INSPECTION_CLOSING = "مع إبقاء هذه المعاينة قابلة للاستكمال"
 
 
 def _ss(key: str, default: Any = "") -> Any:
@@ -56,6 +147,228 @@ def _ss(key: str, default: Any = "") -> Any:
 
 def _clean(value: Any) -> str:
     return str(value or "").strip()
+
+
+def _ratio_value(key: str) -> int:
+    try:
+        return int(st.session_state.get(key) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _one_paragraph(text: str) -> str:
+    import re
+
+    cleaned = re.sub(r"\s+", " ", str(text or "")).strip()
+    cleaned = cleaned.replace(" .", ".").replace(" ،", "،")
+    return cleaned
+
+
+def _is_admin_cause(text: str) -> bool:
+    return any(marker in str(text or "") for marker in _ADMIN_CAUSE_MARKERS)
+
+
+def _is_companion_role(role: str) -> bool:
+    text = _clean(role)
+    if not text or "مشاة" in text or "عابر" in text:
+        return False
+    return "مرافق" in text or "راكب" in text
+
+
+def _is_driver_role(role: str) -> bool:
+    text = _clean(role)
+    if _is_companion_role(text) or "مشاة" in text or "عابر" in text or "مالك" in text:
+        return False
+    return (not text) or any(token in text for token in ("سائق", "قائد"))
+
+
+def _companion_vehicle_ordinal(party: dict[str, Any], driver_count: int) -> int:
+    saved = st.session_state.get("_persisted_companion_vehicles") or {}
+    if not isinstance(saved, dict):
+        saved = {}
+    label = _clean(party.get("الطرف"))
+    name = _clean(party.get("الاسم"))
+    raw = saved.get(label) if label else None
+    if raw is None and name:
+        raw = saved.get(name)
+    try:
+        number = int(raw)
+    except (TypeError, ValueError):
+        number = 1
+    if number < 1 or (driver_count and number > driver_count):
+        number = 1
+    return number
+
+
+def _vehicle_phrase(vehicle: dict[str, Any]) -> str:
+    kind = _clean(vehicle.get("type")) or "مركبة"
+    model = _clean(vehicle.get("model"))
+    if model and "موديل" not in kind and model not in kind:
+        kind = f"{kind} موديل {model}"
+    plate = _clean(vehicle.get("plate"))
+    if plate and plate != "غير مثبتة":
+        return f"{kind} لوحة رقم ({plate})"
+    return kind
+
+
+def _driver_rows(parties: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    drivers = [row for row in parties if isinstance(row, dict) and _is_driver_role(row.get("المشاركة"))]
+    return drivers or [row for row in parties if isinstance(row, dict)][:1]
+
+
+def _vehicle_narrative_clause(slot: int, data: dict[str, Any]) -> str:
+    parties = data.get("party_rows") or []
+    drivers = _driver_rows(parties)
+    driver = drivers[slot - 1] if 0 < slot <= len(drivers) else {}
+    vehicles = data.get("vehicles") or []
+    vehicle = vehicles[slot - 1] if 0 < slot <= len(vehicles) else {}
+    ordinal = _VEHICLE_ORDINALS.get(slot, str(slot))
+    party_ord = _PARTY_ORDINALS.get(slot, str(slot))
+    identity = _vehicle_phrase(vehicle) if vehicle else "مركبة"
+    driver_name = _clean(driver.get("الاسم"))
+    driver_bit = f"بقيادة الطرف {party_ord} السائق / {driver_name}" if driver_name else "بقيادة قائدها"
+    companions = []
+    for party in parties:
+        if not isinstance(party, dict) or not _is_companion_role(party.get("المشاركة")):
+            continue
+        if _companion_vehicle_ordinal(party, len(drivers)) != slot:
+            continue
+        companion_name = _clean(party.get("الاسم"))
+        companions.append(f"المرافق / {companion_name}" if companion_name else "المرافق")
+    companion_bit = (" وبرفقته " + "، و".join(companions)) if companions else ""
+    return f"المركبة {ordinal} {identity} {driver_bit}{companion_bit}"
+
+
+def _physical_cause(data: dict[str, Any]) -> str:
+    cause = _clean(data.get("cause"))
+    if cause and not _is_admin_cause(cause):
+        return cause
+    maneuver = _clean(data.get("maneuver"))
+    if maneuver and maneuver not in {"دهس مشاة", "اصطدام بجسم ثابت", "انقلاب"} and not _is_admin_cause(maneuver):
+        return maneuver
+    return ""
+
+
+def _scene_pillar(data: dict[str, Any]) -> str:
+    road = data.get("road_name") or data.get("location") or "موقع الحادث"
+    place = road if str(road).startswith("طريق ") else f"طريق {road}"
+    clues = data.get("clues") or []
+    if clues:
+        clue_bit = "ومن القرائن والآثار المادية المرصودة في مسرح الحادث: " + _join_ar(list(clues))
+    else:
+        clue_bit = (
+            "ولم تُرصد قرائن مادية إضافية خارج آثار الفرملة والاحتكاك وتناثر الأجزاء "
+            "وتسرب السوائل التي جرى تتبعها في مسرح الحادث"
+        )
+    impact = _clean(data.get("impact"))
+    impact_bit = f" عند موضع {impact}" if impact else ""
+    return (
+        f"بمعاينة مسرح الحادث على ({place}) تبيّن أن مستوى الإضاءة {data.get('lighting') or 'نهار'}، "
+        f"وأن طبيعة وهندسة الموقع {data.get('geometry')}، "
+        f"وأن حالة سطح الأسفلت {data.get('surface')}، "
+        f"وكان وضع المركبات عند المباشرة: {data.get('vehicles_position')}. "
+        f"{clue_bit}. "
+        f"وحُدد مركز نقطة الالتقاء{impact_bit} استناداً إلى آثار الفرملة والاحتكاك وتناثر الأجزاء وتسرب السوائل المرصودة في المسرح"
+    )
+
+
+def _approach_clause(data: dict[str, Any]) -> str:
+    direction = _clean(data.get("direction"))
+    maneuver = _clean(data.get("maneuver"))
+    first = _vehicle_narrative_clause(1, data)
+    drivers = _driver_rows(data.get("party_rows") or [])
+    second = _vehicle_narrative_clause(2, data) if len(drivers) >= 2 or len(data.get("vehicles") or []) >= 2 else ""
+    if "فرعي" in direction and second:
+        return (
+            f"حيث كانت {first} قادمة من الطريق الفرعي نحو الطريق الرئيسي، "
+            f"بينما كانت {second} سائرة على الطريق الرئيسي في مسارها النظامي"
+        )
+    if "رباعي" in direction and second:
+        return f"حيث اقتربت {first} و{second} من تقاطع رباعي متكافئ من اتجاهين متقاطعين"
+    if ("أمام وخلف" in direction or "خلفي" in maneuver) and second:
+        return f"حيث كانت {first} تسير خلف {second} في المسار نفسه"
+    if ("متجاور" in direction or "جانبي" in maneuver) and second:
+        return f"حيث كانت {first} و{second} تسيران في اتجاه واحد على مسارين متجاورين"
+    if "دوار" in direction and second:
+        return f"حيث دخلت {first} منطقة دوران الدوار بينما كانت {second} داخل منطقة الدوران"
+    if ("متقابل" in direction or "وجهاً" in maneuver) and second:
+        return f"حيث كانت {first} و{second} تسيران باتجاهين متقابلين"
+    if "منفرد" in direction or not second:
+        return f"حيث كانت {first} سائرة في مسارها"
+    return f"حيث كانت {first}، بينما كانت {second}"
+
+
+def _danger_clause(data: dict[str, Any]) -> str:
+    cause = _physical_cause(data)
+    ratio_1 = int(data.get("ratio_1") or 0)
+    ratio_2 = int(data.get("ratio_2") or 0)
+    if ratio_1 > 0 and ratio_2 <= 0:
+        return (
+            f"ونشأ الخطر في المسافة الحرجة بسبب {cause or 'اعتراض المركبة الأولى للمسار'} من قائد المركبة الأولى، "
+            "ففوجئ قائد المركبة الثانية وهو سالك مساره النظامي بذلك الاعتراض دون تمكنه من تلافي الاصطدام"
+        )
+    if ratio_2 > 0 and ratio_1 <= 0:
+        return (
+            f"ونشأ الخطر في المسافة الحرجة بسبب {cause or 'اعتراض المركبة الثانية للمسار'} من قائد المركبة الثانية، "
+            "ففوجئ قائد المركبة الأولى وهو سالك مساره النظامي بذلك الاعتراض دون تمكنه من تلافي الاصطدام"
+        )
+    if ratio_1 > 0 and ratio_2 > 0 and cause:
+        higher = "الأولى" if ratio_1 >= ratio_2 else "الثانية"
+        lower = "الثانية" if higher == "الأولى" else "الأولى"
+        return (
+            f"ونشأ الخطر في المسافة الحرجة بسبب {cause} من قائد المركبة {higher}، "
+            f"واقترن ذلك بتقصير تفاعلي من قائد المركبة {lower} حال دون تلافي الاصطدام"
+        )
+    if cause:
+        return f"ونشأ الخطر في المسافة الحرجة بسبب {cause}"
+    return "ونشأ الخطر في المسافة الحرجة قبيل نقطة الالتقاء"
+
+
+def _damage_clause(data: dict[str, Any]) -> str:
+    vehicles = data.get("vehicles") or []
+    if not vehicles:
+        return "ولحقت بالمركبات تلفيات مادية مشاهدة جراء الارتطام"
+    bits = []
+    for index, vehicle in enumerate(vehicles, start=1):
+        ordinal = _VEHICLE_ORDINALS.get(index, str(index))
+        damage = _clean(vehicle.get("damages")) or "تلفيات مادية مشاهدة في مواضع الارتطام"
+        bits.append(f"المركبة {ordinal} {_vehicle_phrase(vehicle)} لحق بها {damage}")
+    return "والتلفيات المادية المشاهدة جراء الارتطام: " + _join_ar(bits)
+
+
+def _insurance_tail(data: dict[str, Any]) -> str:
+    uninsured = []
+    for vehicle in data.get("vehicles") or []:
+        insurance = _clean(vehicle.get("insurance"))
+        if "غير مؤمن" in insurance or "بدون تأمين" in insurance:
+            plate = _clean(vehicle.get("plate"))
+            uninsured.append(f"لوحة رقم ({plate})" if plate and plate != "غير مثبتة" else "إحدى المركبات")
+    if not uninsured:
+        return ""
+    return "، كما تبيّن من التدقيق النظامي عدم سريان تأمين " + _join_ar(uninsured) + " وقت الحادث"
+
+
+def compose_unified_inspection(context: dict[str, Any] | None = None) -> str:
+    """فقرة فنية واحدة: مسرح الحادث، ثم كيفية الوقوع، ثم الارتطام والاستقرار."""
+    data = context or collect_inspection_context()
+    impact = _clean(data.get("impact"))
+    impact_bit = f" في {impact}" if impact else ""
+    scene = _scene_pillar(data)
+    how = (
+        "ومن واقع المعاينة الميدانية وتتبع مسارات المركبات والقرائن المادية اتضحت كيفية وقوع الحادث؛ "
+        + _approach_clause(data)
+        + "، "
+        + _danger_clause(data)
+    )
+    settle = (
+        f"ووقع الاصطدام في نقطة الالتقاء{(' بموضع ' + impact) if impact else ''}، "
+        + _damage_clause(data)
+        + "، ثم استمرت حركة المركبات وفق محصلة الدفع الحركي وزاوية الاصطدام حتى استقرارها "
+        "في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)"
+        + _insurance_tail(data)
+        + "."
+    )
+    return _one_paragraph(f"{scene}. {how}. {settle}")
 
 
 def _road_speed_text() -> str:
@@ -107,6 +420,8 @@ def collect_inspection_context() -> dict[str, Any]:
         plate = _clean(row.get("رقم اللوحة"))
         serial = _clean(row.get("الرقم التسلسلي"))
         party = _clean(row.get("الطرف")) or f"الطرف {index}"
+        model = _clean(row.get("الموديل") or row.get("موديل") or row.get("سنة الصنع"))
+        insurance = _clean(row.get("التأمين"))
         damages = _clean(row.get("التلفيات") or row.get("مواضع التلفيات") or row.get("damages"))
         if not any((vtype, plate, serial)):
             continue
@@ -114,8 +429,10 @@ def collect_inspection_context() -> dict[str, Any]:
             {
                 "party": party,
                 "type": vtype or "مركبة",
+                "model": model,
                 "plate": plate or "غير مثبتة",
                 "serial": serial,
+                "insurance": insurance,
                 "damages": damages,
             }
         )
@@ -143,6 +460,13 @@ def collect_inspection_context() -> dict[str, Any]:
         "accident_date": _clean(_ss("p1_acc_date") or _ss("hijri_date")),
         "accident_time": _clean(_ss("p1_acc_time")),
         "style": _clean(_ss("p1_inspection_style")) or INSPECTION_STYLE_OPTIONS[0],
+        "direction": _clean(_ss("narrative_travel_direction")),
+        "maneuver": _clean(_ss("narrative_maneuver_type")),
+        "impact": _clean(_ss("narrative_impact_point") or _ss("sketch_impact_point")),
+        "cause": _clean(_ss("p1_acc_cause")),
+        "ratio_1": _ratio_value("p1_ratio"),
+        "ratio_2": _ratio_value("p2_ratio"),
+        "party_rows": _party_rows(),
     }
 
 
@@ -194,47 +518,7 @@ def _clue_sentence(clues: list[str]) -> str:
 
 
 def compose_local_inspection(context: dict[str, Any] | None = None, style: str = "") -> str:
-    data = context or collect_inspection_context()
-    chosen_style = style or data.get("style") or INSPECTION_STYLE_OPTIONS[0]
-    road = data["road_name"]
-    location = data["location"]
-    place = road if road == location or not location else f"{location} على {road}"
-    saher = data["saher_status"]
-    if data["saher_notes"]:
-        saher = f"{saher}، وملاحظات الرصد: {data['saher_notes']}"
-    speed_bit = (
-        f"وسرعة الطريق المحددة {data['road_speed']} كم/س"
-        if data["road_speed"]
-        else "وسرعة الطريق المحددة غير مثبتة في الملف"
-    )
-    casualties = (
-        f"وبلغ عدد الإصابات {data['injuries']} وعدد الوفيات {data['deaths']}"
-    )
-    sketch = "وقد استقرت المركبات في مواضعها النهائية الموقّعة بالأبعاد والاتجاهات في الرسم الكروكي الميداني بالصفحة رقم (٢)"
-    if chosen_style == INSPECTION_STYLE_OPTIONS[1]:
-        return (
-            f"بمعاينة موقع الحادث في {place} تبيّن أن طبيعة الموقع {data['geometry']}، "
-            f"وأن سطح الطريق {data['surface']}، والطقس {data['weather']}، والإضاءة {data['lighting']}، "
-            f"{speed_bit}. "
-            f"وعند المباشرة كان وضع المركبات: {data['vehicles_position']}. "
-            f"{_clue_sentence(data['clues'])}. "
-            f"{_vehicle_sentence(data['vehicles'], '')}. "
-            f"{_party_sentence(data['parties'])}. "
-            f"{casualties}. وحالة الرصد الآلي: {saher}. {sketch}."
-        )
-    return (
-        f"إنه في يوم المعاينة الميدانية، وبعد الانتقال إلى مسرح الحادث المروري في {place}، "
-        f"جرى الوقوف على طبيعة وهندسة الموقع فتبيّن أنه {data['geometry']}، "
-        f"وأن حالة سطح الطريق {data['surface']}، مع ثبوت حالة الطقس {data['weather']} "
-        f"وحالة الإضاءة {data['lighting']}، {speed_bit}. "
-        f"وبمباشرة الموقع وُجد أن {data['vehicles_position']}. "
-        f"{_clue_sentence(data['clues'])}. "
-        f"{_vehicle_sentence(data['vehicles'], data['results_text'])}. "
-        f"{_party_sentence(data['parties'])}. "
-        f"{casualties}. "
-        f"كما أُثبت في المحضر وضع الرصد الآلي ساهر على النحو الآتي: {saher}. "
-        f"{sketch}، مع إبقاء هذه المعاينة قابلة للاستكمال بما يظهر من آثار فنية لاحقة."
-    )
+    return compose_unified_inspection(context)
 
 
 def _groq_rewrite(draft: str, style: str, api_key: str, base_url: str) -> str:
@@ -270,31 +554,82 @@ def _groq_rewrite(draft: str, style: str, api_key: str, base_url: str) -> str:
     return text
 
 
-def generate_inspection_text(*, use_ai: bool, api_key: str = "", base_url: str = "") -> str:
+def generate_inspection_text(*, use_ai: bool = False, api_key: str = "", base_url: str = "") -> str:
     style = _clean(st.session_state.get("p1_inspection_style")) or INSPECTION_STYLE_OPTIONS[0]
-    draft = compose_local_inspection(style=style)
+    draft = compose_unified_inspection()
     if not use_ai or not str(api_key or "").strip():
         return draft
     try:
-        polished = _groq_rewrite(draft, style, api_key.strip(), base_url or "https://api.groq.com/openai/v1")
+        polished = _one_paragraph(_groq_rewrite(draft, style, api_key.strip(), base_url or "https://api.groq.com/openai/v1"))
         return polished or draft
     except Exception:
         return draft
 
 
-def apply_generated_inspection(*, use_ai: bool, api_key: str = "", base_url: str = "") -> None:
-    st.session_state["p1_inspection_notes"] = generate_inspection_text(
-        use_ai=use_ai,
-        api_key=api_key,
-        base_url=base_url,
+def _write_unified_inspection(text: str) -> None:
+    paragraph = _one_paragraph(text)
+    st.session_state["p1_inspection_notes"] = paragraph
+    st.session_state["technical_description"] = paragraph
+    st.session_state["saved_technical_description_text"] = paragraph
+    st.session_state["_persisted_technical_description"] = paragraph
+    st.session_state["technical_description_is_manual"] = False
+    st.session_state["p1_inspection_notes_is_manual"] = False
+
+
+def apply_generated_inspection(*, use_ai: bool = False, api_key: str = "", base_url: str = "") -> None:
+    _write_unified_inspection(generate_inspection_text(use_ai=use_ai, api_key=api_key, base_url=base_url))
+
+
+def _strip_how_marker(text: str) -> str:
+    return _one_paragraph(str(text or "").replace("===كيفية وقوع الحادث===", " "))
+
+
+def migrate_unified_inspection_text() -> str:
+    """يرحّل نص المعاينة وكيفية الوقوع المحفوظين إلى الحقل الموحد دون فقد بيانات."""
+    notes = _strip_how_marker(st.session_state.get("p1_inspection_notes"))
+    how = _strip_how_marker(
+        st.session_state.get("technical_description")
+        or st.session_state.get("saved_technical_description_text")
+        or st.session_state.get("_persisted_technical_description")
     )
+    if notes and how:
+        if how in notes:
+            unified = notes
+        elif notes in how:
+            unified = how
+        else:
+            unified = _one_paragraph(notes.rstrip(" .،") + " " + how)
+    else:
+        unified = notes or how
+    if unified:
+        st.session_state["p1_inspection_notes"] = unified
+        st.session_state["technical_description"] = unified
+        st.session_state["saved_technical_description_text"] = unified
+        st.session_state["_persisted_technical_description"] = unified
+    return unified
 
 
 def ensure_initial_inspection_draft() -> None:
-    current = _clean(st.session_state.get("p1_inspection_notes"))
-    if current:
+    migrate_unified_inspection_text()
+
+
+def sync_geometry_from_direction() -> None:
+    direction = _clean(st.session_state.get("narrative_travel_direction"))
+    geometry = _clean(st.session_state.get("p1_scene_geometry"))
+    mapped = DIRECTION_GEOMETRY_MAP.get(direction)
+    if not mapped:
         return
-    st.session_state["p1_inspection_notes"] = compose_local_inspection()
+    allowed = GEOMETRY_COMPATIBLE_DIRECTIONS.get(geometry) or ()
+    if direction not in allowed:
+        st.session_state["p1_scene_geometry"] = mapped
+
+
+def sync_direction_from_geometry() -> None:
+    geometry = _clean(st.session_state.get("p1_scene_geometry"))
+    direction = _clean(st.session_state.get("narrative_travel_direction"))
+    allowed = GEOMETRY_COMPATIBLE_DIRECTIONS.get(geometry) or ()
+    if direction and allowed and direction not in allowed:
+        st.session_state["narrative_travel_direction"] = GEOMETRY_DIRECTION_DEFAULT.get(geometry) or allowed[0]
 
 
 def _ensure_studio_defaults() -> None:
@@ -311,6 +646,13 @@ def _ensure_studio_defaults() -> None:
         st.session_state["p1_scene_clues"] = [item for item in clues if item in SCENE_CLUE_OPTIONS]
     if st.session_state.get("p1_inspection_style") not in INSPECTION_STYLE_OPTIONS:
         st.session_state["p1_inspection_style"] = INSPECTION_STYLE_OPTIONS[0]
+    if st.session_state.get("narrative_travel_direction") not in TRAVEL_DIRECTION_OPTIONS:
+        st.session_state.pop("narrative_travel_direction", None)
+    if st.session_state.get("narrative_maneuver_type") not in MANEUVER_OPTIONS:
+        st.session_state.pop("narrative_maneuver_type", None)
+    if st.session_state.get("narrative_impact_point") not in IMPACT_POINT_OPTIONS:
+        st.session_state.pop("narrative_impact_point", None)
+    sync_direction_from_geometry()
 
 
 def render_inspection_studio(*, api_key: str = "", base_url: str = "") -> None:
@@ -324,6 +666,7 @@ def render_inspection_studio(*, api_key: str = "", base_url: str = "") -> None:
                 SCENE_GEOMETRY_OPTIONS,
                 key="p1_scene_geometry",
                 persist_state="session",
+                on_change=sync_direction_from_geometry,
             )
         with g2:
             st.selectbox(
@@ -339,33 +682,46 @@ def render_inspection_studio(*, api_key: str = "", base_url: str = "") -> None:
                 key="p1_vehicles_position",
                 persist_state="session",
             )
+        d1, d2, d3 = st.columns(3, gap="medium")
+        with d1:
+            st.selectbox(
+                "اتجاه السير",
+                options=list(TRAVEL_DIRECTION_OPTIONS),
+                index=None,
+                placeholder="اختر اتجاه السير...",
+                key="narrative_travel_direction",
+                persist_state="session",
+                on_change=sync_geometry_from_direction,
+            )
+        with d2:
+            st.selectbox(
+                "آلية التصادم والمناورة",
+                options=list(MANEUVER_OPTIONS),
+                index=None,
+                placeholder="اختر آلية التصادم...",
+                key="narrative_maneuver_type",
+                persist_state="session",
+            )
+        with d3:
+            st.selectbox(
+                "موضع الاصطدام",
+                options=list(IMPACT_POINT_OPTIONS),
+                index=None,
+                placeholder="اختر موضع الاصطدام...",
+                key="narrative_impact_point",
+                persist_state="session",
+            )
         st.multiselect(
             "القرائن والآثار المادية المرصودة بالموقع",
             SCENE_CLUE_OPTIONS,
             key="p1_scene_clues",
             persist_state="session",
         )
-        st.segmented_control(
-            "📋 نمط الصياغة",
-            INSPECTION_STYLE_OPTIONS,
-            key="p1_inspection_style",
-            persist_state="session",
+        st.button(
+            "✨ توليد صياغة المعاينة وكيفية وقوع الحادث",
+            key="generate_unified_inspection",
+            type="primary",
             width="stretch",
+            on_click=apply_generated_inspection,
+            kwargs={"use_ai": False, "api_key": "", "base_url": ""},
         )
-        b1, b2 = st.columns(2, gap="medium")
-        with b1:
-            st.button(
-                "✨ صياغة المعاينة الفخمة بالذكاء الاصطناعي",
-                key="p1_inspection_ai_btn",
-                width="stretch",
-                on_click=apply_generated_inspection,
-                kwargs={"use_ai": True, "api_key": api_key, "base_url": base_url},
-            )
-        with b2:
-            st.button(
-                "⚡ توليد فوري من بيانات المركبات والكروكي",
-                key="p1_inspection_instant_btn",
-                width="stretch",
-                on_click=apply_generated_inspection,
-                kwargs={"use_ai": False, "api_key": "", "base_url": ""},
-            )
