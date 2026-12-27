@@ -7,6 +7,7 @@ import html
 import re
 from typing import Any
 
+from opinion_engine import opinion_print_lines
 from investigation_engine import (
     FILE_STATUS_APPROVED,
     INJURED_UNABLE,
@@ -571,6 +572,21 @@ def _css() -> str:
         font-weight: 800;
         font-size: 12pt;
         color: #000;
+    }
+    .opinion-line {
+        display: block !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        direction: rtl !important;
+        text-align: justify !important;
+        text-align-last: right !important;
+        line-height: var(--line-h) !important;
+        font-size: 11.2pt;
+        color: #000000 !important;
+        word-break: normal !important;
+        overflow-wrap: break-word !important;
+        white-space: normal !important;
     }
     .continuous-prose {
         display: block !important;
@@ -1659,22 +1675,69 @@ def _opinion_referral_prose(case: dict[str, Any], settings: dict[str, Any]) -> s
     )
 
 
-def _opinion_sign_html(settings: dict[str, Any]) -> str:
-    head = _plain_sign_stack(
-        str(settings.get("unit_head_job") or "رئيس الحوادث"),
-        settings.get("unit_head_rank"),
-        settings.get("unit_head_name"),
-    )
-    director = _plain_sign_stack(
-        str(settings.get("director_job") or "مدير القسم"),
-        settings.get("director_rank"),
-        settings.get("director_name"),
-    )
+def _structured_opinion_text(case: dict[str, Any]) -> str:
+    opinion = case.get("technical_opinion") or {}
+    review = case.get("chief_review") or {}
+    return str(
+        opinion.get("structured_opinion")
+        or review.get("liability_text")
+        or review.get("opinion_text")
+        or opinion.get("opinion_text")
+        or ""
+    ).strip()
+
+
+def _opinion_lines_html(case: dict[str, Any]) -> str:
+    text = _structured_opinion_text(case)
+    parts = ['<div class="lined-title">محضر الرأي والمسؤولية والإحالة</div>']
+    for line in opinion_print_lines(text):
+        break_attr = ' data-break-before="1"' if line.startswith("ويُحال هذا الملف") else ""
+        parts.append(f'<div class="continuous-prose opinion-line"{break_attr}>{esc(line)}</div>')
+    return "".join(parts)
+
+
+def _opinion_sign_html(settings: dict[str, Any], case: dict[str, Any] | None = None) -> str:
+    case = case or {}
+    closing = case.get("closing") or {}
+    meta = case.get("meta") or {}
+    active = []
+    if closing.get("show_investigator", True):
+        active.append(
+            _plain_sign_stack(
+                str(settings.get("investigator_job") or meta.get("investigator_job") or "ضابط الخفر"),
+                meta.get("investigator_rank") or settings.get("investigator_rank"),
+                meta.get("investigator_name") or settings.get("investigator_name"),
+            )
+        )
+    if closing.get("show_unit_head", True):
+        active.append(
+            _plain_sign_stack(
+                str(settings.get("unit_head_job") or "رئيس الحوادث"),
+                meta.get("unit_head_rank") or settings.get("unit_head_rank"),
+                meta.get("unit_head_name") or settings.get("unit_head_name"),
+            )
+        )
+    if closing.get("show_director", True):
+        active.append(
+            _plain_sign_stack(
+                str(settings.get("director_job") or "مدير القسم"),
+                meta.get("director_rank") or settings.get("director_rank"),
+                meta.get("director_name") or settings.get("director_name"),
+            )
+        )
+    if not active:
+        return ""
+    if len(active) == 1:
+        slots = {"right": "", "center": "", "left": active[0]}
+    elif len(active) == 2:
+        slots = {"right": active[0], "center": "", "left": active[1]}
+    else:
+        slots = {"right": active[0], "center": active[1], "left": active[2]}
     return (
         "<div class='sign-grid' data-sign-close='1'>"
-        f"<div class='sign-col right'>{head}</div>"
-        "<div class='sign-col center'></div>"
-        f"<div class='sign-col left'>{director}</div>"
+        f"<div class='sign-col right'>{slots['right']}</div>"
+        f"<div class='sign-col center'>{slots['center']}</div>"
+        f"<div class='sign-col left'>{slots['left']}</div>"
         "</div>"
     )
 
@@ -1720,14 +1783,18 @@ def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[st
     workflow = case.get("workflow") or {}
     review = case.get("chief_review") or {}
     chief_ready = bool(review.get("approved")) or workflow.get("status") == FILE_STATUS_APPROVED
-    if chief_ready:
+    structured = _structured_opinion_text(case)
+    if structured or chief_ready:
         pages_html.append(
-            face_prose(
+            face_lined_shell(
                 15,
                 "opinion",
-                "محضر الرأي الفني وتحديد المسؤولية ونسبتها والإحالة",
-                _opinion_referral_prose(case, settings),
-                signatures_html=_opinion_sign_html(settings),
+                "source",
+                _opinion_lines_html(case) if structured else (
+                    '<div class="lined-title">محضر الرأي الفني وتحديد المسؤولية ونسبتها والإحالة</div>'
+                    f'<div class="continuous-prose">{esc(_opinion_referral_prose(case, settings))}</div>'
+                ),
+                signatures_html=_opinion_sign_html(settings, case),
             )
         )
         pages_html.append(face_prose(16, "opinion", "", "", role="continue"))
@@ -1781,6 +1848,10 @@ def _document(title: str, body: str, page_css_name: str) -> str:
           var bodies = Array.prototype.slice.call(document.querySelectorAll('[data-flow="' + flowId + '"]'));
           bodies.sort(function (a, b) {{
             return Number(a.getAttribute("data-flow-order") || 0) - Number(b.getAttribute("data-flow-order") || 0);
+          }});
+          bodies.forEach(function (body) {{
+            if (!body.dataset.flowOriginal) body.dataset.flowOriginal = body.innerHTML;
+            else body.innerHTML = body.dataset.flowOriginal;
           }});
           if (bodies.length < 2) {{
             var only = bodies[0];
@@ -2116,15 +2187,38 @@ def _document(title: str, body: str, page_css_name: str) -> str:
           if (gap + 1 < lineH * 0.6) sign.style.marginTop = "var(--line-h)";
         }}
       }}
+      function fitOpinionPages() {{
+        var bodies = Array.prototype.slice.call(document.querySelectorAll('[data-flow="opinion"]'));
+        if (!bodies.length) return;
+        var size = 15;
+        function apply(px) {{
+          bodies.forEach(function (body) {{
+            body.style.fontSize = px + "px";
+            Array.prototype.forEach.call(body.querySelectorAll(".continuous-prose, .opinion-line, .lined-title, .sign-line"), function (node) {{
+              node.style.fontSize = px + "px";
+            }});
+          }});
+        }}
+        function opinionFits() {{
+          return bodies.every(function (body) {{ return body.scrollHeight <= body.clientHeight + 2; }});
+        }}
+        while (size >= 8) {{
+          flowLinedPages();
+          apply(size);
+          if (opinionFits()) break;
+          size = Math.round((size - 0.5) * 10) / 10;
+        }}
+      }}
       function bootPrint() {{
         document.body.style.zoom = "1";
         fitFileOpenPage();
         flowLinedPages();
         fitInspectionPages();
+        fitOpinionPages();
         fitPreview();
       }}
       window.addEventListener("resize", fitPreview);
-      window.addEventListener("beforeprint", function () {{ document.body.style.zoom = "1"; fitFileOpenPage(); flowLinedPages(); fitInspectionPages(); }});
+      window.addEventListener("beforeprint", function () {{ document.body.style.zoom = "1"; fitFileOpenPage(); flowLinedPages(); fitInspectionPages(); fitOpinionPages(); }});
       window.addEventListener("afterprint", fitPreview);
       window.addEventListener("load", bootPrint);
       if (document.readyState === "loading") {{

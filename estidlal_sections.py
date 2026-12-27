@@ -25,6 +25,16 @@ from database import (
 from estidlal_bridge import build_case_from_session, generate_interrogations_from_session, settings_for_print
 from datetime_inputs import render_hijri_date_input, render_time_input
 from fingerprint_image import process_fingerprint_bytes
+from opinion_engine import (
+    OWNERSHIP_NOT_OWNER,
+    OWNERSHIP_OWNER,
+    TAADDI_NONE,
+    TAADDI_OPTIONS,
+    build_structured_opinion,
+    driver_is_owner,
+    is_driver_party,
+)
+from traffic_law_db import TRAFFIC_LAW_ARTICLES
 from investigation_engine import (
     AUTH_MODES,
     BODY_HOLD_WARNING,
@@ -1500,6 +1510,146 @@ def render_estidlal_inspection_closing() -> None:
     st.session_state.est_closing = closing
 
 
+def _opinion_party_rows() -> list[dict]:
+    rows = st.session_state.get("p1_parties_records") or st.session_state.get("parties") or []
+    return [dict(row) for row in rows if isinstance(row, dict)]
+
+
+def _opinion_vehicle_rows() -> list[dict]:
+    rows = st.session_state.get("p1_vehicles_records") or st.session_state.get("vehicles") or []
+    return [dict(row) for row in rows if isinstance(row, dict)]
+
+
+def _opinion_driver_slots() -> list[tuple[dict, dict]]:
+    vehicles = _opinion_vehicle_rows()
+    slots = []
+    vehicle_index = 0
+    for party in _opinion_party_rows():
+        if not (str(party.get("الاسم") or "").strip() or str(party.get("الهوية") or "").strip()):
+            continue
+        if not is_driver_party(party):
+            continue
+        vehicle = vehicles[vehicle_index] if vehicle_index < len(vehicles) else {}
+        vehicle_index += 1
+        slots.append((party, vehicle if isinstance(vehicle, dict) else {}))
+    return slots
+
+
+def _render_structured_opinion_controls(review: dict) -> dict:
+    pending = st.session_state.pop("_pending_structured_opinion", None)
+    if pending:
+        st.session_state["est_structured_opinion_preview"] = pending
+        st.session_state["structured_opinion_text"] = pending
+        review["liability_text"] = pending
+        review["opinion_text"] = pending
+    st.markdown("### الرأي والمسؤولية والإحالة")
+    slots = _opinion_driver_slots()
+    road_default = 0
+    try:
+        road_default = int(st.session_state.get("opinion_road_speed") or st.session_state.get("p1_road_speed") or 0)
+    except (TypeError, ValueError):
+        road_default = 0
+    road_speed = st.number_input(
+        "السرعة النظامية للطريق (كلم/ساعة)",
+        min_value=0,
+        max_value=200,
+        value=road_default,
+        step=1,
+        key="opinion_road_speed",
+    )
+    article_options = [
+        str(article.get("id"))
+        for article in TRAFFIC_LAW_ARTICLES
+        if isinstance(article, dict) and article.get("id")
+    ]
+    article_labels = {
+        str(article.get("id")): str(article.get("label") or article.get("id"))
+        for article in TRAFFIC_LAW_ARTICLES
+        if isinstance(article, dict) and article.get("id")
+    }
+    drivers_payload = {}
+    for index, (party, vehicle) in enumerate(slots):
+        name = str(party.get("الاسم") or f"السائق {index + 1}")
+        st.markdown(f"**{name}**")
+        default_ratio = 0
+        if index == 0:
+            default_ratio = int(st.session_state.get("p1_ratio") or 0)
+        elif index == 1:
+            default_ratio = int(st.session_state.get("p2_ratio") or 0)
+        ratio = st.number_input(
+            "نسبة المسؤولية (%)",
+            min_value=0,
+            max_value=100,
+            value=int(st.session_state.get(f"opinion_ratio_{index}", default_ratio) or 0),
+            step=1,
+            key=f"opinion_ratio_{index}",
+        )
+        violations = st.multiselect(
+            "المخالفات النظامية المنسوبة له",
+            options=article_options,
+            format_func=lambda item: article_labels.get(item, item),
+            key=f"opinion_violations_{index}",
+        )
+        speed = st.number_input(
+            "السرعة المقرّ بها / المرصودة للسائق (كلم/ساعة)",
+            min_value=0,
+            max_value=300,
+            value=int(st.session_state.get(f"opinion_speed_{index}", 0) or 0),
+            step=1,
+            key=f"opinion_speed_{index}",
+        )
+        owner_default = OWNERSHIP_OWNER if driver_is_owner(vehicle.get("ملكية المركبة")) else OWNERSHIP_NOT_OWNER
+        ownership = st.selectbox(
+            "ملكية المركبة للسائق",
+            [OWNERSHIP_OWNER, OWNERSHIP_NOT_OWNER],
+            index=0 if owner_default == OWNERSHIP_OWNER else 1,
+            key=f"opinion_ownership_{index}",
+        )
+        drivers_payload[str(index)] = {
+            "ratio": int(ratio),
+            "violations": list(violations or []),
+            "speed": int(speed or 0),
+            "ownership": ownership,
+            "proof": "إفادته",
+        }
+    taaddi = st.multiselect(
+        "صور التعدي والتفريط الإضافية (المادة 62)",
+        options=list(TAADDI_OPTIONS),
+        default=[TAADDI_NONE],
+        key="opinion_taaddi_forms",
+    )
+    destination = review.get("destination") if review.get("destination") in REFERRAL_DESTINATIONS else REFERRAL_DESTINATIONS[0]
+    if st.button("✨ توليد الرأي والمسؤولية بالترتيب النظامي المعتمد", key="opinion_generate_structured", width="stretch"):
+        text = build_structured_opinion(
+            {
+                "parties": _opinion_party_rows(),
+                "vehicles": _opinion_vehicle_rows(),
+                "road_speed": int(road_speed or 0),
+                "destination": destination,
+                "destination_detail": review.get("destination_detail") or "",
+                "controls": {"drivers": drivers_payload, "taaddi_forms": list(taaddi or []), "road_speed": int(road_speed or 0)},
+            }
+        )
+        if slots:
+            st.session_state["p1_ratio"] = int(drivers_payload.get("0", {}).get("ratio") or 0)
+        if len(slots) > 1:
+            st.session_state["p2_ratio"] = int(drivers_payload.get("1", {}).get("ratio") or 0)
+        st.session_state["_pending_structured_opinion"] = text
+        st.rerun()
+    preview = st.text_area(
+        "معاينة الرأي والمسؤولية وتعديلها",
+        value=st.session_state.get("structured_opinion_text") or review.get("liability_text") or "",
+        height=320,
+        key="est_structured_opinion_preview",
+    )
+    preview = _guard_conviction_word(preview)
+    st.session_state["structured_opinion_text"] = preview
+    review["liability_text"] = preview
+    if preview:
+        review["opinion_text"] = preview
+    return review
+
+
 def render_estidlal_chief_section() -> None:
     _ensure_est_state()
     st.subheader("اعتماد رئيس الحوادث وجهة الرفع النهائية")
@@ -1523,6 +1673,7 @@ def render_estidlal_chief_section() -> None:
     if locked:
         st.warning("الملف معتمد ومقفل. أدخل رمز الاعتماد لتعديله.")
     else:
+        review = _render_structured_opinion_controls(review)
         review["opinion_text"] = _guard_conviction_word(
             st.text_area(
                 "الرأي الفني النهائي",
@@ -1545,11 +1696,7 @@ def render_estidlal_chief_section() -> None:
             )
         )
         review["liability_text"] = _guard_conviction_word(
-            st.text_area(
-                "تحديد المسؤولية ونسبتها",
-                value=review.get("liability_text") or "",
-                key="est_chief_liability",
-            )
+            st.session_state.get("structured_opinion_text") or review.get("liability_text") or ""
         )
         destination = review.get("destination") if review.get("destination") in REFERRAL_DESTINATIONS else REFERRAL_DESTINATIONS[0]
         review["destination"] = st.selectbox(

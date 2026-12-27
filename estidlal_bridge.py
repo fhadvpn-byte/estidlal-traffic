@@ -314,7 +314,7 @@ def build_case_from_session() -> dict[str, Any]:
             "reasons": _filtered_reasons_text(_ss("p2_reasons") or ""),
         },
     ]
-    opinion_text = str(_ss("liability_html") or "")
+    opinion_text = str(_ss("structured_opinion_text") or _ss("liability_html") or "")
     if "<" in opinion_text:
         opinion_text = (
             f"تحديد المسؤولية ونسبتها: {p1_name} بنسبة {p1_ratio}٪، "
@@ -406,10 +406,12 @@ def build_case_from_session() -> dict[str, Any]:
             "legal_texts": _legal_texts(),
             "liability": liability,
             "opinion_text": opinion_text
+            or str((chief_review or {}).get("liability_text") or "")
             or (
                 f"بعد استكمال المعاينة والكروكي وأقوال الأطراف، يتقرر تحديد المسؤولية ونسبتها "
                 f"على {p1_name} بنسبة {p1_ratio}٪ وعلى {p2_name} بنسبة {p2_ratio}٪."
             ),
+            "structured_opinion": str(_ss("structured_opinion_text") or (chief_review or {}).get("liability_text") or ""),
         },
         "closing": {
             "show_investigator": bool(closing.get("show_investigator", True)),

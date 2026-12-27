@@ -1,0 +1,406 @@
+# -*- coding: utf-8 -*-
+"""محرك الرأي والمسؤولية بالترتيب النظامي المعتمد."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from traffic_law_db import (
+    SPEED_BANDS_8A,
+    SPEED_BANDS_8B,
+    TRAFFIC_LAW_BY_ID,
+    TRAFFIC_STATUTORY_TEXTS,
+    violation_text,
+)
+
+OPINION_PREAMBLE = (
+    "بعد المعاينة واستكمال إجراءات الاستدلال، واستناداً إلى المادة (60) من نظام المرور "
+    "والفقرة (60/2) من لائحته التنفيذية، تتحدد مسؤولية الحادث على النحو الآتي:"
+)
+DECEASED_ADMIN_LINE = (
+    "علماً بأن المخالفات المرورية الإدارية تسقط عن المتوفى بموجب المادة (79/2) من نظام المرور، "
+    "دون إخلال بما يتقرر للحقوق الخاصة شرعاً ونظاماً."
+)
+INSURANCE_OWNER_LINE = (
+    "المادة (8/ج) من نظام المرور والفقرة (3) من جدول المخالفات رقم (1) الملحق بالنظام، "
+    "والتي تنص على: ( يلزم كل مالك مركبة بالتأمين على مركبته، وتحدد اللائحة الأحكام المنظمة لذلك )، "
+    "وذلك بصفته مالكاً للمركبة لعدم وجود تأمين سارٍ لها."
+)
+OWNERSHIP_OWNER = "السائق هو مالك المركبة"
+OWNERSHIP_NOT_OWNER = "السائق ليس مالكاً للمركبة"
+TAADDI_NONE = "لا يوجد — انتفاء صور التعدي والتفريط"
+TAADDI_OPTIONS = (
+    TAADDI_NONE,
+    "قيادة تحت تأثير مسكر/مخدر",
+    "تفحيط",
+    "تجاوز إشارة حمراء",
+    "سير عكس الاتجاه",
+    "قيادة مركبة خالية من المكابح أو الأنوار ليلاً",
+)
+PARTY_ORDS = (
+    "أولاً",
+    "ثانياً",
+    "ثالثاً",
+    "رابعاً",
+    "خامساً",
+    "سادساً",
+    "سابعاً",
+    "ثامناً",
+    "تاسعاً",
+    "عاشراً",
+)
+VEHICLE_ORDS = (
+    "الأولى",
+    "الثانية",
+    "الثالثة",
+    "الرابعة",
+    "الخامسة",
+    "السادسة",
+    "السابعة",
+    "الثامنة",
+    "التاسعة",
+    "العاشرة",
+)
+LETTER_MARKS = (
+    "أ",
+    "ب",
+    "ج",
+    "د",
+    "هـ",
+    "و",
+    "ز",
+    "ح",
+    "ط",
+    "ي",
+    "ك",
+    "ل",
+    "م",
+    "ن",
+    "س",
+    "ع",
+    "ف",
+    "ص",
+    "ق",
+    "ر",
+    "ش",
+    "ت",
+    "ث",
+    "خ",
+    "ذ",
+    "ض",
+    "ظ",
+    "غ",
+)
+_NON_DRIVER_MARKERS = ("راكب", "مرافق", "مشاة", "عابر")
+_ANIMAL_MARKERS = ("50/1/9", "حيوانات", "حيوان سائب", "الحيوانات السائبة")
+
+
+def _text(value: Any) -> str:
+    return str(value or "").strip()
+
+
+def _int(value: Any) -> int:
+    try:
+        if value is None or value == "":
+            return 0
+        return int(float(str(value).strip()))
+    except (TypeError, ValueError):
+        return 0
+
+
+def is_driver_party(party: dict[str, Any]) -> bool:
+    role = _text(party.get("المشاركة") or party.get("role"))
+    if not role:
+        return True
+    return not any(marker in role for marker in _NON_DRIVER_MARKERS)
+
+
+def driver_is_owner(ownership: Any) -> bool:
+    text = _text(ownership)
+    if not text:
+        return True
+    if any(token in text for token in ("ليس مالكاً", "غير المالك", "غير مالك", "مفوض", "مملوكة للغير", "للغير")):
+        return False
+    return True
+
+
+def vehicle_uninsured(vehicle: dict[str, Any] | None) -> bool:
+    if not isinstance(vehicle, dict):
+        return False
+    ins = _text(vehicle.get("التأمين") or vehicle.get("insurance"))
+    return any(token in ins for token in ("غير مؤمن", "غير مؤمنة", "منته"))
+
+
+def party_deceased(party: dict[str, Any]) -> bool:
+    health = _text(party.get("الحالة") or party.get("health") or party.get("الحالة الصحية"))
+    return "متوف" in health
+
+
+def vehicle_label(vehicle: dict[str, Any] | None) -> str:
+    if not isinstance(vehicle, dict):
+        return "غير محدد"
+    kind = _text(vehicle.get("نوع المركبة") or vehicle.get("type"))
+    model = _text(vehicle.get("الموديل") or vehicle.get("الطراز") or vehicle.get("model"))
+    joined = " ".join(part for part in (kind, model) if part)
+    return joined or "غير محدد"
+
+
+def match_speed_band(limit: Any, actual: Any) -> dict[str, Any] | None:
+    road = _int(limit)
+    driven = _int(actual)
+    if road <= 0 or driven <= 0:
+        return None
+    excess = driven - road
+    if excess <= 0:
+        return None
+    table = "8/ب" if road >= 140 else "8/أ"
+    bands = SPEED_BANDS_8B if table == "8/ب" else SPEED_BANDS_8A
+    ceiling = 30 if table == "8/ب" else 50
+    found = None
+    for low, high, para, body in bands:
+        if excess > low and (high is None or excess <= high):
+            found = (para, body)
+            break
+    return {
+        "table": table,
+        "para": None if found is None else found[0],
+        "body": "" if found is None else found[1],
+        "excess": excess,
+        "limit": road,
+        "actual": driven,
+        "ceiling": ceiling,
+        "over_ceiling": excess > ceiling,
+        "road_phrase": (
+            "الطرق المحددة سرعتها بـ (140 كلم/ساعة)"
+            if table == "8/ب"
+            else "الطرق المحددة سرعتها بـ (120 كلم/ساعة فأقل)"
+        ),
+    }
+
+
+def _article_is_animal(article: dict[str, Any]) -> bool:
+    blob = " ".join(
+        [
+            _text(article.get("id")),
+            _text(article.get("label")),
+            " ".join(str(key) for key in (article.get("statuteKeys") or [])),
+        ]
+    )
+    return any(marker in blob for marker in _ANIMAL_MARKERS)
+
+
+def _statute_quote(article: dict[str, Any]) -> str:
+    keys = [str(key) for key in (article.get("statuteKeys") or [])]
+    for key in reversed(keys):
+        text = _text(TRAFFIC_STATUTORY_TEXTS.get(key))
+        if text:
+            return text
+    table = article.get("violationTable")
+    para = article.get("violationParagraph")
+    table_text = violation_text(table, para) if table and para else ""
+    if table_text:
+        return table_text
+    return _text(article.get("resultPoint") or article.get("label"))
+
+
+def format_violation_line(article_id: str) -> str:
+    article = TRAFFIC_LAW_BY_ID.get(article_id) or {}
+    if not article:
+        return ""
+    keys = [str(key) for key in (article.get("statuteKeys") or [])]
+    system_key = next((key for key in keys if "/" not in key or key in {"8/ج", "79/2"}), keys[0] if keys else "")
+    reg_key = next((key for key in keys if "/" in key and key not in {"8/ج", "79/2"}), "")
+    bits = []
+    if system_key:
+        bits.append(f"المادة ({system_key}) من نظام المرور")
+    if reg_key:
+        bits.append(f"الفقرة ({reg_key}) من اللائحة التنفيذية")
+    table = _text(article.get("violationTable"))
+    para = _text(article.get("violationParagraph"))
+    if table and para:
+        bits.append(f"الفقرة ({para}) من جدول المخالفات رقم ({table}) الملحق بالنظام")
+    head = " و".join(bits) if bits else _text(article.get("code") or article.get("label"))
+    quote = _statute_quote(article)
+    return f"{head}، والتي تنص على: ( {quote} )."
+
+
+def format_speed_line(band: dict[str, Any], proof: str = "إفادته") -> str:
+    if not band or not band.get("para"):
+        return ""
+    proof_word = "الرصد الفني" if "رصد" in _text(proof) else "إفادته"
+    return (
+        f"المادة (68) من نظام المرور والفقرة (8) من المادة (68) والفقرة ({band['para']}) "
+        f"من جدول المخالفات رقم ({band['table']}) الملحق بالنظام، "
+        f"والتي تنص على: ( {band['body']} )؛ وذلك حسب {proof_word} بقيادة مركبته بسرعة "
+        f"({band['actual']}) كلم/ساعة على طريق محددة سرعته النظامية بـ ({band['limit']}) كلم/ساعة."
+    )
+
+
+def ownership_insurance_ruling(vehicle_ordinal: str) -> str:
+    return (
+        f"حكم ملكية وتأمين المركبة {vehicle_ordinal}: حيث إن قائد المركبة ليس مالكاً لها والمركبة غير مؤمنة وقت الحادث، "
+        "فتثبت مخالفة عدم وجود تأمين سارٍ للمركبة على مالك المركبة بموجب المادة (8/ج) من نظام المرور "
+        "التي تنص على: ( يلزم كل مالك مركبة بالتأمين على مركبته، وتحدد اللائحة الأحكام المنظمة لذلك ) "
+        "والفقرة (3) من جدول المخالفات رقم (1) الملحق بالنظام، مع قيام مسؤولية وتضامن مالك المركبة مع سائقها "
+        "فيما يترتب على الحادث من التزامات وحقوق استناداً للمادة (17) والفقرة (17/1) من اللائحة التنفيذية لنظام المرور، "
+        "وفق ما تقرره المحكمة المختصة."
+    )
+
+
+def _driver_slots(parties: list[dict[str, Any]], vehicles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    slots = []
+    vehicle_index = 0
+    for party in parties:
+        if not isinstance(party, dict):
+            continue
+        name = _text(party.get("الاسم") or party.get("name"))
+        if not name and not _text(party.get("الهوية")):
+            continue
+        if not is_driver_party(party):
+            continue
+        vehicle = vehicles[vehicle_index] if vehicle_index < len(vehicles) else {}
+        vehicle_index += 1
+        slots.append({"party": party, "vehicle": vehicle if isinstance(vehicle, dict) else {}, "name": name or "غير مسمى"})
+    return slots
+
+
+def build_structured_opinion(payload: dict[str, Any]) -> str:
+    parties = [row for row in (payload.get("parties") or []) if isinstance(row, dict)]
+    vehicles = [row for row in (payload.get("vehicles") or []) if isinstance(row, dict)]
+    controls = payload.get("controls") or {}
+    road_speed = _int(payload.get("road_speed") or controls.get("road_speed"))
+    destination = _text(payload.get("destination") or "النيابة العامة")
+    detail = _text(payload.get("destination_detail"))
+    target = destination if not detail else f"{destination} — {detail}"
+    taaddi_selected = [
+        item
+        for item in (controls.get("taaddi_forms") or [])
+        if _text(item) and _text(item) != TAADDI_NONE
+    ]
+    lines = [OPINION_PREAMBLE]
+    slots = _driver_slots(parties, vehicles)
+    speed_rows = []
+    insurance_rulings = []
+    for index, slot in enumerate(slots):
+        party = slot["party"]
+        vehicle = slot["vehicle"]
+        control = (controls.get("drivers") or {}).get(str(index)) or (controls.get("drivers") or {}).get(index) or {}
+        ratio = _int(control.get("ratio"))
+        ownership = _text(control.get("ownership")) or (
+            OWNERSHIP_OWNER if driver_is_owner(vehicle.get("ملكية المركبة")) else OWNERSHIP_NOT_OWNER
+        )
+        owner = ownership == OWNERSHIP_OWNER or (
+            ownership != OWNERSHIP_NOT_OWNER and driver_is_owner(ownership or vehicle.get("ملكية المركبة"))
+        )
+        ordinal = PARTY_ORDS[index] if index < len(PARTY_ORDS) else str(index + 1)
+        veh_ord = VEHICLE_ORDS[index] if index < len(VEHICLE_ORDS) else str(index + 1)
+        veh_desc = vehicle_label(vehicle)
+        name = slot["name"]
+        if ratio <= 0:
+            lines.append(
+                f"{ordinal}: عدم تحميل قائد المركبة {veh_ord} ({veh_desc}) / {name} "
+                "أي نسبة من مسؤولية وقوع الحادث (0%)؛ لثبوت التزامه بمساره النظامي وعدم ثبوت خطأ مروري مسبب للحادث من جانبه."
+            )
+        else:
+            lines.append(
+                f"{ordinal}: تحديد المسؤولية بنسبة ({ratio}%) على قائد المركبة {veh_ord} ({veh_desc}) / {name}؛ "
+                "وذلك للمخالفات النظامية الآتية:"
+            )
+            items: list[str] = []
+            selected_ids = [str(item) for item in (control.get("violations") or []) if str(item).strip()]
+            for article_id in selected_ids:
+                if article_id in {"art_8_c"}:
+                    continue
+                line = format_violation_line(article_id)
+                if line and line not in items:
+                    items.append(line)
+            speed = _int(control.get("speed"))
+            band = match_speed_band(road_speed, speed)
+            if band and band.get("para"):
+                speed_line = format_speed_line(band, _text(control.get("proof") or "إفادته"))
+                if speed_line:
+                    items.append(speed_line)
+                speed_rows.append({**band, "name": name, "veh_ord": veh_ord, "proof": control.get("proof") or "إفادته"})
+            elif speed > 0 and road_speed > 0 and speed > road_speed:
+                speed_rows.append(
+                    {
+                        **(band or {}),
+                        "excess": speed - road_speed,
+                        "limit": road_speed,
+                        "actual": speed,
+                        "over_ceiling": (speed - road_speed) > (30 if road_speed >= 140 else 50),
+                        "ceiling": 30 if road_speed >= 140 else 50,
+                        "road_phrase": (
+                            "الطرق المحددة سرعتها بـ (140 كلم/ساعة)"
+                            if road_speed >= 140
+                            else "الطرق المحددة سرعتها بـ (120 كلم/ساعة فأقل)"
+                        ),
+                        "name": name,
+                        "veh_ord": veh_ord,
+                        "proof": control.get("proof") or "إفادته",
+                    }
+                )
+            if vehicle_uninsured(vehicle) and owner:
+                items.append(INSURANCE_OWNER_LINE)
+            elif vehicle_uninsured(vehicle) and not owner:
+                insurance_rulings.append(ownership_insurance_ruling(veh_ord))
+            for letter_index, item in enumerate(items):
+                mark = LETTER_MARKS[letter_index] if letter_index < len(LETTER_MARKS) else str(letter_index + 1)
+                lines.append(f"{mark}. {item}")
+        if party_deceased(party) and ratio > 0:
+            lines.append(DECEASED_ADMIN_LINE)
+    lines.extend(insurance_rulings)
+    lines.append(_taaddi_paragraph(speed_rows, taaddi_selected, road_speed))
+    lines.append(f"ويُحال هذا الملف إلى {target} لاستكمال ما يلزم نظاماً.")
+    text = "\n".join(line for line in lines if _text(line))
+    return text.replace("إدانة", "تحديد المسؤولية")
+
+
+def _taaddi_paragraph(speed_rows: list[dict[str, Any]], forms: list[str], road_speed: int) -> str:
+    established = [row for row in speed_rows if row.get("over_ceiling")]
+    head = (
+        "التكييف النظامي للتعدي والتفريط (المادة 62): وبفحص وقائع الحادث استناداً إلى المادة (62) من نظام المرور "
+        "والفقرة (62/1) من لائحته التنفيذية، "
+    )
+    if established or forms:
+        bits = []
+        for row in established:
+            bits.append(
+                f"تجاوز السرعة من قائد المركبة {row.get('veh_ord')} / {row.get('name')} "
+                f"بواقع ({row.get('excess')}) كلم/ساعة فوق سرعة الطريق المحددة بـ ({row.get('limit')}) كلم/ساعة، "
+                f"وهو ما زاد على ({row.get('ceiling')}) كلم/ساعة في {row.get('road_phrase')}"
+            )
+        bits.extend(forms)
+        reason = "، و".join(bits)
+        return head + f"تبيّن ثبوت حالة تعدٍّ أو تفريط موجبة للوصف الجنائي المشدد في هذه القضية؛ وذلك لـ{reason}، وذلك وفق حكم المادة (62) من نظام المرور."
+    under = [row for row in speed_rows if _int(row.get("excess")) > 0 and not row.get("over_ceiling")]
+    if under:
+        clauses = []
+        for row in under:
+            proof = "الرصد الفني" if "رصد" in _text(row.get("proof")) else "المقرّ به"
+            clauses.append(
+                f"مقدار تجاوز السرعة {proof} من قائد المركبة {row.get('veh_ord')} / {row.get('name')} "
+                f"(بواقع {row.get('excess')} كلم/ساعة فوق سرعة الطريق المحددة بـ {row.get('limit')} كلم/ساعة) "
+                f"لم يتجاوز الحد النظامي الموجب للتعدي والتفريط في {row.get('road_phrase')} "
+                f"وهو ما زاد على ({row.get('ceiling')}) كلم/ساعة"
+            )
+        joined = "، و".join(clauses)
+        return (
+            head
+            + "تبيّن انتفاء حالات التعدي أو التفريط الموجبة للوصف الجنائي المشدد في هذه القضية؛ إذ إن "
+            + joined
+            + "، كما خلت الواقعة من سائر صور التعدي والتفريط المنصوص عليها نظاماً."
+        )
+    road_note = ""
+    if road_speed > 0:
+        road_note = "إذ لم يثبت تجاوز للسرعة النظامية، و"
+    return (
+        head
+        + "تبيّن انتفاء حالات التعدي أو التفريط الموجبة للوصف الجنائي المشدد في هذه القضية؛ "
+        + road_note
+        + "خلت الواقعة من سائر صور التعدي والتفريط المنصوص عليها نظاماً."
+    )
+
+
+def opinion_print_lines(text: str) -> list[str]:
+    return [line.strip() for line in str(text or "").splitlines() if line.strip()]
