@@ -604,28 +604,46 @@ def _css() -> str:
     .instructions p { margin: 0 0 2.2mm; text-align: justify; }
     .instructions ol { margin: 1mm 6mm 0 0; padding: 0 6mm 0 0; }
     .instructions li { margin: 0 0 1.4mm; text-align: justify; }
-    .lined-page { padding: 8mm 10mm 12mm; }
-    .lined-frame {
-        border: 1.6px solid #111; height: calc(24 * var(--line-h)) !important; padding: 0;
-        display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
+    .lined-page, .face.inner-face {
+        height: 297mm; padding: 10mm 13mm 8mm 13mm; box-sizing: border-box;
+        display: flex; flex-direction: column;
     }
+    .lined-frame {
+        flex: 1 1 auto; width: 100%; border: 1.5px solid #000000;
+        display: grid; grid-template-rows: repeat(24, minmax(0, 1fr));
+        background-image: none !important; padding: 0; box-sizing: border-box; overflow: hidden;
+    }
+    .sheet-row {
+        min-height: 0; border-bottom: 1.1px dotted #334155;
+        display: flex; align-items: center; box-sizing: border-box;
+        padding: 0 2.2mm; overflow: hidden;
+    }
+    .sheet-row-last { border-bottom: none; }
+    .sheet-line {
+        width: 100%; white-space: nowrap; display: flex; align-items: center;
+        direction: rtl; text-align: justify; text-align-last: justify;
+        font-size: 11.2pt; line-height: 1; color: #000000;
+    }
+    .sheet-line.sheet-line-last, .sheet-line.sheet-line-start { text-align: right; text-align-last: right; justify-content: flex-start; }
+    .sheet-line.sheet-line-title { justify-content: center; text-align: center; font-weight: 900; }
+    .sheet-line.sheet-line-sign {
+        justify-content: stretch; text-align: right; text-align-last: right;
+    }
+    .sheet-line.sheet-line-duty { justify-content: flex-end; text-align: left; text-align-last: left; }
+    .sheet-sign-grid {
+        width: 100%; display: grid; grid-template-columns: 1fr 1fr 1fr;
+        direction: rtl; align-items: center;
+    }
+    .sheet-sign-grid .sheet-sign-cell {
+        white-space: nowrap; text-align: right; text-align-last: right;
+    }
+    .sheet-sign-grid .sheet-sign-cell.center { text-align: center; text-align-last: center; }
+    .sheet-sign-grid .sheet-sign-cell.left { text-align: left; text-align-last: left; }
     .lined-page-body {
-        width: 100% !important;
-        max-width: none !important;
-        box-sizing: border-box;
-        padding: 0 3mm;
-        height: calc(24 * var(--line-h)) !important;
-        min-height: calc(24 * var(--line-h)) !important;
-        overflow: hidden;
-        background-image: repeating-linear-gradient(
-            to bottom,
-            transparent 0,
-            transparent calc(var(--line-h) - 0.25mm),
-            #222 calc(var(--line-h) - 0.25mm),
-            #222 var(--line-h)
-        );
-        background-size: 100% var(--line-h);
-        background-repeat: repeat;
+        display: none !important;
+    }
+    .page-num-bar {
+        flex: 0 0 6mm; margin-top: 1.5mm; position: relative;
     }
     .lined-title {
         display: block;
@@ -832,13 +850,16 @@ def _css() -> str:
     .lined-title, .continuous-prose, .sign-line, .duty-sign-line, .receipt-sign {
         color: #000000 !important;
     }
-    .page-num { position: absolute; bottom: 4.2mm; font-size: 13pt; font-weight: 800; }
-    .page-num.odd { left: 12mm; }
-    .page-num.even { right: 12mm; }
-    .sketch-page { padding: 8mm 10mm 12mm; }
+    .page-num { position: absolute; bottom: 0; font-size: 13pt; font-weight: 800; }
+    .page-num.odd { left: 0; }
+    .page-num.even { right: 0; }
+    .sketch-page {
+        height: 297mm; padding: 10mm 13mm 8mm 13mm; box-sizing: border-box;
+        display: flex; flex-direction: column;
+    }
     .sketch-frame {
-        border: 1.6px solid #111; height: 268mm; padding: 3mm;
-        display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
+        flex: 1 1 auto; border: 1.5px solid #000000; padding: 3mm;
+        display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; min-height: 0;
     }
     .sketch-meta {
         display: flex; flex-wrap: wrap; gap: 3mm 6mm; justify-content: space-between;
@@ -846,11 +867,11 @@ def _css() -> str:
         font-size: 10.5pt; font-weight: 700;
     }
     .sketch-box {
-        flex: 1; border: none; background: #fff;
+        flex: 1 1 auto; border: none; background: #fff;
         display: flex; align-items: center; justify-content: center; overflow: hidden;
-        min-height: 0;
+        min-height: 190mm;
     }
-    .sketch-box img, .sketch-box svg { width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; }
+    .sketch-box img, .sketch-box svg { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; }
     .sketch-legend {
         margin-top: 2mm; border-top: 1.2px solid #111; padding-top: 2mm;
         font-size: 10pt; line-height: 1.45;
@@ -1044,6 +1065,14 @@ def _signer_cells(settings: dict[str, Any], closing: dict[str, Any] | None = Non
     return _opinion_sign_html(settings, case, force_page4=True)
 
 
+def _sheet_rows_html() -> str:
+    rows = []
+    for index in range(1, 25):
+        last = " sheet-row-last" if index == 24 else ""
+        rows.append(f'<div class="sheet-row{last}" data-row="{index}"></div>')
+    return "".join(rows)
+
+
 def face_lined_shell(
     page_no: int,
     flow_id: str,
@@ -1054,15 +1083,16 @@ def face_lined_shell(
 ) -> str:
     num_class = "odd" if page_no % 2 else "even"
     return f"""
-    <div class="face lined-page">
+    <div class="face lined-page inner-face">
       <div class="lined-frame">
-        <div class="lined-page-body" data-flow="{esc(flow_id)}" data-flow-role="{esc(role)}" data-flow-order="{page_no}">
-          {inner}
-          {signatures_html}
-        </div>
+        {_sheet_rows_html()}
+      </div>
+      <div class="lined-page-body" data-flow="{esc(flow_id)}" data-flow-role="{esc(role)}" data-flow-order="{page_no}">
+        {inner}
+        {signatures_html}
       </div>
       {marker}
-      <div class="page-num {num_class}">{to_arabic_digits(page_no)}</div>
+      <div class="page-num-bar"><div class="page-num {num_class}">{to_arabic_digits(page_no)}</div></div>
     </div>
     """
 
@@ -1191,7 +1221,7 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
     if name:
         opener = f"{opener} / {name}"
     date = meta.get("opened_date") or report.get("accident_date") or "............"
-    time = format_print_time(meta.get("opened_time") or report.get("accident_time") or "")
+    time = format_print_time_phrase(meta.get("opened_time") or report.get("accident_time") or "")
     if parties:
         party_bits = [
             f"الطرف ({to_arabic_digits(index)}) {party.get('role') or ''} / {party.get('name') or '................'}"
@@ -1201,15 +1231,15 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
     else:
         parties_text = "ولم تُثبت بيانات الأطراف بعد"
     return join_prose(
-        f"إنه في يوم {date} الساعة {ltr(time)} فُتح ملف الاستدلال من قِبل {opener} وذلك لمباشرة إجراءات الاستدلال في الحادث المروري",
+        f"إنه في يوم {date} الساعة {time} فُتح ملف الاستدلال من قِبل {opener} وذلك لمباشرة إجراءات الاستدلال في الحادث المروري",
         f"ورقم الحادث المروري {ltr(cover.get('accident_number') or '...............')} ورقم الحالة الأمنية {ltr(_security_number(cover))}",
         (
             f"وموجز البلاغ الأولي أنه ورد البلاغ بتاريخ {ltr(report.get('report_date') or date)} "
-            f"الساعة {ltr(format_print_time(report.get('report_time') or time))} ومصدره {report.get('report_source') or 'مباشرة ميدانية'}"
+            f"الساعة {format_print_time_phrase(report.get('report_time') or time)} ومصدره {report.get('report_source') or 'مباشرة ميدانية'}"
         ),
         (
             f"وموقع الحادث {unique_place(report.get('city'), report.get('road_name'), report.get('location'))} "
-            f"وتاريخ الوقوع {ltr(report.get('accident_date') or '')} الساعة {ltr(format_print_time(report.get('accident_time') or ''))} "
+            f"وتاريخ الوقوع {ltr(report.get('accident_date') or '')} الساعة {format_print_time_phrase(report.get('accident_time') or '')} "
             f"والتصنيف {report.get('accident_class') or ''}"
         ),
         parties_text,
@@ -1490,7 +1520,7 @@ def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any], page_no: i
         f"({to_arabic_digits(index)}) {esc(text)}" for index, text in enumerate(legend_items, start=1)
     )
     return f"""
-    <div class="face sketch-page">
+    <div class="face sketch-page" data-no-rows="1">
       <div class="sketch-frame">
         <div class="sketch-meta">
           <span>رقم الحادث: {esc(ltr(accident_no))}</span>
@@ -1501,7 +1531,7 @@ def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any], page_no: i
         <div class="sketch-box">{drawing}</div>
         <div class="sketch-legend"><strong>مفتاح الدلالات:</strong> {legend_html}</div>
       </div>
-      <div class="page-num {'odd' if page_no % 2 else 'even'}">{to_arabic_digits(page_no)}</div>
+      <div class="page-num-bar"><div class="page-num {'odd' if page_no % 2 else 'even'}">{to_arabic_digits(page_no)}</div></div>
     </div>
     """
 
@@ -2228,10 +2258,17 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
             if (!face) return lastBody;
             var sheet = face.closest(".sheet-a4");
             var newFace = document.createElement("div");
-            newFace.className = "face lined-page";
-            newFace.innerHTML = '<div class="lined-frame"><div class="lined-page-body" data-flow="' + flowId + '" data-flow-role="continue" data-cloned="1" data-flow-order="' + String(bodies.length + 1) + '"></div></div><div class="page-num"></div>';
+            newFace.className = "face lined-page inner-face";
+            newFace.innerHTML = '<div class="lined-frame"></div><div class="lined-page-body" data-flow="' + flowId + '" data-flow-role="continue" data-cloned="1" data-flow-order="' + String(bodies.length + 1) + '"></div><div class="page-num-bar"><div class="page-num"></div></div>';
             var newBody = newFace.querySelector("[data-flow]");
             newBody.innerHTML = "";
+            var newFrame = newFace.querySelector(".lined-frame");
+            for (var rowNo = 1; rowNo <= 24; rowNo++) {{
+              var row = document.createElement("div");
+              row.className = "sheet-row" + (rowNo === 24 ? " sheet-row-last" : "");
+              row.setAttribute("data-row", String(rowNo));
+              newFrame.appendChild(row);
+            }}
             if (sheet && sheet.parentNode) {{
               var newSheet = document.createElement("section");
               newSheet.className = "sheet-a4";
@@ -2609,13 +2646,384 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         document.body.dataset.paginated = "";
         unassembleBooklet();
       }}
+      function paginateAllRows() {{
+        var canvas = document.createElement("canvas");
+        var ctx = canvas.getContext("2d");
+        function measure(text, font) {{
+          ctx.font = font;
+          return ctx.measureText(String(text || "")).width;
+        }}
+        function splitLines(text, width, font) {{
+          var words = String(text || "").replace(/\\s+/g, " ").trim().split(" ").filter(Boolean);
+          if (!words.length) return [];
+          var lines = [];
+          var current = "";
+          words.forEach(function (word) {{
+            var trial = current ? current + " " + word : word;
+            if (current && measure(trial, font) > width) {{
+              lines.push(current);
+              current = word;
+            }} else current = trial;
+          }});
+          if (current) lines.push(current);
+          return lines;
+        }}
+        function faceOf(body) {{ return body ? body.closest(".face") : null; }}
+        function frameOf(body) {{
+          var face = faceOf(body);
+          return face ? face.querySelector(".lined-frame") : null;
+        }}
+        function rowsOf(body) {{
+          var frame = frameOf(body);
+          return frame ? Array.prototype.slice.call(frame.querySelectorAll(".sheet-row")) : [];
+        }}
+        function clearRows(body) {{
+          rowsOf(body).forEach(function (row) {{ row.innerHTML = ""; }});
+        }}
+        function rowWidth(body) {{
+          var row = rowsOf(body)[0];
+          if (!row) return 640;
+          var style = getComputedStyle(row);
+          var pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+          return Math.max(120, row.clientWidth - pad - 2);
+        }}
+        function isSign(node) {{
+          if (!node || !node.getAttribute) return false;
+          if (node.getAttribute("data-sign-close") === "1") return true;
+          return !!(node.querySelector && node.querySelector("[data-sign-close='1']"));
+        }}
+        function stackLines(stack) {{
+          if (!stack) return [];
+          return Array.prototype.map.call(stack.querySelectorAll(".sign-line, .duty-sign-line"), function (line) {{
+            return String(line.textContent || "").replace(/\\s+/g, " ").trim();
+          }});
+        }}
+        function signItems(node) {{
+          var items = [];
+          if (!node) return items;
+          if (node.classList.contains("duty-sign") || node.querySelector(".duty-sign")) {{
+            var duty = node.classList.contains("duty-sign") ? node : node.querySelector(".duty-sign");
+            stackLines(duty).forEach(function (text) {{
+              items.push({{kind: "sign", cls: "sheet-line-sign sheet-line-duty", text: text, close: false}});
+            }});
+          }} else if (node.classList.contains("party-sign") || node.querySelector(".party-sign")) {{
+            var party = node.classList.contains("party-sign") ? node : node.querySelector(".party-sign");
+            var right = stackLines(party.querySelector(".party-sign-right"));
+            var left = stackLines(party.querySelector(".party-sign-left"));
+            var count = Math.max(right.length, left.length, 3);
+            for (var i = 0; i < count; i++) {{
+              items.push({{
+                kind: "sign-pair",
+                right: right[i] || "",
+                left: left[i] || "",
+                close: false
+              }});
+            }}
+          }} else {{
+            var grid = node.classList.contains("sign-grid") || node.classList.contains("body-witness-sign") ? node : node.querySelector(".sign-grid, .body-witness-sign");
+            if (!grid) return items;
+            var cols = [
+              stackLines(grid.querySelector(".sign-col.right")),
+              stackLines(grid.querySelector(".sign-col.center")),
+              stackLines(grid.querySelector(".sign-col.left"))
+            ];
+            var rows = Math.max(cols[0].length, cols[1].length, cols[2].length, 1);
+            for (var r = 0; r < rows; r++) {{
+              items.push({{
+                kind: "sign-grid",
+                right: cols[0][r] || "",
+                center: cols[1][r] || "",
+                left: cols[2][r] || "",
+                close: false
+              }});
+            }}
+          }}
+          if (items.length) items[items.length - 1].close = true;
+          return items;
+        }}
+        function textItems(node, width, bodyFont, titleFont) {{
+          var items = [];
+          if (!node) return items;
+          if (node.classList && node.classList.contains("decl-card")) {{
+            Array.prototype.forEach.call(node.children, function (child) {{
+              items = items.concat(textItems(child, width, bodyFont, titleFont));
+            }});
+            return items;
+          }}
+          if (isSign(node)) return signItems(node);
+          var force = node.getAttribute && node.getAttribute("data-force-page") === "4";
+          var brk = node.getAttribute && node.getAttribute("data-break-before") === "1";
+          var text = String(node.textContent || "").replace(/\\s+/g, " ").trim();
+          if (!text) return items;
+          var isTitle = node.classList.contains("lined-title");
+          var isHead = node.classList.contains("section-head") || node.classList.contains("section-heading-line") || node.classList.contains("closing-line");
+          if (isTitle || isHead) {{
+            items.push({{
+              kind: "text",
+              text: text,
+              cls: isTitle ? "sheet-line-title" : "sheet-line-start",
+              font: isTitle || node.classList.contains("section-heading-line") || node.classList.contains("section-head") ? titleFont : bodyFont,
+              heading: isTitle || node.classList.contains("section-head") || node.classList.contains("section-heading-line"),
+              force4: force,
+              breakBefore: brk
+            }});
+            return items;
+          }}
+          var lines = splitLines(text, width, bodyFont);
+          lines.forEach(function (line, index) {{
+            items.push({{
+              kind: "text",
+              text: line,
+              cls: index === lines.length - 1 ? "sheet-line-last" : "",
+              font: bodyFont,
+              heading: false,
+              force4: force,
+              breakBefore: brk && index === 0
+            }});
+          }});
+          return items;
+        }}
+        function collectItems(body, width, bodyFont, titleFont) {{
+          var items = [];
+          Array.prototype.forEach.call(body.children, function (node) {{
+            items = items.concat(textItems(node, width, bodyFont, titleFont));
+          }});
+          return items;
+        }}
+        function putItem(row, item) {{
+          row.innerHTML = "";
+          if (!item) return;
+          if (item.kind === "sign-grid") {{
+            row.innerHTML = '<div class="sheet-line sheet-line-sign"><div class="sheet-sign-grid"><div class="sheet-sign-cell right">' + item.right + '</div><div class="sheet-sign-cell center">' + item.center + '</div><div class="sheet-sign-cell left">' + item.left + "</div></div></div>";
+            return;
+          }}
+          if (item.kind === "sign-pair") {{
+            row.innerHTML = '<div class="sheet-line sheet-line-sign"><div class="sheet-sign-grid"><div class="sheet-sign-cell right">' + item.right + '</div><div class="sheet-sign-cell center"></div><div class="sheet-sign-cell left">' + item.left + "</div></div></div>";
+            return;
+          }}
+          var line = document.createElement("div");
+          line.className = "sheet-line " + (item.cls || "");
+          line.textContent = item.text || "";
+          if (item.font) line.style.font = item.font;
+          row.appendChild(line);
+        }}
+        function bodiesOf(flowId) {{
+          var bodies = Array.prototype.slice.call(document.querySelectorAll('[data-flow="' + flowId + '"]'));
+          bodies.sort(function (a, b) {{
+            return Number(a.getAttribute("data-flow-order") || 0) - Number(b.getAttribute("data-flow-order") || 0);
+          }});
+          return bodies;
+        }}
+        function removeClones(flowId) {{
+          Array.prototype.slice.call(document.querySelectorAll('[data-flow="' + flowId + '"][data-cloned="1"]')).forEach(function (cloned) {{
+            var face = cloned.closest(".face");
+            var sheet = face ? face.closest(".sheet-a4") : null;
+            if (sheet) sheet.remove();
+            else if (face) face.remove();
+          }});
+        }}
+        function restoreBody(body) {{
+          if (!window.__estidlalFlowOriginals) window.__estidlalFlowOriginals = {{}};
+          var stamp = String(body.getAttribute("data-flow") || "") + ":" + String(body.getAttribute("data-flow-order") || "") + ":" + String(body.getAttribute("data-flow-role") || "");
+          if (!window.__estidlalFlowOriginals[stamp]) window.__estidlalFlowOriginals[stamp] = body.innerHTML;
+          body.innerHTML = window.__estidlalFlowOriginals[stamp];
+        }}
+        function clonePage(flowId, bodies) {{
+          var lastBody = bodies[bodies.length - 1];
+          var face = lastBody.closest(".face");
+          if (!face) return lastBody;
+          var sheet = face.closest(".sheet-a4");
+          var newFace = document.createElement("div");
+          newFace.className = "face lined-page inner-face";
+          newFace.innerHTML = '<div class="lined-frame"></div><div class="lined-page-body" data-flow="' + flowId + '" data-flow-role="continue" data-cloned="1" data-flow-order="' + String(bodies.length + 1) + '"></div><div class="page-num-bar"><div class="page-num"></div></div>';
+          var newBody = newFace.querySelector("[data-flow]");
+          var newFrame = newFace.querySelector(".lined-frame");
+          for (var rowNo = 1; rowNo <= 24; rowNo++) {{
+            var row = document.createElement("div");
+            row.className = "sheet-row" + (rowNo === 24 ? " sheet-row-last" : "");
+            row.setAttribute("data-row", String(rowNo));
+            newFrame.appendChild(row);
+          }}
+          if (sheet && sheet.parentNode) {{
+            var newSheet = document.createElement("section");
+            newSheet.className = "sheet-a4";
+            newSheet.appendChild(newFace);
+            sheet.parentNode.insertBefore(newSheet, sheet.nextSibling);
+          }} else if (face.parentNode) {{
+            face.parentNode.insertBefore(newFace, face.nextSibling);
+          }}
+          bodies.push(newBody);
+          return newBody;
+        }}
+        function ensureBody(flowId, bodies, index) {{
+          while (bodies.length <= index) clonePage(flowId, bodies);
+          return bodies[index];
+        }}
+        function fontsFor(size) {{
+          return {{
+            body: "400 " + size + "pt Cairo, 'Traditional Arabic', sans-serif",
+            title: "900 " + (size * 1.2) + "pt Cairo, 'Traditional Arabic', sans-serif",
+            sign: "700 " + Math.max(9.5, size - 0.8) + "pt Cairo, 'Traditional Arabic', sans-serif"
+          }};
+        }}
+        function paint(body, items, startRow) {{
+          var rows = rowsOf(body);
+          var row = startRow || 0;
+          items.forEach(function (item) {{
+            if (row >= rows.length) return;
+            putItem(rows[row], item);
+            row += 1;
+          }});
+          return row;
+        }}
+        function layoutSimple(flowId, size) {{
+          var bodies = bodiesOf(flowId);
+          if (!bodies.length) return true;
+          bodies.forEach(function (body) {{ restoreBody(body); clearRows(body); }});
+          var fonts = fontsFor(size);
+          var width = rowWidth(bodies[0]);
+          var source = bodies[0];
+          var items = collectItems(source, width, fonts.body, fonts.title);
+          var text = items.filter(function (item) {{ return item.kind === "text"; }});
+          var signs = items.filter(function (item) {{ return item.kind !== "text"; }});
+          if (text.length + signs.length > 24) return false;
+          bodies.forEach(clearRows);
+          var used = paint(bodies[0], text, 0);
+          paint(bodies[0], signs, used);
+          return true;
+        }}
+        function layoutInspection(size) {{
+          var bodies = bodiesOf("inspection");
+          if (bodies.length < 2) return true;
+          bodies.forEach(function (body) {{ restoreBody(body); clearRows(body); }});
+          var fonts = fontsFor(size);
+          var width = rowWidth(bodies[0]);
+          var items = collectItems(bodies[0], width, fonts.body, fonts.title);
+          var signs = items.filter(function (item) {{ return item.kind !== "text"; }});
+          var open = items.filter(function (item) {{ return item.kind === "text" && !item.force4; }});
+          var forced = items.filter(function (item) {{ return item.kind === "text" && item.force4; }});
+          var page3 = [];
+          var rest = [];
+          open.forEach(function (item, index) {{
+            if (page3.length < 24) {{
+              if (item.heading && page3.length === 23) rest.push(item);
+              else page3.push(item);
+            }} else rest.push(item);
+          }});
+          var page4 = rest.concat(forced);
+          if (page4.length + signs.length > 24) return false;
+          paint(bodies[0], page3, 0);
+          var used = paint(bodies[1], page4, 0);
+          paint(bodies[1], signs, used);
+          return true;
+        }}
+        function layoutFlow(flowId, size) {{
+          var bodies = bodiesOf(flowId);
+          if (!bodies.length) return true;
+          removeClones(flowId);
+          bodies = bodiesOf(flowId);
+          bodies.forEach(function (body) {{ restoreBody(body); clearRows(body); }});
+          var fonts = fontsFor(size);
+          var width = rowWidth(bodies[0]);
+          var sourceNodes = [];
+          bodies.forEach(function (body) {{
+            Array.prototype.forEach.call(body.children, function (node) {{ sourceNodes.push(node); }});
+          }});
+          var units = [];
+          var current = [];
+          sourceNodes.forEach(function (node) {{
+            var brk = node.getAttribute && node.getAttribute("data-break-before") === "1";
+            if (brk && current.length) {{
+              units.push(current);
+              current = [];
+            }}
+            current.push(node);
+            if (isSign(node)) {{
+              units.push(current);
+              current = [];
+            }}
+          }});
+          if (current.length) units.push(current);
+          var pageIndex = 0;
+          var row = 0;
+          function bodyAt(index) {{
+            var body = ensureBody(flowId, bodies, index);
+            if (index > 0 && row === 0) clearRows(body);
+            return body;
+          }}
+          function startNewPage() {{
+            if (row === 0 && pageIndex === 0 && !rowsOf(bodies[0]).some(function (item) {{ return item.innerHTML; }})) return;
+            if (row === 0) return;
+            pageIndex += 1;
+            row = 0;
+            clearRows(ensureBody(flowId, bodies, pageIndex));
+          }}
+          units.forEach(function (unitNodes, unitIndex) {{
+            if (unitIndex > 0) startNewPage();
+            var items = [];
+            unitNodes.forEach(function (node) {{
+              items = items.concat(textItems(node, width, fonts.body, fonts.title));
+            }});
+            var text = items.filter(function (item) {{ return item.kind === "text"; }});
+            var signs = items.filter(function (item) {{ return item.kind !== "text"; }});
+            text.forEach(function (item, index) {{
+              if (item.heading && row === 23 && index < text.length - 1) startNewPage();
+              if (row >= 24) startNewPage();
+              var body = bodyAt(pageIndex);
+              putItem(rowsOf(body)[row], item);
+              row += 1;
+            }});
+            if (signs.length) {{
+              if (row + signs.length > 24) {{
+                var move = Math.min(text.length, row);
+                var keep = Math.max(0, 24 - signs.length);
+                if (row > keep) {{
+                  var bodyNow = bodyAt(pageIndex);
+                  var rowsNow = rowsOf(bodyNow);
+                  var carried = [];
+                  for (var back = row - 1; back >= keep; back--) {{
+                    carried.unshift(rowsNow[back].firstChild ? {{kind: "html", html: rowsNow[back].innerHTML}} : null);
+                    rowsNow[back].innerHTML = "";
+                  }}
+                  startNewPage();
+                  carried.forEach(function (saved) {{
+                    if (!saved) return;
+                    var target = rowsOf(bodyAt(pageIndex))[row];
+                    target.innerHTML = saved.html;
+                    row += 1;
+                  }});
+                }} else startNewPage();
+              }}
+              signs.forEach(function (item) {{
+                if (row >= 24) startNewPage();
+                putItem(rowsOf(bodyAt(pageIndex))[row], item);
+                row += 1;
+              }});
+            }}
+          }});
+          return true;
+        }}
+        function fitSize(tester) {{
+          var size = 11.2;
+          while (size >= 9) {{
+            if (tester(size)) return;
+            size = Math.round((size - 0.3) * 10) / 10;
+          }}
+          tester(9);
+        }}
+        ["file-open"].forEach(function (flowId) {{
+          fitSize(function (size) {{ return layoutSimple(flowId, size); }});
+        }});
+        fitSize(layoutInspection);
+        layoutFlow("statements", 11.2);
+        layoutFlow("opinion", 11.2);
+        document.querySelectorAll(".lined-page-body").forEach(function (body) {{
+          body.setAttribute("data-rows-ready", "1");
+        }});
+      }}
       function bootPrint() {{
         document.body.style.zoom = "1";
-        fitFileOpenPage();
-        flowLinedPages();
-        fitInspectionPages();
-        keepSignaturesAttached();
-        fitOpinionPages();
+        paginateAllRows();
         compactAndPaginate();
         fitPreview();
       }}
@@ -2625,6 +3033,10 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         }});
       }}
       function linedBodyText(face) {{
+        var frame = face.querySelector(".lined-frame");
+        if (frame && String(frame.innerText || "").replace(/\\s+/g, " ").trim()) {{
+          return String(frame.innerText || "").replace(/\\s+/g, " ").trim();
+        }}
         var body = face.querySelector(".lined-page-body");
         if (!body) return "";
         return String(body.innerText || "").replace(/\\s+/g, " ").trim();
@@ -2683,7 +3095,11 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
       }}
       function linedBlankFace(pageNo) {{
         var wrap = document.createElement("div");
-        wrap.innerHTML = '<div class="face lined-page"><div class="lined-frame"><div class="lined-page-body" data-flow="pad-' + pageNo + '" data-flow-role="source" data-flow-order="' + pageNo + '"></div></div><div class="page-num ' + (pageNo % 2 ? "odd" : "even") + '">' + arabicPageNo(pageNo) + "</div></div>";
+        var rows = "";
+        for (var rowNo = 1; rowNo <= 24; rowNo++) {{
+          rows += '<div class="sheet-row' + (rowNo === 24 ? " sheet-row-last" : "") + '" data-row="' + rowNo + '"></div>';
+        }}
+        wrap.innerHTML = '<div class="face lined-page inner-face"><div class="lined-frame">' + rows + '</div><div class="lined-page-body" data-flow="pad-' + pageNo + '" data-flow-role="source" data-flow-order="' + pageNo + '"></div><div class="page-num-bar"><div class="page-num ' + (pageNo % 2 ? "odd" : "even") + '">' + arabicPageNo(pageNo) + "</div></div></div>";
         return wrap.firstChild;
       }}
       function assembleBooklet() {{
