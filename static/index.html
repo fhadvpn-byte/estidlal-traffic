@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#000926" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="بينة" />
+  <meta name="apple-mobile-web-app-title" content="استدلال" />
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="icon" href="icon-192.png" />
-  <title>منظومة بينة</title>
+  <title>استدلال — منظومة محاضر الاستدلال المروري</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -85,10 +85,10 @@
   </style>
 </head>
 <body>
-  <iframe id="appFrame" title="منظومة بينة" src="about:blank" allow="camera; microphone; geolocation; clipboard-read; clipboard-write"></iframe>
+  <iframe id="appFrame" title="استدلال" src="about:blank" allow="camera; microphone; geolocation; clipboard-read; clipboard-write"></iframe>
   <div id="splash" role="status" aria-live="polite">
-    <img src="icon-512.png" alt="شعار منظومة بينة" />
-    <h1>منظومة بينة</h1>
+    <img src="icon-512.png" alt="شعار استدلال" />
+    <h1>استدلال</h1>
     <p>جاري تهيئة المنظومة...</p>
     <div class="track"><div class="fill" id="progressFill"></div></div>
   </div>
@@ -115,8 +115,8 @@
       }
 
       function isReadyMessage(data) {
-        if (data === "BAYYINAH_READY") return true;
-        return !!(data && typeof data === "object" && data.type === "BAYYINAH_READY");
+        if (data === "ESTIDLAL_READY" || data === "BAYYINAH_READY") return true;
+        return !!(data && typeof data === "object" && (data.type === "ESTIDLAL_READY" || data.type === "BAYYINAH_READY"));
       }
 
       window.addEventListener("message", function (event) {
@@ -127,7 +127,7 @@
 
       var frame = document.getElementById("appFrame");
       var localHost = location.hostname === "127.0.0.1" || location.hostname === "localhost";
-      frame.src = localHost ? "/?embed=true" : "https://accident-kroky.streamlit.app/?embed=true";
+      frame.src = localHost ? "/?embed=true" : "https://estidlal.streamlit.app/?embed=true";
 
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("sw.js").catch(function () {});

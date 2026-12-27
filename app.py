@@ -2,7 +2,7 @@ import html
 import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image
 import io
 import base64
 import hashlib
@@ -14,7 +14,7 @@ import math
 import secrets
 import tempfile
 import time
-from datetime import date, datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
@@ -233,8 +233,8 @@ html body button[kind="primary"],
 html body button[kind="primary"] *,
 html body [data-testid="stMain"] .estidlal-unified-header,
 html body [data-testid="stMain"] .estidlal-unified-header *,
-html body [data-testid="stMain"] .bayyinah-status-pill,
-html body [data-testid="stMain"] .bayyinah-status-pill *,
+html body [data-testid="stMain"] .estidlal-status-pill,
+html body [data-testid="stMain"] .estidlal-status-pill *,
 html body [data-testid="stSidebar"],
 html body [data-testid="stSidebar"] h1,
 html body [data-testid="stSidebar"] h2,
@@ -689,131 +689,12 @@ def parse_hijri_string(raw: str) -> tuple[int, int, int] | None:
             return year, month, day
     return None
 
-@st.cache_data(show_spinner=False)
-def _luxury_hijri_css_markup() -> str:
-    return """
-        <style>
-        /* تصميم الزر الرئيسي لمنتقي التاريخ الهجري وإظهار نصه بالأبيض الواضح */
-        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > button,
-        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > div > button,
-        html body [data-testid="stPopover"] > div > button,
-        html body [data-testid="stPopoverButton"] {
-            background: #FFFFFF !important;
-            background-color: #FFFFFF !important;
-            background-image: none !important;
-            border: 1.5px solid #94A3B8 !important;
-            border-radius: 10px !important;
-            padding: 8px 14px !important;
-            box-shadow: none !important;
-        }
-        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > button,
-        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > button *,
-        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > div > button,
-        html body div:has(> [data-testid="stElementContainer"] #hijri-lux-trigger) [data-testid="stPopover"] > div > button *,
-        html body [data-testid="stPopover"] > div > button,
-        html body [data-testid="stPopover"] > div > button *,
-        html body [data-testid="stPopoverButton"],
-        html body [data-testid="stPopoverButton"] * {
-            color: #000000 !important;
-            -webkit-text-fill-color: #000000 !important;
-            font-weight: 700 !important;
-            font-size: 14.5px !important;
-            opacity: 1 !important;
-        }
-        /* تصميم النافذة المنبثقة الزجاجية الفاخرة */
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) {
-            background: #FFFFFF !important;
-            background-color: #FFFFFF !important;
-            color: #000000 !important;
-            border: 1.5px solid #94A3B8 !important;
-            border-radius: 16px !important;
-            box-shadow: 0 12px 28px rgba(15, 37, 55, 0.16) !important;
-            padding: 12px 14px !important;
-            width: 380px !important;
-            max-width: 94vw !important;
-            direction: rtl !important;
-        }
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) label,
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) p,
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) span {
-            color: #000000 !important;
-            -webkit-text-fill-color: #000000 !important;
-        }
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) [data-testid="stVerticalBlock"] {
-            gap: 0.42rem !important;
-        }
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) [data-testid="stHorizontalBlock"] {
-            gap: 0.35rem !important;
-        }
-        /* أزرار الأيام والأزرار السريعة: خلفية كحلية مؤطرة وأرقام بيضاء ناصعة وعريضة */
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button:not([kind="primary"]) {
-            background: #FFFFFF !important;
-            border: 1px solid #94A3B8 !important;
-            border-radius: 9px !important;
-            height: 38px !important;
-            min-height: 38px !important;
-            padding: 0 4px !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
-            transition: all 0.15s ease !important;
-        }
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button:not([kind="primary"]),
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button:not([kind="primary"]) * {
-            color: #000000 !important;
-            -webkit-text-fill-color: #000000 !important;
-            font-size: 15px !important;
-            font-weight: 800 !important;
-            line-height: 1 !important;
-            white-space: nowrap !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            opacity: 1 !important;
-            text-shadow: none !important;
-        }
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button:not([kind="primary"]):hover {
-            background: #DBEAFE !important;
-            border-color: #94A3B8 !important;
-            box-shadow: none !important;
-            transform: none !important;
-        }
-        /* زر اليوم المختار فعلياً: خلفية سماوية مضيئة ورقم كحلي داكن واضح */
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button[kind="primary"] {
-            background: #DBEAFE !important;
-            border: 1.5px solid #0F2537 !important;
-            border-radius: 9px !important;
-            height: 38px !important;
-            min-height: 38px !important;
-            padding: 0 4px !important;
-            box-shadow: 0 0 15px rgba(0, 229, 255, 0.6) !important;
-        }
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button[kind="primary"],
-        html body :is([data-testid="stPopoverBody"], [data-baseweb="popover"]):has(#hijri-lux-scope) .stButton > button[kind="primary"] * {
-            color: #000000 !important;
-            -webkit-text-fill-color: #000000 !important;
-            font-size: 16px !important;
-            font-weight: 900 !important;
-            line-height: 1 !important;
-            white-space: nowrap !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            opacity: 1 !important;
-            text-shadow: none !important;
-        }
-        
-</style>
-        """
 
-def inject_luxury_hijri_css():
-    st.markdown(_luxury_hijri_css_markup(), unsafe_allow_html=True)
 
 from datetime_inputs import (
     default_report_date_text,
     default_report_time_text,
     render_hijri_date_input,
-    render_luxury_hijri_picker,
-    render_smart_time_picker,
     render_time_input,
 )
 
@@ -1014,11 +895,6 @@ def _clean_manager_report_title(value, manager_title=None) -> str:
     return text or "مدير القسم"
 
 
-def _signer_visible(show_key: str) -> bool:
-    value = st.session_state.get(show_key, True)
-    if isinstance(value, bool):
-        return value
-    return str(value).strip().lower() not in {"", "0", "false", "no", "off"}
 
 
 def render_signatory_card(
@@ -1263,9 +1139,6 @@ def fill_smart_table_defaults(df, defaults_map: dict):
             )
     return df_clean
 
-def _official_article_cite(code: str) -> str:
-    """يحذف اللاحقة المختصرة داخل القوس مثل «- إشارة» ويبقي رقم المادة النظامي."""
-    return re.sub(r"\s*-\s*[^)]+", "", str(code or "").strip())
 
 
 def _ensure_selected_article_parties(selected_ids=None) -> dict:
@@ -1284,8 +1157,6 @@ def _ensure_selected_article_parties(selected_ids=None) -> dict:
     return cleaned
 
 
-def _party_label_ar(code: str) -> str:
-    return {"p1": "الطرف الأول", "p2": "الطرف الثاني", "both": "مشترك"}.get(str(code or "both"), "مشترك")
 
 
 def _normalize_liability_seen_key(text: str) -> str:
@@ -1718,9 +1589,6 @@ def _ensure_procedures_defaults() -> None:
     st.session_state[PROCEDURES_REV] = synced
 
 
-def _procedures_widget_key() -> str:
-    """مفتاح ثابت لنص الإجراءات — لا يتغيّر مع rerun حتى لا يُفقد التعديل اليدوي."""
-    return ACTIONS_TEXTAREA_WIDGET
 
 
 def _bump_procedures_rev() -> None:
@@ -2147,12 +2015,6 @@ _OLD_ZERO_RATIO_OPINION_RE = re.compile(
 )
 
 
-def _liability_intro_text() -> str:
-    intro_text = (
-        "بعد المعاينة واستكمال إجراءات الاستدلال، واستناداً إلى المادة (60) من نظام المرور "
-        "والفقرة (60/2) من لائحته التنفيذية، تتحدد مسؤولية الحادث على النحو الآتي:"
-    )
-    return intro_text
 
 
 def _liability_party_first_line(ordinal, pct, party_info) -> str:
@@ -2844,16 +2706,6 @@ def _is_fleeing_unknown_party(party) -> bool:
     return False
 
 
-def _pedestrian_party_labels(parties) -> set[str]:
-    labels = set()
-    for party in parties or []:
-        if not isinstance(party, dict):
-            continue
-        if _is_pedestrian_party(party):
-            label = _clean_party_text(party.get("الطرف"))
-            if label:
-                labels.add(label)
-    return labels
 
 
 def _non_vehicle_party_labels(parties) -> set[str]:
@@ -3050,13 +2902,6 @@ def _resolve_party_for_liability_slot(party_title: str, party_index: int = None,
                 return _sanitize_party_row(row)
     return {}
 
-def _reason_line_is_art32_license(raw: str) -> bool:
-    text = str(raw or "")
-    if re.search(r"المادة\s*\(\s*32\s*\)|جدول\s*المخالفات\s*\(?\s*5\s*/\s*11", text):
-        return True
-    if "قبل الحصول على رخصة" in text or "غير مؤهل للقيادة" in text:
-        return True
-    return False
 
 
 def _reason_line_is_expired_license(raw: str) -> bool:
@@ -3145,54 +2990,6 @@ def _render_party_role_cards(rows):
         unsafe_allow_html=True,
     )
 
-def _party_qualification_cell_html(role, qual) -> str:
-    normalized = normalize_driving_qualification(qual, role=role)
-    role_txt = _clean_party_text(role)
-    raw_qual = _clean_party_text(qual)
-    if (
-        normalized == QUALIFICATION_FLEEING
-        or "هروب" in raw_qual
-        or ("فرار" in raw_qual)
-    ):
-        return (
-            '<span style="display:inline-block; padding:2px 10px; border-radius:4px; '
-            'background:#fff7ed; color:#b45309; border:1px solid #fdba74; '
-            f'font-size:11px; font-weight:700;">{FLEEING_CARD_BODY}</span>'
-        )
-    if _is_non_driver_role(role) or normalized == QUALIFICATION_EXEMPT:
-        # المشاة نصاً معتمداً؛ الراكب كما كان
-        if "مشاة" in role_txt or "عابر" in role_txt:
-            badge_txt = PEDESTRIAN_CARD_BODY
-        else:
-            badge_txt = "— لا يُطالب برخصة (راكب) —"
-        return (
-            '<span style="display:inline-block; padding:2px 10px; border-radius:4px; '
-            'background:#f1f5f9; color:#475569; border:1px dashed #94a3b8; '
-            f'font-size:11px; font-weight:600;">{badge_txt}</span>'
-        )
-    if normalized == QUALIFICATION_EXPIRED:
-        return (
-            '<span style="display:inline-block; padding:2px 10px; border-radius:4px; '
-            'background:#fff7ed; color:#9a3412; border:1px solid #fdba74; '
-            'font-size:11px; font-weight:700;">رخصة منتهية</span>'
-        )
-    if normalized == "غير مؤهل للقيادة":
-        return (
-            '<span style="display:inline-block; padding:2px 10px; border-radius:4px; '
-            'background:#fff7ed; color:#c2410c; border:1px solid #fdba74; '
-            'font-size:11px; font-weight:700;">⚠️ غير مؤهل للقيادة</span>'
-        )
-    if normalized == QUALIFICATION_UNKNOWN:
-        return (
-            '<span style="display:inline-block; padding:2px 10px; border-radius:4px; '
-            'background:#fff7ed; color:#b45309; border:1px solid #fdba74; '
-            'font-size:11px; font-weight:700;">غير معروف</span>'
-        )
-    return (
-        '<span style="display:inline-block; padding:2px 10px; border-radius:4px; '
-        'background:#ecfeff; color:#0e7490; border:1px solid #67e8f9; '
-        'font-size:11px; font-weight:700;">✅ مؤهل للقيادة</span>'
-    )
 
 
 def _blank_vehicle_row_for_label(label: str) -> dict:
@@ -3341,20 +3138,6 @@ def _insurance_owner_solidarity_text(party_index: int, *, unqualified: bool = Fa
     )
 
 
-def _vehicles_excluding_pedestrians(parties, vehicles) -> list:
-    """استبعاد صفوف مركبات المشاة/الركاب/المرافقين والصفوف الفارغة من الجدول والتقرير."""
-    excluded = _non_vehicle_party_labels(parties)
-    out = []
-    for veh in vehicles or []:
-        if not isinstance(veh, dict):
-            continue
-        label = _clean_party_text(veh.get("الطرف"))
-        if label and label in excluded:
-            continue
-        if _is_blank_vehicle_row(veh):
-            continue
-        out.append(dict(veh))
-    return out
 
 
 def _align_vehicles_to_non_pedestrian_parties(parties, vehicles, *, respect_deletions: bool = True) -> list:
@@ -3537,13 +3320,6 @@ def _filter_actions_options_for_case(option_keys):
         out.append(key)
     return out
 
-def _plain_text_len_for_autofit(value) -> int:
-    text = re.sub(r"<[^>]+>", " ", str(value or ""))
-    try:
-        text = html.unescape(text)
-    except Exception:
-        pass
-    return len(re.sub(r"\s+", " ", text).strip())
 
 
 def build_final_actions_html(raw_text: str) -> str:
@@ -3556,46 +3332,7 @@ def build_final_actions_html(raw_text: str) -> str:
         items.append(f'<div class="action-item">{html.escape(clean)}</div>')
     return "".join(items)
 
-def _estimate_a4_autofit_base_font_px(
-    *,
-    results_text: str = "",
-    how_text: str = "",
-    liability_html: str = "",
-    actions_html: str = "",
-    rights_text: str = "",
-) -> float:
-    """حساب أولي لحجم خط محتوى A4 قبل تشغيل JS auto-fit."""
-    results_n = _plain_text_len_for_autofit(results_text)
-    how_n = _plain_text_len_for_autofit(how_text)
-    liability_n = _plain_text_len_for_autofit(liability_html)
-    actions_n = _plain_text_len_for_autofit(actions_html)
-    rights_n = _plain_text_len_for_autofit(rights_text)
-    score = results_n + how_n + (liability_n * 1.35) + (actions_n * 1.25) + rights_n
-    # أرضية موحدة مع Auto-Fit: لا أقل من 10.5px ولا أعلى من 13.5 للصناديق المشتركة
-    if liability_n >= 2200 or actions_n >= 1100 or score >= 5000:
-        return 10.5
-    if liability_n >= 1400 or actions_n >= 700 or score >= 3200:
-        return 11.5
-    if liability_n >= 900 or score >= 2000:
-        return 12.5
-    return 13.5
 
-def _page1_cell(value):
-    if value is None:
-        return ""
-    try:
-        missing = pd.isna(value)
-        if bool(missing) and getattr(missing, "shape", None) is None:
-            return ""
-    except (TypeError, ValueError):
-        pass
-    if isinstance(value, str):
-        text = value.strip()
-    else:
-        text = str(value).strip()
-    if text.lower() in ("none", "nan", "<na>"):
-        return ""
-    return text
 
 def inject_rtl_tab_for_data_editors():
     """عكس اتجاه زر Tab داخل جداول st.data_editor ليتحرك من اليمين إلى اليسار (RTL)."""
@@ -3613,8 +3350,8 @@ def inject_rtl_tab_for_data_editors():
                 }
             }
             // إزالة أي مستمع سابق لمنع التكرار عند تحديث Streamlit
-            if (parentWin.__bayyinahRtlTabHandler) {
-                parentWin.removeEventListener("keydown", parentWin.__bayyinahRtlTabHandler, true);
+            if (parentWin.__estidlalRtlTabHandler) {
+                parentWin.removeEventListener("keydown", parentWin.__estidlalRtlTabHandler, true);
             }
             function isInsideDataEditor(el) {
                 if (!el || typeof el.closest !== "function") return false;
@@ -3653,8 +3390,8 @@ def inject_rtl_tab_for_data_editors():
                     console.warn("RTL Tab override warning:", err);
                 }
             }
-            if (parentWin.__bayyinahCommitCellHandler) {
-                parentWin.removeEventListener("pointerdown", parentWin.__bayyinahCommitCellHandler, true);
+            if (parentWin.__estidlalCommitCellHandler) {
+                parentWin.removeEventListener("pointerdown", parentWin.__estidlalCommitCellHandler, true);
             }
             function commitOpenCellBeforeSubmit(e) {
                 try {
@@ -3675,9 +3412,9 @@ def inject_rtl_tab_for_data_editors():
                     }
                 } catch (err) {}
             }
-            parentWin.__bayyinahCommitCellHandler = commitOpenCellBeforeSubmit;
+            parentWin.__estidlalCommitCellHandler = commitOpenCellBeforeSubmit;
             parentWin.addEventListener("pointerdown", commitOpenCellBeforeSubmit, true);
-            parentWin.__bayyinahRtlTabHandler = rtlTabHandler;
+            parentWin.__estidlalRtlTabHandler = rtlTabHandler;
             parentWin.addEventListener("keydown", rtlTabHandler, true);
         })();
         </script>
@@ -6611,17 +6348,6 @@ def _load_remembered_sketch():
     if stored.startswith("data:image/"):
         st.session_state[SKETCH_DATA_URL_KEY] = stored
 
-def _clear_remembered_sketch():
-    for key in (SKETCH_DATA_URL_KEY, "_saved_asphalt_state", "saved_asphalt_state", "_last_sketch_commit_ts"):
-        st.session_state.pop(key, None)
-    try:
-        if SKETCH_URI_PATH.is_file():
-            SKETCH_URI_PATH.unlink()
-        adopted_png = SAVED_IMAGES_DIR / "adopted_sketch.png"
-        if adopted_png.is_file():
-            adopted_png.unlink()
-    except OSError:
-        pass
 
 def _remember_aerial_data_url(data_uri: str, map_state=None):
     image = str(data_uri or "").strip()
@@ -6873,11 +6599,11 @@ def perform_manual_save(show_toast: bool = True) -> bool:
         ok = save_current_work()
         if ok:
             try:
-                _save_bayyinah_state()
+                _save_estidlal_state()
             except Exception:
                 pass
             try:
-                import bayyinah_persistence as _bp
+                import estidlal_persistence as _bp
                 _bp.save_full_workspace(reason="manual_save")
             except Exception:
                 pass
@@ -6890,37 +6616,9 @@ def perform_manual_save(show_toast: bool = True) -> bool:
         st.error(f"تعذر إتمام الحفظ اليدوي: {error}")
         return False
 
-def clear_all_work():
-    capture_sidebar_before_reset()
-    for draft_candidate in (get_draft_file_path(for_write=True), get_draft_file_path()):
-        if os.path.exists(draft_candidate):
-            try:
-                os.remove(draft_candidate)
-            except OSError:
-                pass
-    try:
-        import bayyinah_persistence as _bp
-        _bp.clear_full_workspace()
-        st.session_state["_BAYYINAH_SKIP_AUTOSAVE_"] = True
-    except Exception:
-        pass
-    for key, default_val in DEFAULT_REPORT_STATE.items():
-        st.session_state[key] = default_val
-    st.session_state.law_selection_sig = ()
-    st.session_state.pop("tab3_content_fingerprint", None)
-    clear_permanent_form_data()
-    st.session_state["confirm_clear"] = False
-    reset_page1_payload()
-    st.session_state["_restore_perm_sidebar"] = True
-    _clear_remembered_aerial()
-    try:
-        _clear_remembered_sketch()
-    except Exception:
-        pass
-    st.session_state["_BAYYINAH_CLEAR_BROWSER_SKETCH_"] = True
 
 @st.cache_data(show_spinner=False)
-def _bayyinah_blue_styles_markup() -> str:
+def _estidlal_field_styles_markup() -> str:
     return """
     <style>
     div[data-baseweb="select"] > div,
@@ -7037,369 +6735,16 @@ def _bayyinah_blue_styles_markup() -> str:
 </style>
     """
 
-def inject_bayyinah_blue_styles():
-    st.markdown(_bayyinah_blue_styles_markup(), unsafe_allow_html=True)
+def inject_estidlal_field_styles():
+    st.markdown(_estidlal_field_styles_markup(), unsafe_allow_html=True)
 
-def render_direct_print_button(
-    full_report_html: str,
-    label: str = "🖨️ طباعة فورية A4",
-    btn_id: str = "top",
-    auto_print: bool = False,
-):
-    """زر طباعة فوري محصن بتشفير Base64 يمنع تسرب أي وسوم أو أكواد إلى الشاشة ويعمل في أي نسبة إنجاز (0% - 100%)."""
-    try:
-        sync_permanent_form_data(reason="before_print")
-        from estidlal_sections import _purge_deceased_statement_state
-        _purge_deceased_statement_state()
-    except Exception:
-        pass
-    raw_html = re.sub(r"@page\s*\{[^}]*\}", "", str(full_report_html or ""))
-    auto_print_addon = """
-    <style>
-        @page {
-            size: A4 portrait;
-            margin: 0mm !important;
-        }
-        @media print {
-            button, .no-print, .print-btn, .toolbar, .bayyinah-print-bar { display: none !important; }
-            html, body {
-                width: 210mm !important;
-                height: auto !important;
-                max-height: none !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                background: #ffffff !important;
-                display: block !important;
-                overflow: visible !important;
-                overflow-x: hidden !important;
-                -webkit-print-color-adjust: exact !important;
-                print-color-adjust: exact !important;
-            }
-            body > div:not(.bayyinah-print-bar),
-            .report-viewport, .report-sheet,
-            .report-wrapper, .print-container, .pages-wrapper, .preview-container {
-                margin: 0 !important;
-                padding: 0 !important;
-                gap: 0 !important;
-                border: none !important;
-                box-shadow: none !important;
-                background: transparent !important;
-                display: block !important;
-                height: auto !important;
-                max-height: none !important;
-                overflow: visible !important;
-                width: 210mm !important;
-            }
-            *, *::before, *::after { box-sizing: border-box !important; }
-            .a4-sheet, .page, .a4-page, .report-page {
-                width: 210mm !important;
-                max-width: 210mm !important;
-                min-width: 210mm !important;
-                height: 295mm !important;
-                min-height: 295mm !important;
-                max-height: 295mm !important;
-                margin: 0 !important;
-                padding: 7mm 11mm 6mm 11mm !important;
-                box-sizing: border-box !important;
-                overflow: hidden !important;
-                border: none !important;
-                box-shadow: none !important;
-                position: relative !important;
-                display: flex !important;
-                flex-direction: column !important;
-                justify-content: space-between !important;
-                page-break-after: always !important;
-                break-after: page !important;
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-                transform: none !important;
-                flex-shrink: 0 !important;
-            }
-            .a4-keep-together, .liability-section {
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-                width: 100% !important;
-                max-width: 100% !important;
-            }
-            .page-p2, .a4-sheet.page-p2 {
-                overflow: hidden !important;
-                height: 295mm !important;
-                max-height: 295mm !important;
-                min-height: 295mm !important;
-                padding: 7mm 11mm 6mm 11mm !important;
-            }
-            .page-p2 .a4-keep-together,
-            .page-p2 .liability-section,
-            .page-p2 .p2-section {
-                page-break-inside: auto !important;
-                break-inside: auto !important;
-            }
-            .page-p2 .header-box {
-                margin-bottom: 2mm !important;
-            }
-            .page-p2 .section-badge {
-                margin: 2px auto 1px auto !important;
-                padding: 2px 12px !important;
-                font-size: 11px !important;
-            }
-            .page-p2 .box-content,
-            .page-p2 .liability-box,
-            .page-p2 .results-box,
-            .page-p2 .how-happened-box {
-                font-size: 9.4px !important;
-                line-height: 1.28 !important;
-                padding: 4px 8px !important;
-                overflow: hidden !important;
-            }
-            .a4-sheet.page-p1, .page.page-p1 {
-                display: flex !important;
-                flex-direction: column !important;
-                justify-content: space-between !important;
-            }
-            .page-p1 .page-1-content,
-            .page-p1 .p1-body-flex {
-                flex: 1 1 auto !important;
-                display: flex !important;
-                flex-direction: column !important;
-                justify-content: space-evenly !important;
-                min-height: 0 !important;
-                overflow: hidden !important;
-            }
-            .page-p1.p1-expand-comfort table:not(.sign-table) th,
-            .page-p1.p1-expand-comfort table:not(.sign-table) td {
-                padding: 14px 8px !important;
-                line-height: 1.75 !important;
-                font-size: 13.75px !important;
-            }
-            .page-p1.p1-expand-comfort .section-badge {
-                padding: 7px 24px !important;
-                margin-bottom: 10px !important;
-                font-size: 13px !important;
-            }
-            .page-p1.p1-expand-mid table:not(.sign-table) th,
-            .page-p1.p1-expand-mid table:not(.sign-table) td {
-                padding: 9px 6px !important;
-                line-height: 1.5 !important;
-                font-size: 12.5px !important;
-            }
-            .page-p1.p1-expand-tight .page-1-content,
-            .page-p1.p1-expand-tight .p1-body-flex {
-                justify-content: flex-start !important;
-            }
-            .page-p1.p1-expand-tight table:not(.sign-table) th,
-            .page-p1.p1-expand-tight table:not(.sign-table) td {
-                padding: 5px 5px !important;
-                line-height: 1.35 !important;
-                font-size: 11px !important;
-            }
-            .section-badge {
-                page-break-after: avoid !important;
-                break-after: avoid !important;
-                margin: 6px auto 8px auto !important;
-            }
-            .section-badge + .section-badge,
-            .section-badge + .badge-sub { margin-top: 10px !important; }
-            .section-badge + * {
-                page-break-before: avoid !important;
-                break-before: avoid !important;
-            }
-            table:not(.sign-table), .table-scroll table:not(.sign-table) {
-                table-layout: fixed !important;
-                width: 100% !important;
-                max-width: 100% !important;
-            }
-            th, td {
-                white-space: normal !important;
-                overflow-wrap: anywhere !important;
-                word-break: break-word !important;
-            }
-            .official-page-footer, .header-Title, .header-box {
-                width: 100% !important;
-                max-width: 100% !important;
-                box-sizing: border-box !important;
-            }
-            .official-page-footer, .official-footer, .page-footer, .footer {
-                position: relative !important;
-                bottom: auto !important;
-                left: auto !important;
-                right: auto !important;
-                width: 100% !important;
-                margin-top: auto !important;
-                padding-top: 5mm !important;
-                flex-shrink: 0 !important;
-            }
-            .a4-sheet:last-of-type, .page:last-of-type, .a4-page:last-of-type, .report-page:last-of-type {
-                page-break-after: auto !important;
-                break-after: auto !important;
-            }
-            .a4-sheet table:not(.sign-table), .page table:not(.sign-table), .report-page table:not(.sign-table), .a4-page table:not(.sign-table),
-            .box-content {
-                margin-bottom: 6px !important;
-            }
-            table.sign-table {
-                display: table !important;
-                table-layout: fixed !important;
-                width: 100% !important;
-                max-width: 100% !important;
-                min-width: 100% !important;
-                border-collapse: collapse !important;
-                border-spacing: 0 !important;
-                border: 1px solid #000 !important;
-                box-shadow: none !important;
-                outline: none !important;
-                margin: 8px 0 0 0 !important;
-                padding: 0 !important;
-                direction: rtl !important;
-            }
-            table.sign-table col { width: 50% !important; }
-            table.sign-table thead, table.sign-table tbody { display: table-row-group !important; }
-            table.sign-table tr { display: table-row !important; }
-            table.sign-table th, table.sign-table td {
-                display: table-cell !important;
-                width: 50% !important;
-                padding: 8px 6px !important;
-                border: 1px solid #000 !important;
-                vertical-align: top !important;
-                text-align: center !important;
-                float: none !important;
-            }
-            table.sign-table th[colspan] { width: auto !important; }
-        }
-        .bayyinah-print-bar {
-            position: sticky; top: 0; z-index: 9999;
-            background: #071528; color: #f8fafc; padding: 10px 20px;
-            display: flex; justify-content: space-between; align-items: center;
-            font-family: Tahoma, Arial, sans-serif; direction: rtl;
-            border-bottom: 2px solid #38bdf8;
-        }
-        .bayyinah-print-bar button {
-            background: #38bdf8; color: #031527; border: none;
-            border-radius: 8px; padding: 7px 18px; font-weight: 900;
-            font-size: 14px; cursor: pointer; margin-left: 8px;
-        }
-    
-</style>
-    <script>
-        function bayyinahReadyThenPrint() {{
-            var runBalance = (typeof autoBalanceReportPages === "function")
-                ? function () {{ try {{ autoBalanceReportPages(); }} catch (eBal) {{}} }}
-                : function () {{}};
-            var fontsReady = (document.fonts && document.fonts.ready)
-                ? document.fonts.ready.catch(function () {{}})
-                : Promise.resolve();
-            var imgs = Array.prototype.slice.call(document.images || []).filter(function(im) {{
-                return im.getAttribute("src") && im.getAttribute("src").trim() !== "";
-            }});
-            var waitImgs = Promise.all(imgs.map(function(im) {{
-                if (im.complete) return Promise.resolve();
-                return new Promise(function(res) {{ im.onload = res; im.onerror = res; }});
-            }}));
-            Promise.race([
-                Promise.all([fontsReady, waitImgs]),
-                new Promise(function(r) {{ setTimeout(r, 1200); }})
-            ]).then(function() {{
-                runBalance();
-                setTimeout(function() {{
-                    runBalance();
-                    window.focus();
-                    window.print();
-                }}, 220);
-            }});
-        }}
-        window.addEventListener("load", bayyinahReadyThenPrint);
-    </script>
-    """
-    top_bar_ui = """
-    <div class="bayyinah-print-bar no-print">
-        <span>معاينة الطباعة الرسمية لمنظومة استدلال (مقاس A4 معتمد)</span>
-        <div>
-            <button onclick="(function(){if(typeof autoBalanceReportPages==='function'){try{autoBalanceReportPages();}catch(e){}}var fr=(document.fonts&&document.fonts.ready)?document.fonts.ready.catch(function(){}):Promise.resolve();fr.then(function(){if(typeof autoBalanceReportPages==='function'){try{autoBalanceReportPages();}catch(e2){}}window.print();});})()">🖨️ طباعة / حفظ كـ PDF</button>
-            <button onclick="window.close()" style="background:#ef4444;color:#fff;">✖ إغلاق</button>
-        </div>
-    </div>
-    """
-    if "<body" in raw_html:
-        body_open_end = raw_html.find(">", raw_html.find("<body"))
-        printable_html = raw_html[: body_open_end + 1] + top_bar_ui + raw_html[body_open_end + 1 :]
-    else:
-        printable_html = top_bar_ui + raw_html
-    if "</body>" in printable_html:
-        printable_html = printable_html.replace("</body>", auto_print_addon + "</body>", 1)
-    else:
-        printable_html = printable_html + auto_print_addon
-    b64_payload = base64.b64encode(printable_html.encode("utf-8")).decode("ascii")
-    components.html(
-        f"""
-        <!DOCTYPE html>
-        <html dir="rtl" lang="ar">
-        <head>
-        <meta charset="utf-8"/>
-        <style>
-            * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }}
-            html, body {{ background: transparent !important; overflow: hidden !important; width: 100%; height: 44px; }}
-            .instant-print-btn {{
-                width: 100%;
-                height: 42px;
-                background: linear-gradient(135deg, #38bdf8 0%, #00e5ff 100%);
-                color: #031527 !important;
-                border: 1.5px solid #bae6fd;
-                border-radius: 10px;
-                font-size: 14px;
-                font-weight: 900;
-                cursor: pointer;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 6px;
-                white-space: nowrap;
-                box-shadow: 0 4px 14px rgba(0, 229, 255, 0.28);
-                transition: 0.15s ease;
-            }}
-            .instant-print-btn:hover {{ filter: brightness(1.07); }}
-        
-</style>
-        </head>
-        <body>
-            <button type="button" class="instant-print-btn" id="pBtn_{btn_id}" onclick="openAndPrintA4()">
-                {label}
-            </button>
-            <script>
-            const B64_REPORT = "{b64_payload}";
-            function openAndPrintA4() {{
-                const binStr = atob(B64_REPORT);
-                const bytes = new Uint8Array(binStr.length);
-                for (let i = 0; i < binStr.length; i++) {{
-                    bytes[i] = binStr.charCodeAt(i);
-                }}
-                const blob = new Blob([bytes], {{ type: "text/html;charset=utf-8" }});
-                const blobUrl = URL.createObjectURL(blob);
-                const printWin = window.open(blobUrl, "_blank");
-                if (!printWin) {{
-                    let f = document.getElementById("fallback_print_iframe");
-                    if (f) f.remove();
-                    f = document.createElement("iframe");
-                    f.id = "fallback_print_iframe";
-                    f.style.cssText = "position:fixed;left:-9999px;top:0;width:210mm;height:295mm;border:0;";
-                    f.src = blobUrl;
-                    document.body.appendChild(f);
-                }}
-            }}
-            if ({1 if auto_print else 0}) {{
-                setTimeout(openAndPrintA4, 80);
-            }}
-            </script>
-        </body>
-        </html>
-        """,
-        height=44,
-    )
 
 
 @st.cache_data(show_spinner=False)
 def _command_bar_css() -> str:
     return """
         <style>
-        .bayyinah-cmd-bar {
+        .estidlal-cmd-bar {
             background: linear-gradient(135deg, rgba(6, 18, 36, 0.96) 0%, rgba(12, 34, 62, 0.96) 100%);
             border: 1px solid rgba(56, 189, 248, 0.4);
             border-radius: 13px;
@@ -7411,12 +6756,12 @@ def _command_bar_css() -> str:
             direction: rtl;
             box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
         }
-        .bayyinah-cmd-title {
+        .estidlal-cmd-title {
             display: flex;
             align-items: center;
             gap: 10px;
         }
-        .bayyinah-status-pill {
+        .estidlal-status-pill {
             font-size: 11.5px;
             font-weight: 700;
             color: #34d399;
@@ -7452,7 +6797,7 @@ def render_compact_command_header(on_save_callback=None, on_reset_callback=None,
                 </div>
             </div>
             <div class="estidlal-unified-meta">
-                <span class="bayyinah-status-pill">● {html.escape(acc_badge)} · آخر حفظ: {saved_at}</span>
+                <span class="estidlal-status-pill">● {html.escape(acc_badge)} · آخر حفظ: {saved_at}</span>
             </div>
         </div>
         """,
@@ -7471,64 +6816,12 @@ def render_compact_command_header(on_save_callback=None, on_reset_callback=None,
             st.rerun()
     with col_new:
         if st.button("➕ فتح ملف جديد", key="_top_cmd_reset", width="stretch"):
-            _clear_bayyinah_saved_state()
+            _clear_estidlal_saved_state()
             if callable(on_reset_callback):
                 on_reset_callback()
                 st.rerun()
 
-def inject_tab_completion_badges(tab_done_flags: list):
-    """إضافة علامة ✓ خضراء للتبويبات المكتملة مع الحفاظ الكامل على استقرار التبويب المفتوح."""
-    flags_json = json.dumps([bool(item) for item in tab_done_flags])
-    components.html(
-        f"""
-        <script>
-        (function() {{
-            const flags = {flags_json};
-            const parentDoc = window.parent && window.parent.document;
-            if (!parentDoc) return;
-            if (window.frameElement) {{
-                const wrap = window.frameElement.closest('[data-testid="stElementContainer"], .element-container');
-                if (wrap) wrap.style.cssText = "height:0!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;";
-            }}
-            const tabs = parentDoc.querySelectorAll('[data-baseweb="tab"]');
-            tabs.forEach((tabEl, idx) => {{
-                const oldBadge = tabEl.querySelector('.bayyinah-tab-check');
-                if (oldBadge) oldBadge.remove();
-                if (flags[idx]) {{
-                    const badge = parentDoc.createElement('span');
-                    badge.className = 'bayyinah-tab-check';
-                    badge.textContent = ' ✓';
-                    badge.style.cssText = 'color:#34d399;font-weight:900;margin-right:5px;font-size:14px;';
-                    tabEl.appendChild(badge);
-                }}
-            }});
-        }})();
-        </script>
-        """,
-        height=0,
-        width=0,
-    )
 
-def _report_tab_done_flags():
-    def _filled(key):
-        return bool(str(st.session_state.get(key) or "").strip())
-    party_rows = st.session_state.get("parties") or []
-    has_party_name = any(
-        isinstance(row, dict) and str(row.get("الاسم") or "").strip()
-        for row in party_rows
-    )
-    done_tab1 = (
-        bool(str(_read_core_accident_value("p1_acc_number") or "").strip())
-        or _filled("hijri_date")
-        or bool(str(_read_core_accident_value("p1_acc_location") or "").strip())
-        or has_party_name
-    )
-    done_analysis = _filled("accident_results") or _filled("technical_description") or bool(st.session_state.get("selected_articles"))
-    done_actions = _filled(SAVED_PROCEDURES_TEXT) or _filled("actions_taken_editor")
-    done_sketch = str(st.session_state.get("sketch_data_url") or "").startswith("data:image/")
-    done_print = bool(st.session_state.get("gallery_photos"))
-    done_analysis_actions = done_analysis or done_actions
-    return [done_tab1, done_sketch, done_analysis_actions, done_print]
 
 def _sync_sketch_legend_from_asphalt_items(state, key_prefix: str = "legend_key_") -> None:
     """أضف مدلولات الحشائش / أثر الفرامل المستقل / أثر الدماء تلقائياً عند استخدامها في الكروكي."""
@@ -7940,27 +7233,8 @@ def _analysis_base_url(api_key):
         return "https://api.openai.com/v1"
     return "https://api.groq.com/openai/v1"
 
-def _sections_from_model_text(text):
-    raw = str(text or "")
-    if HOW_SECTION not in raw or RESULTS_SECTION not in raw:
-        return "", ""
-    how_text = raw.split(HOW_SECTION, 1)[1].split(RESULTS_SECTION, 1)[0].strip()
-    results_text = raw.split(RESULTS_SECTION, 1)[1].strip()
-    return how_text, results_text
 
-def _optional_cv2():
-    try:
-        import cv2
-    except Exception:
-        return None
-    return cv2
 
-def _redact_secret(message, *secrets):
-    text = str(message or "")
-    for secret in secrets:
-        if secret:
-            text = text.replace(secret, "•••")
-    return text
 
 def _upload_token(uploaded):
     if uploaded is None:
@@ -7983,210 +7257,14 @@ def _bulk_uploads():
         return [item for item in bulk if item is not None]
     return [bulk]
 
-def _effective_clip_file(index, bulk):
-    per_clip = st.session_state.get(f"clip_file_{index}")
-    if per_clip is not None:
-        return per_clip
-    if index < len(bulk):
-        return bulk[index]
-    return None
 
-def _clip_prompt_line(index, clip):
-    findings = "، ".join(clip["findings"]) if clip["findings"] else "لا توجد مشاهدات مدونة"
-    return (
-        f"المقطع {index + 1}: المصدر {clip['source']}، الوضوح {clip['clarity']}، "
-        f"وقت اللقطة {clip['timestamp'] or 'غير محدد'}، المشاهدات المدونة: {findings}، "
-        f"ملاحظات الباحث: {clip['notes'] or 'لا يوجد'}."
-    )
 
-def _analysis_prompt(clips, watched):
-    if watched:
-        intro = [
-            "أنت خبير معاينة حوادث مرورية. اعتمد على اللقطات المرفقة والبيانات المكتوبة فقط.",
-            "لا تخترع وقائع غير ظاهرة في اللقطات أو غير مكتوبة أدناه.",
-        ]
-    else:
-        intro = [
-            "لم تُرسل إليك لقطات، ولا تملك مشاهدة للمقطع.",
-            "لا تخترع حركة مركبات أو ألواناً أو وقائع مرئية لم تُذكر كتابةً أدناه.",
-            "إن نقصت البيانات المكتوبة فقل صراحة إن التفاصيل المرئية غير متاحة لأن التحليل نصي بلا مشاهدة.",
-        ]
-    return "\n".join(intro + [
-        "أجب بهذا الشكل الحرفي دون مقدمات:",
-        HOW_SECTION,
-        "فقرة كيفية وقوع الحادث",
-        RESULTS_SECTION,
-        "نتائج الحادث نقاطاً مرقمة",
-        "لا تذكر مفاتيح API.",
-        "البيانات المكتوبة:",
-        *[_clip_prompt_line(index, clip) for index, clip in enumerate(clips)],
-    ])
 
-def _extract_clip_frames(uploads):
-    cv2 = _optional_cv2()
-    if cv2 is None:
-        return []
-    frames = []
-    for _index, _clip, uploaded in uploads:
-        suffix = Path(getattr(uploaded, "name", "") or "").suffix.lower()
-        if suffix not in {".mp4", ".mov", ".avi", ".mkv"}:
-            suffix = ".mp4"
-        temp_path = ""
-        try:
-            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as handle:
-                handle.write(uploaded.getvalue())
-                temp_path = handle.name
-            capture = cv2.VideoCapture(temp_path)
-            total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-            if total > 1:
-                positions = [max(0, int(total * 0.35)), max(0, int(total * 0.7))]
-            else:
-                positions = [0]
-            taken = 0
-            for position in positions:
-                if taken >= 2:
-                    break
-                capture.set(cv2.CAP_PROP_POS_FRAMES, position)
-                ok, frame = capture.read()
-                if not ok or frame is None:
-                    continue
-                height, width = frame.shape[:2]
-                if width != 720 and width > 0:
-                    scaled_height = max(1, int(height * (720 / width)))
-                    frame = cv2.resize(frame, (720, scaled_height))
-                encoded, buffer = cv2.imencode(
-                    ".jpg",
-                    frame,
-                    [int(cv2.IMWRITE_JPEG_QUALITY), 75],
-                )
-                if encoded:
-                    frames.append(base64.b64encode(buffer.tobytes()).decode("ascii"))
-                    taken += 1
-            capture.release()
-        except Exception:
-            continue
-        finally:
-            if temp_path:
-                try:
-                    os.remove(temp_path)
-                except OSError:
-                    pass
-    return frames
 
-def _chat_completion(base_url, api_key, model_name, content):
-    import requests
-    response = requests.post(
-        f"{base_url}/chat/completions",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": model_name,
-            "temperature": 0.1,
-            "messages": [{"role": "user", "content": content}],
-        },
-        timeout=90,
-    )
-    response.raise_for_status()
-    payload = response.json()
-    return payload["choices"][0]["message"]["content"]
 
-def _available_model_names(base_url, api_key):
-    import requests
-    try:
-        response = requests.get(
-            f"{base_url}/models",
-            headers={"Authorization": f"Bearer {api_key}"},
-            timeout=30,
-        )
-        response.raise_for_status()
-        payload = response.json()
-    except Exception:
-        return []
-    names = []
-    data = payload.get("data") if isinstance(payload, dict) else None
-    if not isinstance(data, list):
-        return []
-    for item in data:
-        model_id = str(item.get("id") or "").strip() if isinstance(item, dict) else ""
-        lowered = model_id.lower()
-        if not model_id or any(word in lowered for word in ("whisper", "guard", "tts")):
-            continue
-        names.append(model_id)
-    return names
 
-def _message_content(prompt, frames):
-    if not frames:
-        return prompt
-    content = [{"type": "text", "text": prompt}]
-    for encoded in frames:
-        content.append({
-            "type": "image_url",
-            "image_url": {"url": f"data:image/jpeg;base64,{encoded}"},
-        })
-    return content
 
-def _apply_section_analysis(how_text, results_text):
-    if not how_text and not results_text:
-        return False
-    _ensure_tab3_locked_text_defaults()
-    if how_text and not _tab3_text_is_manual("technical_description"):
-        merged = _upsert_marked_block(_read_tab3_saved_text("technical_description"), how_text)
-        _write_tab3_saved_text("technical_description", merged, mark_manual=False)
-        _bump_tab3_text_rev("technical_description")
-    if results_text and not _tab3_text_is_manual("accident_results"):
-        merged = _upsert_marked_block(_read_tab3_saved_text("accident_results"), results_text)
-        _write_tab3_saved_text("accident_results", merged, mark_manual=False)
-        _bump_tab3_text_rev("accident_results")
-    st.session_state.video_injected_text = how_text or results_text
-    return True
 
-def analyze_video_evidence():
-    api_key = get_active_analysis_key()
-    clips = _active_video_clips()
-    bulk = _bulk_uploads()
-    uploads = []
-    for index, clip in enumerate(clips):
-        media = _effective_clip_file(index, bulk)
-        if media is not None:
-            uploads.append((index, clip, media))
-    has_notes = any(clip["notes"] or clip["findings"] for clip in clips)
-    if not uploads and not has_notes:
-        st.warning("أرفق مقطعاً أو دوّن مشاهدات الباحث قبل التحليل.")
-        return False
-    if not api_key:
-        st.error("لا يوجد مفتاح تحليل في حقل القائمة أو في الأسرار.")
-        return False
-    frames = _extract_clip_frames(uploads) if uploads else []
-    base_url = _analysis_base_url(api_key)
-    text_models = list(TEXT_MODEL_NAMES)
-    for model_name in _available_model_names(base_url, api_key):
-        if model_name not in text_models:
-            text_models.append(model_name)
-    attempts = []
-    if frames:
-        attempts.extend((model_name, True) for model_name in VISION_MODEL_NAMES)
-    attempts.extend((model_name, False) for model_name in text_models)
-    last_error = None
-    for model_name, use_frames in attempts:
-        try:
-            content = _message_content(
-                _analysis_prompt(clips, watched=bool(use_frames and frames)),
-                frames if use_frames else [],
-            )
-            raw = _chat_completion(base_url, api_key, model_name, content)
-            how_text, results_text = _sections_from_model_text(raw)
-            if not _apply_section_analysis(how_text, results_text):
-                last_error = RuntimeError(f"{model_name} بلا قسمين قابلين للإدراج")
-                continue
-            st.session_state.video_analysis_backend = "vision" if use_frames else "text"
-            st.toast("تم إدراج ناتج التحليل في حقلي الكيفية والنتائج", icon="🎥")
-            return True
-        except Exception as error:
-            last_error = error
-    st.error(f"تعذر التحليل: {_redact_secret(last_error, api_key)}")
-    return False
 
 def render_video_evidence_engine():
     with st.container(key="video-evidence"):
@@ -8553,12 +7631,12 @@ def _reset_new_accident():
             except OSError:
                 pass
     try:
-        import bayyinah_persistence as _bp
+        import estidlal_persistence as _bp
         _bp.clear_full_workspace()
     except Exception:
         pass
     try:
-        _clear_bayyinah_saved_state()
+        _clear_estidlal_saved_state()
     except Exception:
         pass
     for key in list(st.session_state.keys()):
@@ -8616,39 +7694,8 @@ def _absorb_groq_env():
             os.environ["GROQ_API_KEY"] = value
             return
 
-def _arabic_font(size):
-    for path in ARABIC_FONT_CANDIDATES:
-        if os.path.isfile(path):
-            try:
-                return ImageFont.truetype(path, size)
-            except OSError:
-                continue
-    return ImageFont.load_default()
 
-@st.cache_data(show_spinner=False)
-def get_base64_image(image_filename):
-    name = Path(str(image_filename or "")).name
-    if not name:
-        return ""
-    root = Path(__file__).resolve().parent
-    path = next((item for item in (root / name, root / "assets" / name) if item.is_file()), None)
-    if path is None:
-        return ""
-    mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}.get(path.suffix.lower(), "")
-    if not mime:
-        return ""
-    try:
-        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
-    except OSError:
-        return ""
-    return f"data:{mime};base64,{encoded}"
 
-def _signature_data_url(*names):
-    for name in names:
-        found = get_base64_image(name)
-        if found:
-            return found
-    return ""
 
 def _is_liability_preamble_line(raw: str) -> bool:
     """ديباجة الصندوق أو أسطر تمهيدية لا تُدرج كبنود أ/ب/ج."""
@@ -8952,26 +7999,8 @@ def _accident_involves_pedestrians() -> bool:
     return False
 
 
-def _weather_is_hazardous_for_speed() -> bool:
-    """أذكر الضباب/المطر/العواصف الرملية فقط إن كانت حالة الطقس المدخلة كذلك فعلاً."""
-    w = str(
-        st.session_state.get("p1_acc_weather_choice")
-        or st.session_state.get("p1_acc_weather")
-        or ""
-    ).strip()
-    return any(x in w for x in ("ضباب", "مطر", "أمطار", "غبار", "عاصف", "عواصف", "رمال", "رملية"))
 
 
-def _parse_violation_table_from_label(label: str) -> tuple[str, str]:
-    """استخرج (رقم الفقرة، رقم الجدول) من تسمية المادة إن وُجدت."""
-    text = str(label or "")
-    m = re.search(r"الفقرة\s*\(?\s*(\d+)\s*\)?\s*من\s*جدول(?:\s+المخالفات)?(?:\s+رقم)?\s*\(?\s*(\d+)\s*\)?", text)
-    if m:
-        return m.group(1), m.group(2)
-    m2 = re.search(r"جدول(?:\s+المخالفات)?(?:\s+رقم)?\s*\(?\s*(\d+)\s*\)?", text)
-    if m2:
-        return "", m2.group(1)
-    return "", ""
 
 
 def _literal_statute_line_for_article(art: dict) -> str:
@@ -9033,9 +8062,6 @@ def _literal_conviction_texts(selected_ids=None) -> list[str]:
     return out
 
 
-def _compact_conviction_texts(selected_ids=None) -> list[str]:
-    """توافق خلفي: يُرجع النصوص الحرفية دون اختصار أو مواد غير مختارة."""
-    return _literal_conviction_texts(selected_ids)
 
 
 def _is_bare_statute_cite_line(text: str) -> bool:
@@ -9195,8 +8221,6 @@ def _append_sanitized_line(out: list, seen: set, ln: str) -> None:
     out.append(ln)
 
 
-def _reason_lines_from_text(reasons_text: str) -> list[str]:
-    return sanitize_liability_reason_lines(reasons_text)
 
 
 def sanitize_and_store_liability_reasons(field_id: str) -> str:
@@ -9657,250 +8681,16 @@ def resolve_liability_ratios_from_session(*, update_widget_state: bool = True):
     st.session_state["p2_title"] = p2_title
     return p1_title, int(p1_ratio), p1_reasons, p2_title, int(p2_ratio), p2_reasons
 
-def build_liability_html_from_session(*, update_widget_state: bool = True) -> str:
-    try:
-        sync_liability_reasons_to_selected_articles(st.session_state.get("selected_articles") or [])
-    except Exception:
-        pass
-    try:
-        _sync_expired_license_reasons()
-    except Exception:
-        pass
-    try:
-        _sync_speed_violation_reasons()
-    except Exception:
-        pass
-    try:
-        _sync_insurance_8c_reasons()
-    except Exception:
-        pass
-    p1_title, p1_ratio, p1_reasons, p2_title, p2_ratio, p2_reasons = resolve_liability_ratios_from_session(
-        update_widget_state=update_widget_state,
-    )
-    html_out = build_liability_section_html(
-        p1_title=p1_title,
-        p1_ratio=p1_ratio,
-        p1_reasons=p1_reasons,
-        p2_title=p2_title,
-        p2_ratio=p2_ratio,
-        p2_reasons=p2_reasons,
-    )
-    html_out = _refresh_saved_opinion_text(html_out)
-    return html_out
-
-def _tab3_print_text(field_id: str, shadow_key: str) -> str:
-    """نص الطباعة: المسح الصريح يبقى فارغاً، والقفل اليدوي يُطبع كما حُفظ، والفراغ الأولي لا يُعتمد."""
-    if _tab3_text_is_cleared(field_id):
-        return ""
-    _lock_key, _cleared_key, text_key = _tab3_guard_keys(field_id)
-    if _tab3_text_is_locked(field_id):
-        return str(
-            st.session_state.get(text_key)
-            or st.session_state.get(shadow_key)
-            or _read_tab3_saved_text(field_id)
-            or ""
-        )
-    saved = str(_read_tab3_saved_text(field_id) or "")
-    if saved.strip():
-        return saved
-    shadow = str(st.session_state.get(shadow_key) or "")
-    if shadow.strip():
-        return shadow
-    return str(get_form_value(field_id, "") or "")
 
 
-def _accident_results_for_print() -> str:
-    """إن كانت النتائج فارغة ولم تُمسح عمداً، ولّدها من الأطراف والمركبات قبل الطباعة."""
-    if _tab3_text_is_cleared("accident_results"):
-        return ""
-    if _tab3_text_is_locked("accident_results"):
-        return str(
-            st.session_state.get("_persisted_results_text")
-            or _read_tab3_saved_text("accident_results")
-            or ""
-        )
-    current = _strip_results_lead_in(_read_tab3_saved_text("accident_results"))
-    if str(current or "").strip():
-        return current
-    generated = _strip_results_lead_in(build_accident_results_text())
-    if generated:
-        _write_tab3_saved_text("accident_results", generated, mark_manual=False)
-    return generated
 
 
-def load_a4_report_fields_from_session(*, update_widget_state: bool = False) -> dict:
-    """تهيئة كل حقول تقرير A4 من session مع fallback لظل _PERMANENT_FORM_DATA_.
 
-    افتراضياً update_widget_state=False لأن البناء يحدث بعد رسم حقول الأطراف/المسؤولية.
-    لا يُعاد حقن مفاتيح الودجات هنا — get_form_value يقرأ من الظل مباشرة.
-    """
-    # لا تستدعِ reinject_permanent_form_data هنا: قد يكتب مفاتيح ودجات بعد إنشائها.
-    # التصنيف والحقوق ونص الإجراءات تُقرأ من مفاتيح الظل الدائمة أولاً.
-    accident_nature = str(
-        st.session_state.get(PERSISTED_ACCIDENT_CLASSIFICATION)
-        or get_form_value("accident_nature")
-        or get_form_value("acc_nature_sel")
-        or get_form_value("acc_nature_custom")
-        or ""
-    )
-    if accident_nature == "تحديد تصنيف مخصص":
-        accident_nature = str(get_form_value("acc_nature_custom") or st.session_state.get(PERSISTED_ACCIDENT_CLASSIFICATION) or "")
-    rights_status = str(
-        st.session_state.get(PERSISTED_RIGHTS_STATUS)
-        or get_form_value("rights_status")
-        or get_form_value("rights_sel")
-        or get_form_value("rights_custom")
-        or ""
-    )
-    if rights_status == RIGHTS_CUSTOM_OPTION:
-        rights_status = str(get_form_value("rights_custom") or st.session_state.get(PERSISTED_RIGHTS_STATUS) or "")
-    persisted_actions = st.session_state.get(PERSISTED_ACTIONS_FINAL_TEXT)
-    if st.session_state.get(PERSISTED_ACTIONS_LOCKED) and persisted_actions is not None:
-        actions_raw = str(persisted_actions)
-        st.session_state[ACTIONS_FINAL_TEXT] = actions_raw
-        st.session_state[SAVED_PROCEDURES_TEXT] = actions_raw
-    else:
-        try:
-            _sync_actions_widget_into_final(lock_if_changed=True)
-        except Exception:
-            pass
-        actions_raw = str(
-            persisted_actions
-            or get_form_value(ACTIONS_FINAL_TEXT)
-            or get_form_value(SAVED_PROCEDURES_TEXT)
-            or get_form_value(ACTIONS_TEXTAREA_WIDGET)
-            or get_form_value("actions_taken_editor")
-            or ""
-        )
-    final_actions_html = build_final_actions_html(actions_raw)
-    fields = {
-        "acc_num": _read_core_accident_value("p1_acc_number"),
-        "acc_date": st.session_state.get("hijri_date") or st.session_state.get("p1_acc_date", ""),
-        "acc_time": st.session_state.get("p1_acc_time", ""),
-        "acc_loc": _read_core_accident_value("p1_acc_location"),
-        "acc_type": st.session_state.get("p1_acc_type_choice") or st.session_state.get("p1_acc_type", ""),
-        "acc_injuries": st.session_state.get("p1_acc_injuries", 0),
-        "acc_deaths": st.session_state.get("p1_acc_deaths", 0),
-        "acc_weather": st.session_state.get("p1_acc_weather_choice") or st.session_state.get("p1_acc_weather", ""),
-        "acc_cause": _read_core_accident_value("p1_acc_cause"),
-        "acc_results": _accident_results_for_print(),
-        "acc_how": _tab3_print_text("technical_description", PERSISTED_TECHNICAL_DESCRIPTION),
-        "accident_nature": accident_nature,
-        "accident_nature_val": accident_nature,
-        "rights_status": rights_status,
-        "rights_status_val": rights_status,
-        "participating_agency": get_form_value("criminal_participating_agency", ""),
-        "escaped_vehicles": get_form_value("criminal_escaped_vehicles", ""),
-        "shots_fired": get_form_value("criminal_shots_fired", ""),
-        "contraband_found": get_form_value("criminal_contraband_found", ""),
-        "road_name_sign": st.session_state.get("sketch_road_name", ""),
-        "legend_keys": [str(st.session_state.get(f"legend_key_{index}") or "") for index in range(1, 11)],
-        "final_actions_html": final_actions_html or str(get_form_value("final_actions_html") or ""),
-        "parties_df": pd.DataFrame(st.session_state.get("parties") or []),
-        "vehicles_df": pd.DataFrame(
-            _filter_report_vehicle_records(
-                st.session_state.get("parties") or [],
-                st.session_state.get("vehicles") or [],
-            )
-        ),
-        "liability_html": build_liability_html_from_session(update_widget_state=update_widget_state)
-        or get_form_value(SAVED_OPINION_TEXT)
-        or get_form_value("liability_html")
-        or "",
-    }
-    # مزامنة قيم مشتقة غير مرتبطة بودجات (ليست مفاتيح text_input/selectbox)
-    st.session_state["accident_nature"] = accident_nature
-    st.session_state["rights_status"] = rights_status
-    return fields
 
-def _signature_box(sig_base64):
-    image_html = ""
-    if str(sig_base64 or "").startswith("data:image/"):
-        image_html = (
-            f'<img src="{sig_base64}" style="max-height: 42px; width: auto; display: block; margin: 1px auto;" '
-            "onerror=\"this.style.display='none'\">"
-        )
-    return (
-        '<div style="margin: 0; padding: 0; line-height: 1.15;">'
-        '<span style="font-weight: bold;">التوقيع:</span><br>'
-        f"{image_html}"
-        '<div style="border-bottom: 1px solid #111; height: 12px; margin: 1px 8px 0;"></div>'
-        "</div>"
-    )
 
-def _parse_model_json(text):
-    cleaned = (text or "").strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.split("\n", 1)[-1]
-        cleaned = cleaned.rsplit("```", 1)[0]
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start >= 0 and end > start:
-        cleaned = cleaned[start:end + 1]
-    data = json.loads(cleaned)
-    if not isinstance(data, dict):
-        raise ValueError("not an object")
-    return data
 
-def _groq_vision(api_key, image_paths):
-    import urllib.request
-    prompt = (
-        "أنت خبير تحقيق حوادث مرورية في الأمن العام السعودي. "
-        "حلّل صور الحادث وأعد JSON فقط دون شرح. "
-        "scenario يجب أن تكون واحدة من هذه القيم حرفياً: "
-        "تجاوز واصطدام أمامي بزاوية | استدارة يوتيرن واصطدام جانبي | تصادم خلفي | تصادم تقاطع | "
-        "انحراف واصطدام بجسم ثابت | انقلاب | دهس. "
-        "road_type واحد من: مزدوج بجزيرة وسطية | مفرد مسارين | تقاطع | جبلي. "
-        "lane_direction: يمين أو يسار لمسار الطرف الأول. "
-        "vehicle1_type و vehicle1_color و vehicle2_type و vehicle2_color والألوان بصيغة #hex. "
-        "collision_angle رقم من 20 إلى 70، و skid_length رقم من 40 إلى 220. "
-        "how_it_happened صياغة عربية رسمية لكيفية الوقوع. "
-        "keys أربع عبارات عربية لمفاتيح الكروكي. "
-        "date_text و coordinates_text هما نص ختم الكاميرا أسفل الصورة (التاريخ والإحداثيات)، "
-        "و camera_timestamp النص الكامل لذلك الختم، واتركها فارغة إن لم تُقرأ."
-    )
-    parts = [{"type": "text", "text": prompt}]
-    for path in image_paths:
-        image = Image.open(path)
-        image.thumbnail((1280, 1280))
-        buffer = io.BytesIO()
-        image.convert("RGB").save(buffer, format="JPEG", quality=85)
-        encoded = base64.b64encode(buffer.getvalue()).decode()
-        parts.append({
-            "type": "image_url",
-            "image_url": {"url": f"data:image/jpeg;base64,{encoded}"},
-        })
-    last_error = None
-    for model in GROQ_VISION_MODELS:
-        payload = json.dumps({
-            "model": model,
-            "temperature": 0.2,
-            "messages": [{"role": "user", "content": parts}],
-        }).encode()
-        request = urllib.request.Request(
-            "https://api.groq.com/openai/v1/chat/completions",
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {api_key}",
-            },
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=90) as response:
-                body = json.loads(response.read().decode())
-            content = body["choices"][0]["message"]["content"]
-            return _parse_model_json(content)
-        except Exception:
-            last_error = "vision"
-            continue
-    raise RuntimeError(last_error or "vision")
 
-def _lerp(a, b, t):
-    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
 
-def _badge(draw, xy, number, font):
-    draw.ellipse([xy[0], xy[1], xy[0] + 30, xy[1] + 30], fill="white", outline="#9b2226", width=3)
-    draw.text((xy[0] + 9, xy[1] + 4), str(number), fill="#9b2226", font=font)
 
 SKETCH_SCENARIOS = (
     "تجاوز واصطدام أمامي بزاوية",
@@ -9944,409 +8734,38 @@ def _match_scenario(value):
             return name
     return None
 
-def _paint(color, fallback):
-    text = str(color or "").strip()
-    if text.startswith("#") and len(text) in (4, 7):
-        return text
-    return _COLOR_NAMES.get(text, fallback)
 
-def _text_fill(color):
-    raw = str(color or "").lstrip("#")
-    if len(raw) == 3:
-        raw = "".join(ch * 2 for ch in raw)
-    try:
-        red, green, blue = int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16)
-    except (ValueError, IndexError):
-        return "white"
-    return "#111111" if (red * 0.3 + green * 0.59 + blue * 0.11) > 165 else "white"
 
-def _lane_is_left(lane_direction):
-    text = str(lane_direction or "")
-    return "يسر" in text or text.lower() in {"left", "l"}
 
-def _clamp_number(value, low, high, fallback):
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return fallback
-    return max(low, min(high, number))
 
-def _vehicle_field(data, index, field, fallback):
-    direct = data.get(f"vehicle{index}_{field}") or data.get(f"car{index}_{field}")
-    if direct:
-        return str(direct)
-    vehicles = data.get("vehicles") or []
-    if index - 1 < len(vehicles) and isinstance(vehicles[index - 1], dict):
-        item = vehicles[index - 1]
-        if field == "type":
-            return str(item.get("type") or item.get("name") or fallback)
-        return str(item.get("color") or fallback)
-    return fallback
 
-def _store_analysis(data, road_name):
-    st.session_state.ai_sketch = data
-    scenario = _match_scenario(data.get("scenario") or data.get("collision_type"))
-    if scenario:
-        st.session_state.sketch_scenario = scenario
-    if data.get("road_type"):
-        st.session_state.sketch_road_type = str(data.get("road_type"))
-    lane = str(data.get("lane_direction") or data.get("lane") or "")
-    if "يسر" in lane or lane.lower() == "left":
-        st.session_state.sketch_lane = "يسار"
-    elif "يمن" in lane or lane.lower() == "right":
-        st.session_state.sketch_lane = "يمين"
-    st.session_state.sketch_v1_type = _vehicle_field(data, 1, "type", st.session_state.get("sketch_v1_type", "نيسان باترول"))
-    st.session_state.sketch_v1_color = _paint(
-        _vehicle_field(data, 1, "color", st.session_state.get("sketch_v1_color", "#556b2f")),
-        "#556b2f",
-    )
-    st.session_state.sketch_v2_type = _vehicle_field(data, 2, "type", st.session_state.get("sketch_v2_type", "تويوتا هايلكس"))
-    st.session_state.sketch_v2_color = _paint(
-        _vehicle_field(data, 2, "color", st.session_state.get("sketch_v2_color", "#ffffff")),
-        "#ffffff",
-    )
-    if data.get("collision_angle") is not None:
-        st.session_state.collision_angle = int(_clamp_number(data.get("collision_angle"), 20, 70, 45))
-    if data.get("skid_length") is not None:
-        st.session_state.sketch_skid_length = int(_clamp_number(data.get("skid_length"), 40, 220, 140))
-    st.session_state.sketch_swapped = False
-    keys = data.get("keys") if isinstance(data.get("keys"), list) else []
-    lane_label = st.session_state.get("sketch_lane", "يسار")
-    fallbacks = [
-        f"1 - {data.get('road_type') or road_name}",
-        f"2 - {st.session_state.sketch_v1_type} في المسار {lane_label}",
-        f"3 - {scenario or data.get('collision_point') or 'نقطة الاصطدام'}",
-        "4 - آثار الكبح والفرامل",
-    ]
-    for index in range(4):
-        text = str(keys[index]).strip() if index < len(keys) and str(keys[index]).strip() else fallbacks[index]
-        if not text.startswith(f"{index + 1}"):
-            text = f"{index + 1} - {text}"
-        st.session_state[f"legend_key_{index + 1}"] = text
-    how = str(data.get("how_it_happened") or "").strip()
-    date_text = str(data.get("date_text") or "").strip()
-    coordinates = str(data.get("coordinates_text") or "").strip()
-    timestamp = str(data.get("camera_timestamp") or "").strip()
-    if not date_text and timestamp:
-        date_text = timestamp
-    extras = []
-    if date_text:
-        extras.append(f"التاريخ المقروء أسفل الصورة: {date_text}")
-        st.session_state.acc_date_override = date_text
-    if coordinates:
-        extras.append(f"الإحداثيات المقروءة أسفل الصورة: {coordinates}")
-        st.session_state.acc_loc_override = coordinates
-    articles = data.get("traffic_law_articles") or []
-    if articles:
-        extras.append("مواد نظام المرور: " + "، ".join(str(item) for item in articles))
-    narrative = "\n".join(part for part in [how, *extras] if part)
-    if narrative:
-        st.session_state.acc_how_override = narrative
 
-def _car_sprite(label, color, kind_name):
-    text = str(kind_name or "")
-    pickup = any(word in text for word in ("هايل", "وانيت", "غمار", "بيك", "داتسن"))
-    suv = any(word in text for word in ("باترول", "رباعي", "جيب"))
-    sprite = Image.new("RGBA", (96, 158), (0, 0, 0, 0))
-    pen = ImageDraw.Draw(sprite)
-    pen.rounded_rectangle([18, 8, 78, 148], radius=12, fill=color, outline="#222222", width=2)
-    pen.polygon([(26, 16), (70, 16), (64, 42), (32, 42)], fill="#d7ecf5", outline="#243028")
-    if pickup:
-        pen.rectangle([24, 102, 72, 140], fill="#d7ecf5", outline="#333333")
-        if "هايل" in text:
-            pen.rectangle([18, 48, 26, 140], fill="#d00000")
-            pen.rectangle([70, 48, 78, 140], fill="#d00000")
-    if suv:
-        pen.ellipse([36, 116, 60, 142], fill="#111111")
-    for tire in ((2, 24), (78, 24), (2, 108), (78, 108)):
-        pen.rounded_rectangle([tire[0], tire[1], tire[0] + 16, tire[1] + 30], radius=3, fill="#111111")
-    pen.text((22, 62), str(label)[:8], fill=_text_fill(color), font=_arabic_font(14))
-    return sprite
 
-def _rolled_sprite(label, color):
-    sprite = Image.new("RGBA", (176, 84), (0, 0, 0, 0))
-    pen = ImageDraw.Draw(sprite)
-    pen.rounded_rectangle([8, 34, 166, 76], radius=12, fill=color, outline="#222222", width=2)
-    for x in (22, 58, 100, 136):
-        pen.ellipse([x, 6, x + 24, 30], fill="#111111", outline="#333333")
-    pen.text((48, 46), str(label)[:8], fill=_text_fill(color), font=_arabic_font(14))
-    return sprite
 
-def _road_x(y, frac):
-    t = min(1.0, max(0.0, (y - 36) / (830 - 36)))
-    left = 250 + (130 - 250) * t
-    right = 470 + (590 - 470) * t
-    return left + (right - left) * frac
 
-def _rotated_anchor(size, anchor, angle):
-    layer = Image.new("RGBA", size, (0, 0, 0, 0))
-    mark = ImageDraw.Draw(layer)
-    x, y = anchor
-    mark.ellipse([x - 3, y - 3, x + 3, y + 3], fill=(255, 0, 0, 255))
-    turned = layer.rotate(angle, expand=True, resample=Image.Resampling.BICUBIC)
-    width, height = turned.size
-    total_x = total_y = count = 0
-    for index, pixel in enumerate(turned.getdata()):
-        if pixel[0] > 200 and pixel[3] > 120 and pixel[1] < 90:
-            total_x += index % width
-            total_y += index // width
-            count += 1
-    if not count:
-        return turned.size, (width / 2, height / 2)
-    return turned.size, (total_x / count, total_y / count)
 
-def _place_front(base, sprite, front_xy, rotation):
-    rotation = float(rotation or 0)
-    anchor = (sprite.size[0] / 2, 14)
-    if abs(rotation) < 0.1:
-        base.paste(sprite, (int(front_xy[0] - anchor[0]), int(front_xy[1] - anchor[1])), sprite)
-        return
-    _, (ax, ay) = _rotated_anchor(sprite.size, anchor, rotation)
-    turned = sprite.rotate(rotation, expand=True, resample=Image.Resampling.BICUBIC)
-    base.paste(turned, (int(front_xy[0] - ax), int(front_xy[1] - ay)), turned)
 
-def _impact(draw, x, y, radius=68):
-    box = [x - radius, y - radius, x + radius, y + radius]
-    for start in range(0, 360, 28):
-        draw.arc(box, start, start + 16, fill="#d00000", width=4)
-    for dx, dy, color in (
-        (-16, 6, "#adb5bd"), (8, 14, "#f8f9fa"), (18, -4, "#4cc9f0"),
-        (-6, 22, "#6c757d"), (16, 24, "#dee2e6"), (-22, 18, "#90e0ef"),
-    ):
-        draw.ellipse([x + dx, y + dy, x + dx + 8, y + dy + 8], fill=color, outline="#495057")
 
-def _skid(draw, x, y, length, dx=0):
-    end_y = min(820, y + length)
-    draw.line([(x, y), (x + dx, end_y)], fill="#111111", width=5)
-    draw.line([(x + 34, y), (x + 34 + dx, end_y)], fill="#111111", width=5)
 
-def _compass(draw, font):
-    draw.rectangle([600, 28, 690, 112], fill="white", outline="#1b4332", width=2)
-    draw.polygon([(645, 36), (630, 68), (660, 68)], fill="#1b4332")
-    draw.text((620, 74), "شمال", fill="#1b4332", font=font)
 
-def _person(draw, x, y):
-    draw.ellipse([x - 9, y - 30, x + 9, y - 12], fill="#f4a261", outline="#222222", width=2)
-    draw.line([(x, y - 12), (x, y + 16)], fill="#222222", width=4)
-    draw.line([(x - 14, y), (x + 14, y)], fill="#222222", width=4)
-    draw.line([(x, y + 16), (x - 12, y + 38)], fill="#222222", width=4)
-    draw.line([(x, y + 16), (x + 12, y + 38)], fill="#222222", width=4)
 
-def _open_board(road_type):
-    mountainous = "جبل" in str(road_type)
-    img = Image.new("RGB", (720, 860), "#d8f3dc" if mountainous else "#e9ecef")
-    draw = ImageDraw.Draw(img)
-    if mountainous:
-        draw.polygon([(0, 0), (210, 0), (150, 210), (0, 300)], fill="#1b4332")
-        draw.polygon([(0, 180), (170, 250), (80, 520), (0, 600)], fill="#2d6a4f")
-        draw.polygon([(0, 480), (150, 620), (40, 860), (0, 860)], fill="#40916c")
-        draw.polygon([(720, 0), (500, 0), (560, 230), (720, 340)], fill="#1b4332")
-        draw.polygon([(720, 200), (540, 280), (620, 560), (720, 640)], fill="#2d6a4f")
-        draw.polygon([(720, 500), (560, 640), (680, 860), (720, 860)], fill="#40916c")
-    else:
-        draw.rectangle([0, 0, 720, 860], fill="#c7d0c3")
-    return img, draw
 
-def _straight_road(draw, road_type):
-    draw.polygon([(250, 36), (470, 36), (590, 830), (130, 830)], fill="#3a3f45")
-    left_top, left_bottom = (250, 36), (130, 830)
-    right_top, right_bottom = (470, 36), (590, 830)
-    draw.line([_lerp(left_top, left_bottom, 0.02), _lerp(left_top, left_bottom, 0.98)], fill="#ffd60a", width=5)
-    draw.line([_lerp(right_top, right_bottom, 0.02), _lerp(right_top, right_bottom, 0.98)], fill="#ffd60a", width=5)
-    median = "جزيرة" in str(road_type) or "مزدوج" in str(road_type)
-    if median:
-        island = [
-            _lerp(left_top, right_top, 0.42), _lerp(left_top, right_top, 0.58),
-            _lerp(left_bottom, right_bottom, 0.58), _lerp(left_bottom, right_bottom, 0.42),
-        ]
-        draw.polygon(island, fill="#2d6a4f")
-        for frac in (0.40, 0.60):
-            draw.line([_lerp(left_top, right_top, frac), _lerp(left_bottom, right_bottom, frac)], fill="white", width=4)
-    else:
-        for frac in (0.47, 0.53):
-            draw.line([_lerp(left_top, right_top, frac), _lerp(left_bottom, right_bottom, frac)], fill="white", width=4)
 
-def _cross_road(draw):
-    draw.rectangle([210, 20, 510, 840], fill="#3a3f45")
-    draw.rectangle([20, 330, 700, 530], fill="#3a3f45")
-    draw.rectangle([214, 20, 228, 330], fill="#ffd60a")
-    draw.rectangle([492, 20, 506, 330], fill="#ffd60a")
-    draw.rectangle([214, 530, 228, 840], fill="#ffd60a")
-    draw.rectangle([492, 530, 506, 840], fill="#ffd60a")
-    draw.rectangle([20, 334, 210, 348], fill="#ffd60a")
-    draw.rectangle([510, 334, 700, 348], fill="#ffd60a")
-    draw.rectangle([20, 512, 210, 526], fill="#ffd60a")
-    draw.rectangle([510, 512, 700, 526], fill="#ffd60a")
-    for x in range(250, 470, 28):
-        draw.line([(x, 40), (x + 14, 40)], fill="white", width=3)
-        draw.line([(x, 820), (x + 14, 820)], fill="white", width=3)
-    for y in range(360, 510, 28):
-        draw.line([(40, y), (40, y + 14)], fill="white", width=3)
-        draw.line([(680, y), (680, y + 14)], fill="white", width=3)
 
-def _lane_x(y, left_lane, primary):
-    if left_lane:
-        frac = 0.27 if primary else 0.73
-    else:
-        frac = 0.73 if primary else 0.27
-    return _road_x(y, frac)
 
-def generate_ai_vision_sketch(
-    scenario,
-    road_type,
-    lane_direction,
-    vehicle1_type,
-    vehicle1_color,
-    vehicle2_type,
-    vehicle2_color,
-    collision_angle,
-    skid_length,
-):
-    font = _arabic_font(18)
-    name = _match_scenario(scenario) or SKETCH_SCENARIOS[0]
-    angle = _clamp_number(collision_angle, 15, 80, 45)
-    skid = _clamp_number(skid_length, 40, 220, 140)
-    left_lane = _lane_is_left(lane_direction)
-    color1 = _paint(vehicle1_color, "#556b2f")
-    color2 = _paint(vehicle2_color, "#ffffff")
-    car1 = _car_sprite(vehicle1_type, color1, vehicle1_type)
-    car2 = _car_sprite(vehicle2_type, color2, vehicle2_type)
-    img, draw = _open_board(road_type)
-    if name == "تصادم تقاطع":
-        _cross_road(draw)
-        contact = (360, 430)
-        _place_front(img, car1, (contact[0] - 70, contact[1] + 20), 0)
-        side = -90 if left_lane else 90
-        _place_front(img, car2, (contact[0] + (80 if left_lane else -80), contact[1]), side + (angle - 45) * 0.3)
-        _skid(draw, contact[0] - 88, contact[1] + 150, skid, -8)
-        _impact(draw, contact[0], contact[1])
-        _badge(draw, (250, 80), 1, font)
-        _badge(draw, (250, 620), 2, font)
-        _badge(draw, (430, 360), 3, font)
-        _badge(draw, (250, 740), 4, font)
-    else:
-        _straight_road(draw, road_type)
-        if name == "استدارة يوتيرن واصطدام جانبي":
-            contact_y = 470
-            contact_x = _lane_x(contact_y, left_lane, True)
-            turn = (70 + (angle - 45)) if left_lane else -(70 + (angle - 45))
-            _place_front(img, car2, (contact_x, contact_y - 10), turn)
-            _place_front(img, car1, (contact_x, contact_y + 78), 0)
-            arc_box = [contact_x - 40, 180, contact_x + 220, 460] if left_lane else [contact_x - 220, 180, contact_x + 40, 460]
-            draw.arc(arc_box, 200 if left_lane else 20, 330 if left_lane else 150, fill="#f4a261", width=5)
-            _skid(draw, contact_x - 18, contact_y + 200, skid)
-            _impact(draw, contact_x, contact_y + 20, 60)
-            _badge(draw, (int(_road_x(100, 0.2)), 80), 1, font)
-            _badge(draw, (int(contact_x - 70), contact_y + 120), 2, font)
-            _badge(draw, (int(contact_x + 50), contact_y - 40), 3, font)
-            _badge(draw, (int(contact_x - 20), min(790, contact_y + 200 + skid * 0.4)), 4, font)
-        elif name == "تصادم خلفي":
-            lane_x = _lane_x(420, left_lane, True)
-            _place_front(img, car2, (lane_x, 300), 0)
-            _place_front(img, car1, (lane_x, 470), (angle - 45) * 0.15)
-            _skid(draw, lane_x - 18, 610, skid)
-            _impact(draw, lane_x, 455, 48)
-            _badge(draw, (int(_road_x(90, 0.18)), 70), 1, font)
-            _badge(draw, (int(lane_x + 60), 330), 2, font)
-            _badge(draw, (int(lane_x - 80), 430), 3, font)
-            _badge(draw, (int(lane_x + 50), min(790, 640 + skid * 0.35)), 4, font)
-        elif name == "انحراف واصطدام بجسم ثابت":
-            contact_y = 430
-            contact_x = _road_x(contact_y, 0.08 if left_lane else 0.92)
-            barrier = (int(contact_x - 30), contact_y - 20)
-            draw.rectangle([barrier[0], barrier[1], barrier[0] + 42, barrier[1] + 86], fill="#6c757d", outline="#222222", width=2)
-            draw.line([(barrier[0] + 6, barrier[1] + 10), (barrier[0] + 36, barrier[1] + 74)], fill="#ffd60a", width=4)
-            draw.line([(barrier[0] + 36, barrier[1] + 10), (barrier[0] + 6, barrier[1] + 74)], fill="#ffd60a", width=4)
-            yaw = -angle if left_lane else angle
-            _place_front(img, car1, (contact_x + (20 if left_lane else -20), contact_y + 30), yaw)
-            other_x = _lane_x(260, left_lane, False)
-            _place_front(img, car2, (other_x, 230), 180)
-            _skid(draw, _lane_x(560, left_lane, True), 560, skid, -40 if left_lane else 40)
-            _impact(draw, contact_x, contact_y + 10, 54)
-            _badge(draw, (int(_road_x(90, 0.2)), 70), 1, font)
-            _badge(draw, (int(other_x - 40), 250), 2, font)
-            _badge(draw, (barrier[0] - 10, barrier[1] + 90), 3, font)
-            _badge(draw, (int(_lane_x(700, left_lane, True)), 730), 4, font)
-        elif name == "انقلاب":
-            lane_x = _lane_x(480, left_lane, True)
-            rolled = _rolled_sprite(vehicle1_type, color1)
-            img.paste(rolled, (int(lane_x - 90), 390), rolled)
-            other_x = _lane_x(300, left_lane, False)
-            _place_front(img, car2, (other_x, 260), 180)
-            _skid(draw, lane_x - 10, 500, skid, 20 if left_lane else -20)
-            _impact(draw, lane_x, 430, 58)
-            _badge(draw, (int(_road_x(90, 0.18)), 70), 1, font)
-            _badge(draw, (int(other_x + 40), 280), 2, font)
-            _badge(draw, (int(lane_x + 70), 400), 3, font)
-            _badge(draw, (int(lane_x - 50), min(790, 560 + skid * 0.3)), 4, font)
-        elif name == "دهس":
-            lane_x = _lane_x(430, left_lane, True)
-            zebra_y = 390
-            x0 = _road_x(zebra_y, 0.08)
-            x1 = _road_x(zebra_y, 0.92)
-            step = x0
-            while step < x1:
-                draw.rectangle([step, zebra_y, step + 16, zebra_y + 46], fill="white")
-                step += 30
-            _person(draw, lane_x, zebra_y + 8)
-            _place_front(img, car1, (lane_x, zebra_y + 70), 0)
-            shoulder_x = _road_x(260, 0.04 if left_lane else 0.96)
-            _place_front(img, car2, (shoulder_x, 240), 90 if left_lane else -90)
-            _skid(draw, lane_x - 16, zebra_y + 200, skid)
-            _impact(draw, lane_x, zebra_y + 16, 46)
-            _badge(draw, (int(_road_x(90, 0.18)), 70), 1, font)
-            _badge(draw, (int(lane_x + 56), zebra_y + 90), 2, font)
-            _badge(draw, (int(lane_x - 70), zebra_y - 10), 3, font)
-            _badge(draw, (int(lane_x + 40), min(790, zebra_y + 230 + skid * 0.25)), 4, font)
-        else:
-            contact_y = 450
-            contact_x = _lane_x(contact_y, left_lane, True)
-            _place_front(img, car1, (contact_x, contact_y), 0)
-            yaw = -(180 - angle) if left_lane else (180 - angle)
-            _place_front(img, car2, (contact_x, contact_y - 6), yaw)
-            _skid(draw, contact_x - 18, contact_y + 150, skid)
-            _impact(draw, contact_x, contact_y)
-            _badge(draw, (int(_road_x(90, 0.18)), 70), 1, font)
-            _badge(draw, (int(contact_x - 70), contact_y + 80), 2, font)
-            _badge(draw, (int(contact_x + 46), contact_y - 36), 3, font)
-            _badge(draw, (int(contact_x + 10), min(790, contact_y + 170 + skid * 0.25)), 4, font)
-    _compass(draw, font)
-    return img.convert("RGB")
 
 _absorb_groq_env()
 try:
     SAVED_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 except OSError:
     pass
-@st.cache_data(show_spinner=False)
-def _find_bayyinah_logo():
-    folder = str(Path(__file__).resolve().parent)
-    for name in ("bayyinah_logo.jpg", "bayyinah_logo.png"):
-        candidate = str(Path(folder) / name)
-        if not os.path.isfile(candidate):
-            continue
-        try:
-            with Image.open(candidate) as logo_image:
-                logo_image.verify()
-        except OSError:
-            continue
-        return candidate
-    return ""
-
-_bayyinah_logo_path = Path(_find_bayyinah_logo()) if _find_bayyinah_logo() else None
-
-def _bayyinah_logo_ready():
-    return _bayyinah_logo_path is not None
-
-_BAYYINAH_APP_URL = "https://accident-kroky.streamlit.app/"
+_ESTIDLAL_APP_URL = "https://estidlal.streamlit.app/"
 
 # === MULTI_DEPT_AUTH_START ===
 def _auth_secret_bytes() -> bytes:
     return str(_BAYYINAH_AUTH_SECRET).encode("utf-8")
 
 
-def _b64url_encode(raw: str) -> str:
-    return base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip("=")
 
 
 def _b64url_decode(token: str) -> str:
@@ -10354,11 +8773,6 @@ def _b64url_decode(token: str) -> str:
     return base64.urlsafe_b64decode((token + pad).encode("ascii")).decode("utf-8")
 
 
-def make_auth_token(dept_id: str, cid: str, ttl_sec: int = 60 * 60 * 24 * 45) -> str:
-    exp = int(time.time()) + int(ttl_sec)
-    payload = f"{dept_id}|{cid}|{exp}"
-    sig = hmac.new(_auth_secret_bytes(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
-    return _b64url_encode(f"{payload}|{sig}")
 
 
 def verify_auth_token(token: str, cid: str) -> str | None:
@@ -10454,7 +8868,7 @@ def configure_department_workspace(dept_id: str, cid: str) -> None:
     _PERMANENT_FORM_DISK = get_permanent_form_disk(dept)
     DEFAULT_DEPT_STAFF = default_dept_staff_for(dept)
     try:
-        import bayyinah_persistence as _bp_cfg
+        import estidlal_persistence as _bp_cfg
         _bp_cfg.set_active_dept(dept)
     except Exception:
         pass
@@ -10483,18 +8897,20 @@ def _resolve_logged_in_dept() -> str | None:
     return None
 
 
-def notify_bayyinah_ready() -> None:
+def notify_estidlal_ready() -> None:
     """إشارة جاهزية خفيفة إلى النافذة العليا بعد اكتمال واجهة التطبيق الفعلية."""
     components.html(
         """
 <script>
 (function () {
   function sendReady() {
-    var payload = { type: "BAYYINAH_READY", source: "bayyinah" };
-    try { window.top.postMessage("BAYYINAH_READY", "*"); } catch (e1) {}
+    var payload = { type: "ESTIDLAL_READY", source: "estidlal" };
+    try { window.top.postMessage("ESTIDLAL_READY", "*"); } catch (e1) {}
     try { window.top.postMessage(payload, "*"); } catch (e2) {}
-    try { window.parent.postMessage("BAYYINAH_READY", "*"); } catch (e3) {}
+    try { window.parent.postMessage("ESTIDLAL_READY", "*"); } catch (e3) {}
     try { window.parent.postMessage(payload, "*"); } catch (e4) {}
+    try { window.top.postMessage("BAYYINAH_READY", "*"); } catch (e5) {}
+    try { window.parent.postMessage("BAYYINAH_READY", "*"); } catch (e6) {}
   }
   function uiReady() {
     try {
@@ -10528,25 +8944,25 @@ def _render_department_login_gate() -> None:
         <style>
         /* بوابة الدخول فقط: إخفاء القائمة أثناء شاشة PIN */
         [data-testid="stSidebar"] { display: none !important; }
-        .bayyinah-login-wrap {
+        .estidlal-login-wrap {
             max-width: 460px; margin: 4vh auto 0 auto; text-align: center;
             padding: 28px 24px 32px; border-radius: 18px;
-            background: linear-gradient(160deg, #0b1f33 0%, #12324d 55%, #0f2740 100%);
-            border: 1px solid rgba(125, 211, 252, 0.35);
-            box-shadow: 0 18px 40px rgba(2, 12, 27, 0.45);
-            color: #e2e8f0;
+            background: #FFFFFF;
+            border: 1px solid #64748B;
+            box-shadow: 0 12px 28px rgba(15, 37, 55, 0.12);
+            color: #000000;
         }
-        .bayyinah-login-wrap h1 {
-            font-size: 1.45rem; margin: 12px 0 6px; color: #f8fafc; font-weight: 800;
+        .estidlal-login-wrap h1 {
+            font-size: 1.45rem; margin: 12px 0 6px; color: #000000; font-weight: 800;
         }
-        .bayyinah-login-wrap p { color: #94a3b8; margin: 0 0 8px; font-size: 0.95rem; }
+        .estidlal-login-wrap p { color: #000000; margin: 0 0 8px; font-size: 0.95rem; }
         </style>
         """,
         unsafe_allow_html=True,
     )
     left, center, right = st.columns([1, 1.35, 1])
     with center:
-        st.markdown('<div class="bayyinah-login-wrap">', unsafe_allow_html=True)
+        st.markdown('<div class="estidlal-login-wrap">', unsafe_allow_html=True)
         st.markdown(BRAND_CSS, unsafe_allow_html=True)
         if _ESTIDLAL_BRAND.get("data_uri"):
             st.markdown(hero_html(str(_ESTIDLAL_BRAND.get("data_uri") or "")), unsafe_allow_html=True)
@@ -10705,7 +9121,7 @@ if not _active_login_dept:
         unsafe_allow_html=True,
     )
     st.markdown(_ESTIDLAL_BLACK_TEXT_CSS, unsafe_allow_html=True)
-    notify_bayyinah_ready()
+    notify_estidlal_ready()
     st.stop()
 configure_department_workspace(_active_login_dept, ensure_browser_cid())
 # ثبّت معرّف الجلسة القصير في الرابط لدعم F5، وامسح auth/cid الطويلين
@@ -10727,11 +9143,9 @@ except Exception:
 # === MULTI_DEPT_AUTH_END ===
 
 # === BAYYINAH_PERSIST_HOOK_START ===
-import bayyinah_persistence as _bayyinah_persist
-import bayyinah_a4_fitter as _bayyinah_a4
+import estidlal_persistence as _bayyinah_persist
 _bayyinah_persist.set_active_dept(_active_login_dept)
 _bayyinah_persist.activate(__file__)
-_bayyinah_a4.install_report_fitter()
 # === BAYYINAH_PERSIST_HOOK_END ===
 
 # === PERSISTENT_AUTOSAVE_START ===
@@ -10826,7 +9240,7 @@ def _is_persist_ui_widget_key(key: str) -> bool:
         return True
     return False
 
-def _save_bayyinah_state():
+def _save_estidlal_state():
     """نسخة احتياطية JSON — whitelist بيانات فقط بلا مفاتيح ودجات."""
     data = {}
     # ادفع الودجات → saved_acc_* قبل الحفظ
@@ -10859,7 +9273,7 @@ def _save_bayyinah_state():
     except Exception:
         return False
 
-def _load_bayyinah_state_once():
+def _load_estidlal_state_once():
     """استعادة whitelist فقط — بلا حلقة تعيين على كل مفاتيح الجلسة."""
     if st.session_state.get("_persist_restored_ok"):
         return
@@ -10899,7 +9313,7 @@ def _load_bayyinah_state_once():
     except Exception:
         pass
 
-def _clear_bayyinah_saved_state():
+def _clear_estidlal_saved_state():
     try:
         persist_path = _persist_file_path()
         if os.path.exists(persist_path):
@@ -10916,7 +9330,7 @@ def _clear_bayyinah_saved_state():
             except Exception:
                 pass
 
-_load_bayyinah_state_once()
+_load_estidlal_state_once()
 # === PERSISTENT_AUTOSAVE_END ===
 
 st.markdown("""<style id="tags-contrast-only">
@@ -11032,28 +9446,28 @@ def render_device_bootstrap():
   try {
     var parentWin2 = window.parent;
     if (parentWin2 && parentWin2.document && parentWin2.document.head) {
-      if (!parentWin2.document.querySelector('link[rel="manifest"][data-bayyinah-manifest]')) {
+      if (!parentWin2.document.querySelector('link[rel="manifest"][data-estidlal-manifest]')) {
         var link = parentWin2.document.createElement("link");
         link.rel = "manifest";
         link.href = new parentWin2.URL("app/static/manifest.json", parentWin2.location.href).href;
-        link.setAttribute("data-bayyinah-manifest", "1");
+        link.setAttribute("data-estidlal-manifest", "1");
         parentWin2.document.head.appendChild(link);
       }
-      if (!parentWin2.document.querySelector('link[rel="apple-touch-icon"][data-bayyinah-apple]')) {
+      if (!parentWin2.document.querySelector('link[rel="apple-touch-icon"][data-estidlal-apple]')) {
         var apple = parentWin2.document.createElement("link");
         apple.rel = "apple-touch-icon";
         apple.href = new parentWin2.URL("app/static/app_icon.png", parentWin2.location.href).href;
-        apple.setAttribute("data-bayyinah-apple", "1");
+        apple.setAttribute("data-estidlal-apple", "1");
         parentWin2.document.head.appendChild(apple);
       }
-      if ("serviceWorker" in parentWin2.navigator && !parentWin2.__bayyinahSwRegistered) {
-        parentWin2.__bayyinahSwRegistered = true;
+      if ("serviceWorker" in parentWin2.navigator && !parentWin2.__estidlalSwRegistered) {
+        parentWin2.__estidlalSwRegistered = true;
         parentWin2.navigator.serviceWorker
           .register(new parentWin2.URL("app/static/sw.js", parentWin2.location.href).href)
           .catch(function () {});
       }
-      if (!parentWin2.__bayyinahInstallBound) {
-        parentWin2.__bayyinahInstallBound = true;
+      if (!parentWin2.__estidlalInstallBound) {
+        parentWin2.__estidlalInstallBound = true;
         parentWin2.addEventListener("beforeinstallprompt", function (event) {
           event.preventDefault();
           parentWin2.deferredPrompt = event;
@@ -11072,34 +9486,9 @@ def render_device_bootstrap():
 render_device_bootstrap()
 
 
-def _github_https_repo_url() -> str:
-    """يستخرج رابط مستودع GitHub من origin دون كشف أي رمز دخول."""
-    fallback = "https://github.com/fhadvpn-byte/estidlal-traffic"
-    raw = ""
-    try:
-        import subprocess
-        raw = subprocess.check_output(
-            ["git", "remote", "get-url", "origin"],
-            cwd=str(_APP_DIR),
-            stderr=subprocess.DEVNULL,
-            timeout=3,
-            text=True,
-        ).strip()
-    except Exception:
-        raw = ""
-    raw = str(raw or "").strip()
-    if raw.startswith("git@github.com:"):
-        raw = "https://github.com/" + raw.split(":", 1)[1]
-    if "@github.com/" in raw:
-        raw = "https://github.com/" + raw.split("@github.com/", 1)[1]
-    if raw.endswith(".git"):
-        raw = raw[:-4]
-    if raw.startswith("https://github.com/") and raw.count("/") >= 4:
-        return raw.rstrip("/")
-    return fallback
 
 
-def _bayyinah_apk_download_url() -> str:
+def _estidlal_apk_download_url() -> str:
     return "https://github.com/fhadvpn-byte/estidlal-traffic/releases/latest/download/estidlal-release.apk"
 
 
@@ -11116,29 +9505,29 @@ def _windows_desktop_icon_b64() -> str:
 
 
 def _windows_desktop_bat_bytes() -> bytes:
-    """ملف Windows ASCII ينشئ اختصار منظومة بينة ويفتح الرابط الرئيسي كنافذة مستقلة."""
+    """ملف Windows ASCII ينشئ اختصار منظومة استدلال ويفتح الرابط الرئيسي كنافذة مستقلة."""
     icon_b64 = _windows_desktop_icon_b64()
     chunks = [icon_b64[index:index + 900] for index in range(0, len(icon_b64), 900)]
     write_lines = []
     for index, chunk in enumerate(chunks):
         redirect = ">" if index == 0 else ">>"
-        write_lines.append(f'{redirect}"%INSTALL_DIR%\\bayyinah.b64" echo {chunk}')
+        write_lines.append(f'{redirect}"%INSTALL_DIR%\\estidlal.b64" echo {chunk}')
     writes = "\r\n".join(write_lines)
     bat = (
         "@echo off\r\n"
         "setlocal EnableExtensions\r\n"
-        f'set "APP_URL={_BAYYINAH_APP_URL}"\r\n'
-        'set "INSTALL_DIR=%LOCALAPPDATA%\\Bayyinah"\r\n'
+        f'set "APP_URL={_ESTIDLAL_APP_URL}"\r\n'
+        'set "INSTALL_DIR=%LOCALAPPDATA%\\Estidlal"\r\n'
         'if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"\r\n'
         f"{writes}\r\n"
         "powershell -NoProfile -ExecutionPolicy Bypass -Command "
-        "\"$dir=Join-Path $env:LOCALAPPDATA 'Bayyinah'; "
-        "$icon=Join-Path $dir 'bayyinah.ico'; "
-        "$b64File=Join-Path $dir 'bayyinah.b64'; "
+        "\"$dir=Join-Path $env:LOCALAPPDATA 'Estidlal'; "
+        "$icon=Join-Path $dir 'estidlal.ico'; "
+        "$b64File=Join-Path $dir 'estidlal.b64'; "
         "$b64=((Get-Content $b64File) -join '').Trim(); "
         "[IO.File]::WriteAllBytes($icon,[Convert]::FromBase64String($b64)); "
         "Remove-Item -Force $b64File -ErrorAction SilentlyContinue; "
-        "$name=-join ([char[]](0x0645,0x0646,0x0638,0x0648,0x0645,0x0629,0x0020,0x0628,0x064A,0x0646,0x0629)); "
+        "$name=-join ([char[]](0x0627,0x0633,0x062A,0x062F,0x0644,0x0627,0x0644)); "
         "$browser=$null; "
         "$candidates=@("
         "(Join-Path $env:ProgramFiles 'Microsoft\\Edge\\Application\\msedge.exe'), "
@@ -11164,7 +9553,7 @@ def _windows_desktop_bat_bytes() -> bytes:
         "$s.Save() "
         "}; "
         "Start-Process -FilePath $browser -ArgumentList @('--app=' + $env:APP_URL)\"\r\n"
-        "echo Bayyinah shortcut created.\r\n"
+        "echo Estidlal shortcut created.\r\n"
         "endlocal\r\n"
     )
     data = bat.encode("ascii")
@@ -11173,8 +9562,8 @@ def _windows_desktop_bat_bytes() -> bytes:
     return data
 
 
-def render_bayyinah_install_sidebar() -> None:
-    apk_url = _bayyinah_apk_download_url()
+def render_estidlal_install_sidebar() -> None:
+    apk_url = _estidlal_apk_download_url()
     with st.container(key="glow-install-bayyinah"):
         st.subheader("تثبيت تطبيق استدلال (أندرويد + كمبيوتر)")
         st.link_button(
@@ -11185,7 +9574,7 @@ def render_bayyinah_install_sidebar() -> None:
         st.download_button(
             "تثبيت نسخة الكمبيوتر (Windows)",
             data=_windows_desktop_bat_bytes(),
-            file_name="Bayyinah-Desktop.bat",
+            file_name="Estidlal-Desktop.bat",
             mime="application/x-bat",
             use_container_width=True,
             key="_download_bayyinah_desktop_bat",
@@ -11194,7 +9583,7 @@ def render_bayyinah_install_sidebar() -> None:
 
 # قائمة جانبية يمنى ثابتة (مفتوحة دائماً في DOM) + زر طي مخصص عبر body.bayanah-sb-closed
 st.markdown("""
-<style id="bayyinah-rtl-sidebar-unified">
+<style id="estidlal-rtl-sidebar-unified">
 /* إخفاء شريط أدوات ستريملت العلوي ومقبض التحجيم المسبب للخط العمودي */
 [data-testid="stToolbar"],
 [data-testid="stDecoration"],
@@ -11291,7 +9680,7 @@ st.components.v1.html("""
         var closed = doc.body.classList.contains('bayanah-sb-closed');
         btn.innerHTML = closed ? '☰ بيانات القسم' : '✕ إخفاء القائمة';
       }
-      btn.style.cssText = 'position:fixed;top:10px;right:12px;z-index:9999999;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:linear-gradient(135deg,#0284c7,#0f172a);color:#ffffff;border:1px solid #38bdf8;box-shadow:0 4px 12px rgba(0,0,0,0.35);';
+      btn.style.cssText = 'position:fixed;top:10px;right:12px;z-index:9999999;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#0F2537;color:#ffffff;border:1px solid #64748B;box-shadow:0 4px 12px rgba(0,0,0,0.35);';
       updateLabel();
       btn.onclick = function() {
         doc.body.classList.toggle('bayanah-sb-closed');
@@ -11310,7 +9699,7 @@ st.components.v1.html("""
 """, height=0)
 
 
-# تنسيق واجهة البرنامج باللون الأخضر الرسمي
+# تنسيق واجهة استدلال: كحلي ملكي ونص أسود وحقول بيضاء
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap');
@@ -11356,57 +9745,6 @@ st.markdown("""
         margin-bottom: 14px;
         box-shadow: 0 0 18px rgba(0, 242, 254, 0.28), inset 0 0 12px rgba(79, 172, 254, 0.08);
     }
-    .bayyinah-hero {
-        direction: rtl;
-        display: flex;
-        align-items: center;
-        gap: 22px;
-        background:
-            linear-gradient(145deg, #071422 0%, #0a192f 58%, #102a43 100%) padding-box,
-            linear-gradient(120deg, #00f2fe, #4facfe) border-box;
-        border: 2px solid transparent;
-        border-radius: 18px;
-        padding: 18px 22px;
-        margin: 4px 0 16px;
-        box-shadow: 0 0 22px rgba(0, 242, 254, 0.45), 0 0 48px rgba(79, 172, 254, 0.28);
-    }
-    .bayyinah-logo-ring {
-        width: 112px;
-        height: 112px;
-        flex: 0 0 112px;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        line-height: 1.25;
-        font-weight: 700;
-        font-size: 14px;
-        color: #e8f7ff;
-        background: radial-gradient(circle at 40% 35%, #16365c, #071422 72%);
-        border: 2px solid #4facfe;
-        box-shadow: 0 0 16px #00f2fe, 0 0 34px rgba(79, 172, 254, 0.75);
-    }
-    .bayyinah-logo-ring img {
-        width: 94px;
-        height: 94px;
-        border-radius: 50%;
-        object-fit: cover;
-    }
-    .logo-fallback { display: none; font-weight: 700; line-height: 1.25; }
-    .bayyinah-logo-ring.show-fallback .logo-fallback { display: block; }
-    .bh-word {
-        color: #ffffff;
-        font-size: 34px;
-        font-weight: 700;
-        letter-spacing: 1px;
-        text-shadow: 0 0 14px rgba(0, 242, 254, 0.85);
-        line-height: 1.1;
-    }
-    .bh-1 { color: #00f2fe; font-size: 22px; font-weight: 700; text-shadow: 0 0 12px rgba(0, 242, 254, 0.75); }
-    .bh-2 { color: #ffffff; font-size: 18px; font-weight: 700; letter-spacing: 3px; margin-top: 2px; }
-    .bh-3 { color: #e2eafc; font-size: 22px; font-weight: 700; margin-top: 2px; }
-    .bh-4 { color: #b7d4f0; font-size: 15px; font-weight: 700; margin-top: 4px; }
     [data-testid="stVerticalBlockBorderWrapper"],
     [data-testid="stExpander"],
     [data-testid="stDataFrame"],
@@ -11637,8 +9975,8 @@ st.markdown("""
     [data-testid="stCheckbox"] label:has(input:checked),
     [data-testid="stRadio"] [aria-checked="true"],
     [data-testid="stCheckbox"] [aria-checked="true"] {
-        background: #0e7490 !important;
-        border: 2px solid #38bdf8 !important;
+        background: #0F2537 !important;
+        border: 2px solid #64748B !important;
         color: #ffffff !important;
         font-weight: 800 !important;
     }
@@ -11662,15 +10000,15 @@ st.markdown("""
         -webkit-text-fill-color: #000000 !important;
     }
     [data-testid="stFileUploaderDropzone"] button {
-        background: linear-gradient(135deg, #0f766e 0%, #0369a1 100%) !important;
+        background: #0F2537 !important;
         color: #ffffff !important;
         -webkit-text-fill-color: #ffffff !important;
         font-weight: 800 !important;
-        border: 1.5px solid #2dd4bf !important;
+        border: 1.5px solid #64748B !important;
         text-shadow: 0 1px 2px rgba(0,0,0,0.45) !important;
     }
     [data-testid="stSlider"] [role="slider"] {
-        background: #00f2fe !important;
+        background: #0F2537 !important;
         box-shadow: 0 0 10px rgba(0, 242, 254, 0.8) !important;
     }
     .stTabs [data-baseweb="tab-list"],
@@ -11700,11 +10038,11 @@ st.markdown("""
     }
     .stTabs [aria-selected="true"],
     .stTabs [data-testid="stTab"][aria-selected="true"] {
-        background: #0e7490 !important;
+        background: #0F2537 !important;
         color: #ffffff !important;
         font-weight: 800 !important;
-        border: 2px solid #38bdf8 !important;
-        box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+        border: 2px solid #64748B !important;
+        box-shadow: none;
     }
     .stTabs [aria-selected="true"] p,
     .stTabs [aria-selected="true"] span,
@@ -11726,19 +10064,19 @@ st.markdown("""
         -webkit-text-fill-color: #000000 !important;
         font-weight: 500 !important;
     }
-    .stTabs [data-baseweb="tab-highlight"] { background-color: #0e7490 !important; }
-    .stTabs [data-baseweb="tab-border"] { background-color: rgba(79, 172, 254, 0.35) !important; }
-    /* أزرار رئيسية: تدرج تركوازي/زمردي داكن + نص أبيض */
+    .stTabs [data-baseweb="tab-highlight"] { background-color: #0F2537 !important; }
+    .stTabs [data-baseweb="tab-border"] { background-color: #94A3B8 !important; }
+    /* أزرار رئيسية: كحلي ملكي ونص أبيض */
     div.stButton > button[kind="primary"],
     div.stDownloadButton > button[kind="primary"],
     [data-testid="stBaseButton-primary"],
     [data-testid="stBaseButton-primaryFormSubmit"],
     button[kind="primary"],
     button[data-testid="stBaseButton-primary"] {
-        background: linear-gradient(135deg, #0f766e 0%, #0369a1 100%) !important;
+        background: #0F2537 !important;
         color: #ffffff !important;
         -webkit-text-fill-color: #ffffff !important;
-        border: 1.5px solid #2dd4bf !important;
+        border: 1.5px solid #64748B !important;
         border-radius: 10px !important;
         font-weight: 800 !important;
         font-size: 15px !important;
@@ -11757,7 +10095,7 @@ st.markdown("""
         background: #0f293a !important;
         color: #ffffff !important;
         -webkit-text-fill-color: #ffffff !important;
-        border: 1px solid #38bdf8 !important;
+        border: 1px solid #64748B !important;
         border-radius: 10px !important;
         font-weight: 800 !important;
         font-size: 15px !important;
@@ -11863,15 +10201,15 @@ st.markdown("""
         h3 { font-size: 1rem !important; }
     }
     /* طباعة A4 محصورة داخل HTML التقرير المستقل — ليست في واجهة Streamlit */
-    .officer-role-card { background: rgba(8, 25, 48, 0.75); border: 1px solid rgba(56, 189, 248, 0.35); border-right: 3.5px solid #38bdf8; border-radius: 10px; padding: 8px 10px 4px 10px; margin: 10px 0 6px 0; }
-    .officer-role-title { font-size: 13px; font-weight: 800; color: #7dd3fc; margin-bottom: 4px; }
+    .officer-role-card { background: #FFFFFF; border: 1px solid #94A3B8; border-right: 3.5px solid #0F2537; border-radius: 10px; padding: 8px 10px 4px 10px; margin: 10px 0 6px 0; }
+    .officer-role-title { font-size: 13px; font-weight: 800; color: #000000; margin-bottom: 4px; }
     div[data-testid="stPopover"] > button p { font-size: 13px !important; white-space: nowrap !important; overflow: visible !important; }
     .st-key-officer_role_mubasher,
     .st-key-officer_role_supervisor,
     .st-key-officer_role_manager {
-        background: rgba(8, 25, 48, 0.75);
-        border: 1px solid rgba(56, 189, 248, 0.35);
-        border-right: 3.5px solid #38bdf8;
+        background: #FFFFFF;
+        border: 1px solid #94A3B8;
+        border-right: 3.5px solid #0F2537;
         border-radius: 10px;
         padding: 8px 10px 4px 10px;
         margin: 10px 0 6px 0;
@@ -11892,7 +10230,7 @@ init_and_restore_page1_state()
 _maybe_seed_araq_accident_once()
 _maybe_apply_araq_speed_rule()
 _hold_tab_fields_across_pages()
-inject_bayyinah_blue_styles()
+inject_estidlal_field_styles()
 if 'parties' not in st.session_state:
     st.session_state.parties = _clone_page1_value(st.session_state.get("p1_parties_records") or _blank_parties())
 if 'vehicles' not in st.session_state:
@@ -11917,7 +10255,7 @@ with st.sidebar:
     ) = render_persistent_sidebar_settings()
     from estidlal_sections import render_public_security_sidebar_settings
     render_public_security_sidebar_settings()
-    render_bayyinah_install_sidebar()
+    render_estidlal_install_sidebar()
 header_slot = st.container()
 if st.session_state.pop("_open_estidlal_print_tab", False):
     st.session_state.active_tab = MAIN_TAB_OPTIONS[5]
@@ -12416,98 +10754,21 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
 from traffic_law_db import (
     TRAFFIC_LAW_ARTICLES,
     TRAFFIC_LAW_BY_ID,
-    TRAFFIC_STATUTORY_TEXTS,
-    VIOLATION_TABLES,
-    VIOLATION_BY_KEY,
-    VIOLATION_STATUTE_LINKS,
-    violation_text,
     LAW_UI_SECTIONS,
     articles_for_ui_section,
-    law_ui_section_label,
-    article_ui_section_ids,
     format_official_conviction_line,
     expand_article_ids,
     split_pipe_conviction_text,
     LEGACY_COMBINED_ARTICLE_EXPAND,
     _TRAFFIC_ARTICLE_ID_ALIASES,
-    _TRAFFIC_SYSTEM_ARTICLE_KEYS,
-    _TRAFFIC_REGULATION_PARAGRAPH_KEYS,
-    _STATUTE_KEY_ALIASES,
 )
 
 
-def _normalize_statute_key(raw_code: str) -> str:
-    text = str(raw_code or "").strip()
-    text = re.sub(r"^(?:المادة|الفقرة|اللائحة)\s*", "", text).strip()
-    text = text.strip("() ").strip()
-    text = re.sub(r"\s*/\s*الفقرة\s*", "/", text)
-    text = re.sub(r"\s*-\s*.+$", "", text).strip()
-    text = re.sub(r"\s+", " ", text)
-    text = text.replace("،", ",").strip()
-    if text in _STATUTE_KEY_ALIASES:
-        return _STATUTE_KEY_ALIASES[text]
-    return text
 
-def _lookup_statutory_text(raw_code: str) -> str:
-    if not raw_code:
-        return ""
-    cleaned_cite = _official_article_cite(
-        f"المادة ({raw_code})" if not re.search(r"المادة|الفقرة|اللائحة", str(raw_code)) else str(raw_code)
-    )
-    candidates = [
-        _normalize_statute_key(raw_code),
-        _normalize_statute_key(cleaned_cite),
-        str(raw_code or "").strip(),
-    ]
-    for key in candidates:
-        if key and key in TRAFFIC_STATUTORY_TEXTS:
-            return TRAFFIC_STATUTORY_TEXTS[key]
-    return ""
 
-def _display_article_code(raw_code: str) -> str:
-    cleaned = _official_article_cite(
-        f"المادة ({raw_code})"
-        if not re.search(r"المادة|الفقرة|اللائحة", str(raw_code))
-        else str(raw_code)
-    )
-    return _normalize_statute_key(cleaned) or str(raw_code or "").strip()
 
-def _is_regulation_paragraph_key(code_key: str) -> bool:
-    key = _normalize_statute_key(code_key)
-    if key in _TRAFFIC_REGULATION_PARAGRAPH_KEYS:
-        return True
-    if key in _TRAFFIC_SYSTEM_ARTICLE_KEYS:
-        return False
-    if re.match(r"^(?:8|28|32|50|54|55|56|60|62|63)/\d", key):
-        return True
-    return False
 
-def _parent_system_article_key(code_key: str) -> str:
-    key = _normalize_statute_key(code_key)
-    for prefix, parent in (
-        ("50/", "50"),
-        ("32/", "32"),
-        ("60/", "60"),
-        ("55/", "55"),
-        ("56/", "56"),
-        ("62/", "62"),
-        ("63/", "63"),
-        ("28/", "28"),
-        ("8/", "8/ج"),
-    ):
-        if key.startswith(prefix):
-            return parent
-    if "/" in key:
-        return key.split("/", 1)[0]
-    return key
 
-def _format_statutory_bullet(code_key: str, text: str) -> str:
-    key = _normalize_statute_key(code_key)
-    body = str(text or "").strip()
-    if _is_regulation_paragraph_key(key):
-        parent = _parent_system_article_key(key)
-        return f"▪ المادة ({parent}) من نظام المرور والفقرة ({key}) من لائحته التنفيذية: «{body}»"
-    return f"▪ نص المادة ({key}) من نظام المرور: «{body}»"
 
 def _scrub_regulation_phrasing(text: str) -> str:
     """أزل التكرار الخاطئ: من اللائحة التنفيذية من نظام المرور ولائحته التنفيذية."""
@@ -12521,122 +10782,10 @@ def _scrub_regulation_phrasing(text: str) -> str:
         body = body.replace(a, b)
     return body
 
-def _format_article_cite_for_report(code: str) -> str:
-    """صيغة إسناد مختصرة في النتائج/الرأي دون تسمية فرع اللائحة «مادة»."""
-    key = _display_article_code(code)
-    if _is_regulation_paragraph_key(key):
-        parent = _parent_system_article_key(key)
-        return f"المادة ({parent}) والفقرة ({key}) من اللائحة التنفيذية لنظام المرور"
-    return f"المادة ({key}) من نظام المرور"
 
-def _statutory_lines_for_reason(reason_line: str, printed_articles=None) -> list:
-    """يُرجع نصوص المواد مع طباعة كل مادة مرة واحدة فقط عبر printed_articles."""
-    printed = printed_articles if isinstance(printed_articles, set) else set()
-    line = str(reason_line or "")
-    codes = []
-    seen = set()
-    # يلتقط المادة (...) أو الفقرة (...) أو اللائحة (...)
-    for match in re.finditer(r"(?:المادة|الفقرة|اللائحة)\s*\(([^)]+)\)", line):
-        raw = (match.group(1) or "").strip()
-        # تجاهل قوائم الفقرات المركّبة داخل القوس مثل 60/1، 60/2، 60/3 — تُلتقط لاحقاً مفردة إن وُجدت
-        if "،" in raw or "," in raw:
-            for part in re.split(r"[،,]", raw):
-                part = part.strip()
-                if not part:
-                    continue
-                display = _display_article_code(part)
-                if not display or display in seen or display in printed:
-                    continue
-                text = _lookup_statutory_text(part)
-                if not text:
-                    continue
-                seen.add(display)
-                printed.add(display)
-                codes.append(_format_statutory_bullet(display, text))
-            continue
-        display = _display_article_code(raw)
-        if not display or display in seen or display in printed:
-            continue
-        text = _lookup_statutory_text(raw)
-        if not text:
-            continue
-        seen.add(display)
-        printed.add(display)
-        codes.append(_format_statutory_bullet(display, text))
-    return codes
 
-def _join_technical_drafts(drafts) -> str:
-    sep = " كما تبين من المعاينة الفنية أنه "
-    parts = []
-    for draft in drafts or []:
-        text = str(draft or "").strip()
-        if not text:
-            continue
-        # اضغط تكرار البادئة داخل المسودة الواحدة إلى مرة واحدة
-        text = re.sub(
-            r"^(?:كما تبين من المعاينة الفنية(?:\s+أنه)?\s*)+",
-            "كما تبين من المعاينة الفنية ",
-            text,
-        ).strip()
-        if not parts:
-            parts.append(text)
-            continue
-        if _TECHNICAL_DRAFT_PREFIX_RE.match(text):
-            parts.append(" " + text)
-        else:
-            parts.append(sep + text)
-    joined = "".join(parts)
-    # أزل التكرار المتلاصق: «...أنه كما تبين من المعاينة الفنية...» أو تكرار البادئة
-    joined = re.sub(
-        r"كما تبين من المعاينة الفنية(?:\s+أنه)?\s+كما تبين من المعاينة الفنية(?:\s+أنه)?",
-        "كما تبين من المعاينة الفنية",
-        joined,
-    )
-    joined = re.sub(
-        r"(?:كما تبين من المعاينة الفنية(?:\s+أنه)?\s*){2,}",
-        "كما تبين من المعاينة الفنية ",
-        joined,
-    )
-    return joined.strip()
 
-def _at_fault_party_phrase() -> str:
-    """عبارة الطرف المتسبب لربط صياغة كيفية الوقوع بصيغة جازمة — _v3_at_fault_drivers_ok."""
-    try:
-        selected = str(get_form_value("liability_ratio_select") or "")
-        lookup = globals().get("_LIABILITY_RATIO_LOOKUP") or {}
-        p1, p2 = lookup.get(selected, (100, 0))
-        idx = 1 if int(p1 or 0) >= int(p2 or 0) else 2
-        parties = list(st.session_state.get("parties") or [])
-        drivers = [p for p in parties if isinstance(p, dict) and not _is_non_driver_role(p.get("المشاركة"))]
-        if 0 <= idx - 1 < len(drivers):
-            row = drivers[idx - 1]
-        else:
-            row = parties[idx - 1] if 0 <= idx - 1 < len(parties) and isinstance(parties[idx - 1], dict) else {}
-        return _party_result_role_name(idx, row or {"الطرف": f"الطرف {idx}"})
-    except Exception:
-        return "قائد مركبة الطرف الأول"
 
-def _personalize_technical_draft(text: str, actor: str) -> str:
-    """اربط مسودة الكيفية بالطرف المتسبب وأزل صيغ الشك بـ«أو» عند وصف السيطرة/السرعة."""
-    body = str(text or "").strip()
-    if not body:
-        return ""
-    actor = str(actor or "قائد مركبة الطرف الأول").strip()
-    for generic in (
-        "قائد المركبة المتسببة",
-        "قائد المركبة",
-        "السائق",
-    ):
-        if generic in body and actor not in body:
-            body = body.replace(generic, actor, 1)
-            break
-    if any(k in body for k in ("عدم سيطرة", "السيطرة", "مواءمة", "يكيف", "تكييف", "تكييف السرعة")):
-        body = (
-            f"نتيجة عدم سيطرة {actor} على مركبته وعدم مواءمة سرعته مع ظروف ومنعطفات الطريق "
-            "بما يحقق السلامة العامة لمستخدمي الطريق."
-        )
-    body = re.sub(r"\s+أو\s+لم\s+", " و", body)
-    return body
 
 # عبارات فعلية جازمة لبنود المحرك (بلا تخيير بـ«أو»)
 _ARTICLE_NARRATIVE_ACTIONS = {
@@ -12732,17 +10881,6 @@ def _vehicle_for_party_index(party_index: int, parties=None, vehicles=None) -> d
         return vehicles[party_index - 1]
     return {}
 
-def _companion_count_for_party(party_index: int, parties=None) -> int:
-    parties = list(parties if parties is not None else (st.session_state.get("parties") or []))
-    if not parties or party_index < 1:
-        return 0
-    total = 0
-    for party in parties:
-        if not isinstance(party, dict) or not _is_companion_role(party.get("المشاركة")):
-            continue
-        if _lookup_companion_vehicle_ordinal(party, parties) == int(party_index):
-            total += 1
-    return total
 
 def _describe_party_vehicle_intro(party_index: int, *, counterpart: bool = False) -> str:
     """وصف ميداني للمركبة/السائق دون لوحات أو سنوات صنع — الترقيم حسب ترتيب السائقين."""
@@ -12822,58 +10960,7 @@ def _collision_phrase() -> str:
     }
     return mapping.get(acc_type, acc_type or "التصادم")
 
-def _results_summary_phrase() -> str:
-    try:
-        raw = _strip_results_lead_in(build_accident_results_text())
-    except Exception:
-        raw = _read_tab3_saved_text("accident_results") if "accident_results" in TAB3_LOCKED_TEXT_BY_ID else ""
-    lines = [ln.strip(" .-") for ln in str(raw or "").splitlines() if ln.strip()]
-    # أزل الترقيم 1- 
-    cleaned = []
-    for ln in lines:
-        ln = re.sub(r"^\d+\s*-\s*", "", ln).strip().rstrip(".")
-        if ln:
-            cleaned.append(ln)
-    if cleaned:
-        return "، ".join(cleaned[:6])
-    bits = []
-    try:
-        deaths = int(st.session_state.get("p1_acc_deaths") or 0)
-        injuries = int(st.session_state.get("p1_acc_injuries") or 0)
-    except Exception:
-        deaths, injuries = 0, 0
-    if deaths:
-        bits.append("وفيات" if deaths > 1 else "وفاة")
-    if injuries:
-        bits.append("إصابات" if injuries > 1 else "إصابة")
-    bits.append("تلفيات بالمركبات")
-    if st.session_state.get(SAVED_HAS_PROP) or st.session_state.get("results_property_damage_enabled"):
-        bits.append("تلفيات ممتلكات")
-    if st.session_state.get(SAVED_HAS_ANIMALS) or st.session_state.get("results_animal_loss_enabled"):
-        bits.append("نفوق حيوانات")
-    return " و".join(bits) if bits else "تلفيات مادية"
 
-def _causes_clause_for_party(party_index: int, articles: list) -> str:
-    actions = []
-    for art in articles or []:
-        phrase = _article_action_phrase(art)
-        if phrase and phrase not in actions:
-            actions.append(phrase)
-    if not actions:
-        return ""
-    ord_ar = _narrative_ordinal_ar(party_index)
-    if len(actions) == 1:
-        joined = actions[0]
-    elif len(actions) == 2:
-        joined = f"{actions[0]}، و{actions[1]}"
-    else:
-        joined = "، و".join(actions[:-1]) + f"، و{actions[-1]}"
-    # صياغات خاصة للسيطرة
-    if any("عدم سيطرته" in a or "مواءمة سرعته" in a for a in actions):
-        tail = " مما أدى إلى فقدانه السيطرة على مركبته وانحرافها عن مسارها الآمن"
-    else:
-        tail = " مما أدى إلى وقوع الحادث"
-    return f"وبسبب {joined}{tail}"
 
 def _narrative_quick_options_from_session() -> dict:
     """خيارات سريعة فوق كيفية الوقوع + أي بيانات متاحة من الكروكي."""
@@ -13850,7 +11937,7 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[2]:
     render_estidlal_inspection_closing()
 if st.session_state.active_tab == MAIN_TAB_OPTIONS[4]:
     st.markdown(
-        "<hr style='border:0;height:1px;background:linear-gradient(90deg,transparent,#7dd3fc,transparent);margin:22px 0 14px 0;'>",
+        "<hr style='border:0;height:1px;background:#94A3B8;margin:22px 0 14px 0;'>",
         unsafe_allow_html=True,
     )
     st.markdown("### 📋 التصنيف والحقوق والإجراءات المتخذة")
@@ -14121,13 +12208,6 @@ def _on_sketch_choice_tab4():
     else:
         st.session_state.pop("_omit_sketch_page", None)
 
-def _on_sketch_choice_tab5():
-    # عند اختيار حذف صفحة الكروكي لحادث قديم: تخطّي بناء sketch_page_html نهائياً
-    st.session_state.include_sketch = st.session_state.get("include_sketch_choice_tab5") == _SKETCH_ATTACH_LABEL
-    if not st.session_state.include_sketch:
-        st.session_state["_omit_sketch_page"] = True
-    else:
-        st.session_state.pop("_omit_sketch_page", None)
 
 def _sketch_availability_control(widget_key, on_change):
     """مفتاح الواجهة مستقل عن include_sketch؛ تُحدَّث القيمة الدائمة عبر on_change فقط."""
@@ -14229,7 +12309,7 @@ def _accept_asphalt_commit(sketch_image_state_key: str, default_loc: str):
             except Exception:
                 pass
             try:
-                import bayyinah_persistence as _bp
+                import estidlal_persistence as _bp
                 _bp.save_full_workspace(reason="sketch_commit")
             except Exception:
                 pass
@@ -14365,7 +12445,7 @@ def _render_aerial_reference():
             # حفظ فوري دائم عند الاعتماد (نفس أسلوب الكروكي)
             _remember_aerial_data_url(sat_result["image"], map_state)
             try:
-                import bayyinah_persistence as _bp
+                import estidlal_persistence as _bp
                 _bp.save_full_workspace(reason="aerial_commit")
             except Exception:
                 pass
@@ -14509,2533 +12589,11 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[1]:
     render_compact_sketch_legends(key_prefix="legend_key_")
     legend_keys = [str(st.session_state.get(f"legend_key_{index}") or "") for index in range(1, 11)]
 
-MAX_ACCIDENT_PHOTOS = 50
-GALLERY_IMAGE_MAX_EDGE = 1400
-GALLERY_IMAGE_JPEG_QUALITY = 78
 
-def _gallery_file_fingerprint(uploaded_file) -> str:
-    """بصمة ثابتة للملف (اسم + حجم) لربط نتيجة الضغط في الجلسة."""
-    name = str(getattr(uploaded_file, "name", "") or "")
-    size = getattr(uploaded_file, "size", None)
-    if size is None:
-        try:
-            pos = uploaded_file.tell()
-            uploaded_file.seek(0, os.SEEK_END)
-            size = uploaded_file.tell()
-            uploaded_file.seek(pos)
-        except Exception:
-            size = 0
-    return f"{name}_{size}"
 
-def convert_gallery_image(uploaded_file, cache_key: str | None = None):
-    """ضغط مرة واحدة لكل صورة جديدة: EXIF + أقصى بُعد 1400px + JPEG 78% ثم Base64 في session_state."""
-    key = cache_key or _gallery_file_fingerprint(uploaded_file)
-    cache = st.session_state.setdefault("_gallery_b64_cache", {})
-    cached = cache.get(key)
-    if isinstance(cached, str) and cached.startswith("data:image/"):
-        return cached
-    try:
-        uploaded_file.seek(0)
-        with Image.open(uploaded_file) as source:
-            image = ImageOps.exif_transpose(source)
-            image = image.convert("RGB")
-            width, height = image.size
-            edge = int(GALLERY_IMAGE_MAX_EDGE)
-            if width > edge or height > edge:
-                image.thumbnail((edge, edge), Image.Resampling.LANCZOS)
-            buffer = io.BytesIO()
-            image.save(
-                buffer,
-                format="JPEG",
-                quality=int(GALLERY_IMAGE_JPEG_QUALITY),
-                optimize=True,
-            )
-        encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
-        result = f"data:image/jpeg;base64,{encoded}"
-        cache[key] = result
-        # حافظ على حجم الكاش ضمن الحد الأقصى للصور
-        if len(cache) > MAX_ACCIDENT_PHOTOS * 2:
-            overflow = list(cache.keys())[:-MAX_ACCIDENT_PHOTOS]
-            for stale in overflow:
-                cache.pop(stale, None)
-        return result
-    except Exception:
-        return None
 
-def build_official_page_footer_html(dept_region: str, dept_section: str) -> str:
-    """توليد تذييل رسمي بخطين متوازيين في أسفل كل صفحة A4 مرتبط بإعدادات الإدارة والقسم."""
-    region_clean = html.escape(str(dept_region or "").strip())
-    section_clean = html.escape(str(dept_section or "").strip())
-    if region_clean and section_clean:
-        right_txt = region_clean
-        center_txt = "الإدارة العامة للمرور"
-        left_txt = section_clean
-    elif region_clean or section_clean:
-        right_txt = "الإدارة العامة للمرور"
-        center_txt = "تقرير حادث مروري رسمي"
-        left_txt = region_clean or section_clean
-    else:
-        right_txt = "الإدارة العامة للمرور"
-        center_txt = "تقرير حادث مروري رسمي"
-        left_txt = "شعبة الحوادث المرورية"
-    return f"""
-    <div class="official-page-footer" dir="rtl">
-        <div class="official-footer-line-primary"></div>
-        <div class="official-footer-line-secondary"></div>
-        <div class="official-footer-meta">
-            <span class="footer-col-right">{right_txt}</span>
-            <span class="footer-col-center">❖ {center_txt} — صفحة <span class="a4-page-current">1</span> من <span class="a4-page-total">1</span> ❖</span>
-            <span class="footer-col-left">{left_txt}</span>
-        </div>
-    </div>
-    """
 
-def generate_clean_print_html(how_text, results_text, show_numbers=False):
-    results_text = _strip_results_lead_in(results_text)
-    page_counter_css = """
-        @bottom-center {
-            content: "صفحة " counter(page) " من " counter(pages);
-            font-family: 'Tajawal', sans-serif;
-            font-size: 10pt;
-            color: #444;
-        }
-    """ if show_numbers else """
-        @bottom-center { content: none !important; }
-    """
-    return f"""
-    <!DOCTYPE html>
-    <html lang="ar" dir="rtl">
-    <head>
-        <meta charset="UTF-8">
-        <title>تقرير حادث مروري رسمي</title>
-        <style>
-            @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap');
-            
-            @page {{
-                size: A4 portrait;
-                margin: 0mm !important;
-                {page_counter_css}
-            }}
-            body {{
-                font-family: 'Tajawal', sans-serif;
-                margin: 0;
-                padding: 0;
-                color: #000;
-                background: #fff;
-                direction: rtl;
-                font-size: 11px;
-                line-height: 1.6;
-            }}
-            .report-container {{
-                width: 100%;
-                max-width: 190mm;
-                margin: 0 auto;
-            }}
-            .report-box {{
-                border: 1.5px solid #111;
-                border-radius: 6px;
-                padding: 12px 15px;
-                margin-bottom: 12px;
-                page-break-inside: avoid; break-inside: avoid; page-break-after: avoid;
-                break-inside: avoid;
-                background-color: #fff;
-            }}
-            .section-title {{
-                font-weight: 700;
-                font-size: 13pt;
-                background-color: #f1f5f9 !important;
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-                padding: 6px 10px;
-                border-bottom: 1.5px solid #111;
-                margin: -12px -15px 10px -15px;
-                border-radius: 4px 4px 0 0;
-            }}
-            .content-text {{
-                white-space: pre-wrap;
-                text-align: justify;
-            }}
-            /* ضبط الصور والقرائن المرئية لتتلاءم مع الصفحة ولا تسبب صفحات فارغة */
-            .evidence-image-container {{
-                display: flex;
-                flex-wrap: wrap;
-                gap: 10px;
-                justify-content: center;
-                margin-top: 10px;
-                page-break-inside: avoid; break-inside: avoid; page-break-after: avoid;
-                break-inside: avoid;
-            }}
-            .evidence-image-container img {{
-                max-width: 45%;
-                max-height: 60mm;
-                object-fit: contain;
-                border: 1px solid #ccc;
-                border-radius: 4px;
-                padding: 3px;
-            }}
-            .content-text, .report-box {{
-                font-size: 11px;
-            }}
-            @media screen {{
-                body {{
-                    padding: 20px;
-                    background: #e9ecef;
-                }}
-                .report-container {{
-                    background: #fff;
-                    padding: 15mm;
-                    box-shadow: 0 4px 15px rgba(0,0,0,0.15);
-                }}
-            }}
-            @media print {{
-                body, .content-text, .report-box {{
-                    font-size: 9px !important;
-                }}
-            }}
-        
-</style>
-    </head>
-    <body>
-        <div class="report-container">
-            <div class="report-box">
-                <div class="section-title">أولاً: كيفية وقوع الحادث (الصياغة الفنية الدقيقة)</div>
-                <div class="content-text">{how_text or "لم يتم إدخال نص."}</div>
-            </div>
-            <div class="report-box">
-                <div class="section-title">ثانياً: نتائج الحادث والمسؤولية</div>
-                <div class="content-text">{results_text or "لم يتم إدخال نص."}</div>
-            </div>
-        </div>
-        <script>
-            window.onload = function() {{
-                setTimeout(function() {{ window.print(); }}, 400);
-            }};
-        </script>
-    </body>
-    </html>
-    """
 
-def build_full_a4_report_html():
-    """يبني HTML التقرير الكامل A4. يُستدعى فقط عند التبويب الرابع أو عند ضغط الطباعة."""
-    _load_remembered_sketch()
-    _load_remembered_aerial()
-    sketch_src = str(st.session_state.get("sketch_data_url") or "").strip()
-    if not sketch_src.startswith("data:image/"):
-        adopted_path = SAVED_IMAGES_DIR / "adopted_sketch.png"
-        if adopted_path.is_file():
-            try:
-                sketch_src = "data:image/png;base64," + base64.b64encode(adopted_path.read_bytes()).decode("ascii")
-            except OSError:
-                sketch_src = ""
-    aerial_src = str(st.session_state.get("aerial_sketch_data_url") or st.session_state.get("aerial_data_url") or "").strip()
-    media_mode = _sync_report_media_mode_from_flags()
-    show_sketch_media = media_mode in ("كلاهما", "كروكي فقط") and bool(st.session_state.get("include_sketch", True))
-    show_aerial_media = media_mode in ("كلاهما", "جوي فقط") and bool(st.session_state.get("include_aerial", True))
-    if not show_sketch_media:
-        sketch_src = ""
-    if not show_aerial_media:
-        aerial_src = ""
-    safe_sketch_src = html.escape(sketch_src, quote=True) if sketch_src.startswith("data:image/") else ""
-    safe_aerial_src = html.escape(aerial_src, quote=True) if aerial_src.startswith("data:image/") else ""
-    
-    def _framed_shot(title, src, alt, max_height, compact=False):
-        title_style = (
-            "font-weight:800; font-size:10.5px; text-align:center; padding:2px 6px; margin-bottom:2px;"
-            if compact else
-            "font-weight:800; font-size:12.5px; text-align:center; margin-bottom:1.2mm;"
-        )
-        frame_pad = "3px" if compact else "1.6mm"
-        return (
-            f'<div style="border:1.4px solid #000; background:#fff; padding:{frame_pad}; box-sizing:border-box;">'
-            f'<div style="{title_style}">{title}</div>'
-            f'<img src="{src}" alt="{alt}" style="width:100%; max-height:{max_height}; height:auto; object-fit:contain; display:block; margin:0 auto;">'
-            "</div>"
-        )
-    
-    _single_img = "width:100%; max-height:84mm; height:auto; object-fit:contain; display:block; margin:0 auto;"
-    if safe_sketch_src and safe_aerial_src and st.session_state.get("aerial_place") == "beside":
-        sketch_figure = (
-            '<div style="display:flex; justify-content:space-between; width:100%; align-items:stretch; gap:3mm;">'
-            f'<div style="width:49%;">{_framed_shot("الكروكي التوضيحي", safe_sketch_src, "كروكي الحادث", "84mm", True)}</div>'
-            f'<div style="width:49%;">{_framed_shot("التصوير الجوي الفضائي", safe_aerial_src, "لقطة التصوير الجوي", "84mm", True)}</div>'
-            "</div>"
-        )
-    elif safe_sketch_src and safe_aerial_src:
-        sketch_figure = (
-            _framed_shot("الكروكي التوضيحي", safe_sketch_src, "كروكي الحادث", "84mm", True)
-            + '<div style="height:2mm;"></div>'
-            + _framed_shot("التصوير الجوي الفضائي", safe_aerial_src, "لقطة التصوير الجوي", "84mm", True)
-        )
-    elif safe_aerial_src:
-        sketch_figure = (
-            f'<img src="{safe_aerial_src}" alt="لقطة التصوير الجوي" style="{_single_img}">'
-        )
-    elif safe_sketch_src:
-        sketch_figure = (
-            f'<img src="{safe_sketch_src}" alt="كروكي الحادث" style="{_single_img}">'
-        )
-    else:
-        sketch_figure = '<div style="width:100%;height:84mm;border:1.5px solid #000;border-radius:4px;background:#fff;"></div>'
-    logo_src = get_base64_image("traffic_logo.png")
-    sig_officer = _signature_data_url("signature.png", "signature.jpg", "signature.jpeg")
-    stored_sig = str(st.session_state.get("sig_base64") or "").strip()
-    if not sig_officer and stored_sig.startswith("data:image/"):
-        sig_officer = stored_sig
-    elif not sig_officer and stored_sig:
-        sig_officer = get_base64_image(stored_sig)
-    sig_supervisor = _signature_data_url(
-        "signature_supervisor.png",
-        "signature_supervisor.jpg",
-        "signature_supervisor.jpeg",
-    )
-    sig_manager = _signature_data_url(
-        "signature_manager.png",
-        "signature_manager.jpg",
-        "signature_manager.jpeg",
-    )
-    # تهيئة محلية صريحة من session_state — يمنع UnboundLocalError بعد فصل الدالة عن نطاق السايدبار
-    _dept_defaults = default_dept_staff_for()
-    dept_region = _page1_cell(
-        st.session_state.get("p1_dept_region")
-        or _dept_defaults.get("dept_region")
-        or ""
-    )
-    dept_branch = _page1_cell(
-        st.session_state.get("p1_dept_branch")
-        or _dept_defaults.get("dept_section")
-        or ""
-    )
-    officer_1_name = _page1_cell(st.session_state.get("officer_1_name") or "")
-    officer_1_rank = _page1_cell(st.session_state.get("officer_1_rank") or "")
-    officer_2_name = _page1_cell(st.session_state.get("officer_2_name") or "")
-    officer_2_rank = _page1_cell(st.session_state.get("officer_2_rank") or "")
-    manager_name = _page1_cell(st.session_state.get("manager_name") or "")
-    manager_rank = _page1_cell(st.session_state.get("manager_rank") or "")
-    def build_header():
-        logo_html = f'<img src="{logo_src}" alt="شعار المرور">' if logo_src else '<div class="logo-fallback">الأمن العام<br>المرور</div>'
-        return f"""
-        <div class="header-Title">بسم الله الرحمن الرحيم</div>
-        <div class="header-box">
-            <div class="header-right">
-                المملكة العربية السعودية<br>وزارة الداخلية<br>الأمن العام<br>الإدارة العامة للمرور<br>{dept_region}<br>{dept_branch}
-            </div>
-            <div class="header-logo">{logo_html}</div>
-            <div class="header-center">
-                الرقم: ...........................<br>
-                التاريخ: ..........................<br>
-                المشفوعات: ....................<br>
-                الموضوع: .......................
-            </div>
-        </div>
-        """
-    # قراءة كل حقول A4 من session_state فقط — لا تعتمد على متغيرات محلية عبر التبويبات
-    _a4 = load_a4_report_fields_from_session()
-    _party_columns = list(_PARTY_TABLE_COLUMNS)
-    _vehicle_columns = list(_VEHICLE_TABLE_COLUMNS)
-    parties_df = _a4["parties_df"]
-    vehicles_df = _a4["vehicles_df"]
-    acc_num = _a4["acc_num"]
-    acc_date = _a4["acc_date"]
-    acc_time = _a4["acc_time"]
-    acc_loc = _a4["acc_loc"]
-    acc_type = _a4["acc_type"]
-    acc_injuries = _a4["acc_injuries"]
-    acc_deaths = _a4["acc_deaths"]
-    acc_weather = _a4["acc_weather"]
-    acc_cause = _a4["acc_cause"]
-    acc_results = _a4["acc_results"]
-    acc_how = _a4["acc_how"]
-    accident_nature = str(_a4["accident_nature"] or "")
-    accident_nature_val = str(_a4["accident_nature_val"] or accident_nature)
-    rights_status = str(_a4["rights_status"] or "")
-    rights_status_val = str(_a4["rights_status_val"] or rights_status)
-    participating_agency = _a4["participating_agency"]
-    escaped_vehicles = _a4["escaped_vehicles"]
-    shots_fired = _a4["shots_fired"]
-    contraband_found = _a4["contraband_found"]
-    road_name_sign = _a4["road_name_sign"]
-    legend_keys = _a4["legend_keys"]
-    final_actions_html = _a4["final_actions_html"]
-    liability_html = _a4["liability_html"]
-    
-    parties_head = "".join(f"<th>{label}</th>" for _key, label in _party_columns)
-    vehicles_head = "".join(f"<th>{label}</th>" for _key, label in _vehicle_columns)
-    if not isinstance(parties_df, pd.DataFrame):
-        parties_df = pd.DataFrame(st.session_state.get("parties") or [])
-    if not isinstance(vehicles_df, pd.DataFrame):
-        vehicles_df = pd.DataFrame(st.session_state.get("vehicles") or [])
-    # تنظيف None/NaN قبل الطباعة + مزامنة صفات الأطراف بأسماء السائقين
-    if not parties_df.empty:
-        _a4_parties, _ = _normalize_party_qualification_rows(_frame_records(parties_df))
-        parties_df = pd.DataFrame(_a4_parties)
-    _a4_party_records = (
-        _frame_records(parties_df) if isinstance(parties_df, pd.DataFrame) and not parties_df.empty
-        else list(st.session_state.get("parties") or [])
-    )
-    _a4_vehicles_records = _filter_report_vehicle_records(
-        _a4_party_records,
-        (
-            _frame_records(vehicles_df) if isinstance(vehicles_df, pd.DataFrame) and not vehicles_df.empty
-            else list(st.session_state.get("vehicles") or [])
-        ),
-    )
-    vehicles_df = pd.DataFrame(_a4_vehicles_records)
-    # بعد رسم حقول الأطراف: احسب المسميات فقط دون كتابة مفاتيح الودجات
-    refresh_party_role_titles(
-        parties=_a4_party_records,
-        vehicles=_a4_vehicles_records,
-        force=False,
-        update_widget_state=False,
-    )
-    parties_rows = ""
-    for _, row in parties_df.iterrows():
-        cells = []
-        role_val = _page1_cell(row.get("المشاركة", ""))
-        printed_role = role_val
-        if _is_companion_role(role_val):
-            _veh_no = _vehicle_ordinal_for_party_row(row.to_dict(), _a4_party_records)
-            _ord = _VEHICLE_ORDINALS_AR.get(int(_veh_no) or 1, "الأولى")
-            _kind = "راكب" if "راكب" in role_val and "مرافق" not in role_val else "مرافق"
-            printed_role = f"{_kind} (المركبة {_ord})"
-        elif "مشاة" in role_val or "عابر" in role_val:
-            printed_role = "مشاة"
-        for key, _label in _party_columns:
-            if key == "التأهيل":
-                cells.append(f"<td style=\"text-align:center; vertical-align:middle;\">{_party_qualification_cell_html(role_val, row.get(key, ''))}</td>")
-            elif key == "المشاركة":
-                cells.append(f"<td>{html.escape(printed_role)}</td>")
-            else:
-                cells.append(f"<td>{html.escape(_page1_cell(row.get(key, '')))}</td>")
-        parties_rows += "<tr>" + "".join(cells) + "</tr>"
-    _expired_summary_bits = []
-    for _ep in _party_rows_for_liability(_a4_party_records):
-        if not _is_expired_license_driver(_ep):
-            continue
-        _expired_summary_bits.append(
-            f"{_ep.get('الطرف') or 'سائق'} / {_ep.get('الاسم') or 'بدون اسم'} — رخصة منتهية"
-        )
-    drivers_license_summary_html = ""
-    if _expired_summary_bits:
-        drivers_license_summary_html = (
-            "<p style='margin:8px 0 0; font-size:13px; font-weight:700; color:#9a3412;'>"
-            "ملخص السائقين: "
-            + html.escape(" · ".join(_expired_summary_bits))
-            + "</p>"
-        )
-    vehicles_rows = ""
-    for row in _a4_vehicles_records:
-        if not isinstance(row, dict):
-            continue
-        vehicles_rows += "<tr>" + "".join(
-            f"<td>{html.escape(_page1_cell(row.get(key, '')))}</td>" for key, _label in _vehicle_columns
-        ) + "</tr>"
-    _p1_party_count = int(parties_df.shape[0]) if isinstance(parties_df, pd.DataFrame) else 0
-    _p1_vehicle_count = len([r for r in (_a4_vehicles_records or []) if isinstance(r, dict)])
-    # الحوادث الاستثنائية الضخمة فقط: فصل جدول المركبات لورقة A4 مستقلة بترويسة وتذييل
-    _split_vehicles_page = bool(vehicles_rows.strip()) and (_p1_party_count > 5 or _p1_vehicle_count > 4)
-    _p1_onpage_vehicle_count = 0 if _split_vehicles_page else int(_p1_vehicle_count or 0)
-    _p1_total_rows = int(_p1_party_count or 0) + _p1_onpage_vehicle_count
-    if _p1_total_rows >= 10:
-        _p1_density = "p1-expand-tight"
-    elif _p1_total_rows >= 7:
-        _p1_density = "p1-expand-mid"
-    else:
-        _p1_density = "p1-expand-comfort"
-    p1_page_class = f"a4-sheet page report-page page-flow page-p1 {_p1_density}"
-    acc_num = _page1_cell(acc_num)
-    acc_date = _page1_cell(acc_date)
-    acc_time = _page1_cell(acc_time)
-    acc_loc = _page1_cell(acc_loc)
-    acc_type = _page1_cell(acc_type)
-    acc_injuries = _page1_cell(acc_injuries)
-    acc_deaths = _page1_cell(acc_deaths)
-    acc_weather = _page1_cell(acc_weather)
-    acc_cause = _page1_cell(acc_cause)
-    acc_results = _page1_cell(acc_results)
-    acc_how = _page1_cell(acc_how)
-    # dept_region/dept_branch/officer_*/manager_* مُهيَّأة أعلاه من session_state قبل build_header
-    # جدول معد التقرير: الأعمدة المفعّلة فقط، وبالترتيب مباشر ثم مشرف ثم مدير
-    _staff_titles = load_permanent_dept_staff() or {}
-    _mubasher_title = _clean_report_title(
-        st.session_state.get("officer_report_title")
-        or _staff_titles.get("officer_report_title")
-        or "مباشر الحوادث",
-        "مباشر الحوادث",
-    )
-    _supervisor_title = _clean_report_title(
-        st.session_state.get("supervisor_report_title")
-        or _staff_titles.get("supervisor_report_title")
-        or "مشرف الحوادث",
-        "مشرف الحوادث",
-    )
-    _mgr_title = _clean_manager_report_title(
-        st.session_state.get("manager_report_title")
-        or _staff_titles.get("manager_report_title"),
-        st.session_state.get("manager_title")
-        or _staff_titles.get("manager_title"),
-    )
-    active_signers = []
-    if _signer_visible("show_mubasher"):
-        active_signers.append({
-            "title": _mubasher_title,
-            "name": officer_1_name,
-            "rank": officer_1_rank,
-            "sig": _signature_box(sig_officer),
-        })
-    if _signer_visible("show_mushrif"):
-        active_signers.append({
-            "title": _supervisor_title,
-            "name": officer_2_name,
-            "rank": officer_2_rank,
-            "sig": _signature_box(sig_supervisor),
-        })
-    if _signer_visible("show_mudir"):
-        active_signers.append({
-            "title": _mgr_title,
-            "name": manager_name,
-            "rank": manager_rank,
-            "sig": _signature_box(sig_manager),
-        })
-    sign_block_html = ""
-    if len(active_signers) > 0:
-        sign_col_count = len(active_signers)
-        sign_col_width = 100 / sign_col_count
-        sign_colgroup = "".join(
-            f'<col style="width:{sign_col_width}%">' for _ in active_signers
-        )
-        sign_header_cells = "".join(
-            f"<th>{html.escape(str(signer.get('title') or ''))}</th>" for signer in active_signers
-        )
-        sign_name_cells = "".join(
-            f"<td>الاسم: {html.escape(str(signer.get('name') or ''))}</td>" for signer in active_signers
-        )
-        sign_rank_cells = "".join(
-            f"<td>الرتبة: {html.escape(str(signer.get('rank') or ''))}</td>" for signer in active_signers
-        )
-        sign_sig_cells = "".join(f"<td>{signer.get('sig') or ''}</td>" for signer in active_signers)
-        sign_block_html = f"""
-                <div class="a4-keep-together sign-block">
-                <table class="sign-table" role="table">
-                    <colgroup>{sign_colgroup}</colgroup>
-                    <thead>
-                    <tr><th colspan="{sign_col_count}">معد التقرير</th></tr>
-                    <tr>{sign_header_cells}</tr>
-                    </thead>
-                    <tbody>
-                    <tr>{sign_name_cells}</tr>
-                    <tr>{sign_rank_cells}</tr>
-                    <tr class="sig-row">{sign_sig_cells}</tr>
-                    </tbody>
-                </table>
-                </div>
-        """
-    accident_nature_val = _page1_cell(accident_nature_val)
-    rights_status_val = _page1_cell(rights_status_val)
-    participating_agency = _page1_cell(participating_agency)
-    escaped_vehicles = _page1_cell(escaped_vehicles)
-    shots_fired = _page1_cell(shots_fired)
-    contraband_found = _page1_cell(contraband_found)
-    road_name_sign = _page1_cell(road_name_sign)
-    acc_results = _strip_results_lead_in(acc_results)
-    results_html = "<br>".join(html.escape(line) for line in str(acc_results or "").split("\n") if line.strip())
-    acc_how_html = html.escape(str(acc_how or "")).replace("\n", "<br>")
-    a4_autofit_base_font_px = _estimate_a4_autofit_base_font_px(
-        results_text=str(acc_results or ""),
-        how_text=str(acc_how or ""),
-        liability_html=str(liability_html or ""),
-        actions_html=str(final_actions_html or ""),
-        rights_text=str(rights_status_val or ""),
-    )
-    criminal_details_html = ""
-    accident_nature = str(
-        st.session_state.get("accident_nature")
-        or accident_nature_val
-        or accident_nature
-        or ""
-    )
-    if "جنائي" in accident_nature:
-        criminal_details_html = f"""
-            <div class="table-scroll"><table>
-                <tr><th>تفاصيل الشق الجنائي والأمني</th></tr>
-                <tr><td style="text-align:right;">الجهة الأمنية المباشرة: {html.escape(str(participating_agency or ""))}</td></tr>
-                <tr><td style="text-align:right;">بيانات المركبات الهاربة أو المعترضة: {html.escape(str(escaped_vehicles or ""))}</td></tr>
-                <tr><td style="text-align:right;">هل تم إطلاق نار أثناء المطاردة؟ {html.escape(str(shots_fired or ""))}</td></tr>
-                <tr><td style="text-align:right;">نتيجة تفتيش المركبة: {html.escape(str(contraband_found or ""))}</td></tr>
-            </table></div>
-        """
-    official_footer_html = build_official_page_footer_html(
-        st.session_state.get("p1_dept_region", dept_region),
-        st.session_state.get("p1_dept_branch", dept_branch),
-    )
-    # الصفحة 2: النتائج + الكيفية + الرأي كاملاً في ورقة واحدة — بلا شطر لصفحات إضافية
-    # صفحات ديناميكية بالكامل: 6 صور/صفحة حتى MAX_ACCIDENT_PHOTOS مع ترقيم متسلسل 1…N
-    photos_list = list(st.session_state.get("gallery_photos") or [])[:MAX_ACCIDENT_PHOTOS]
-    # إذا اختار المستخدم حذف صفحة الكروكي (حادث قديم) تخطَّ الصفحة نهائياً حتى مع وجود كروكي/جوي
-    _omit_sketch_page = st.session_state.get("include_sketch", True) is not True
-    include_sketch = (not _omit_sketch_page) and bool(safe_sketch_src or safe_aerial_src)
-    photos_pages_html = ""
-    photos_per_page = 6
-    annex_first_page = 5 if include_sketch else 4
-    for page_idx in range(0, len(photos_list), photos_per_page):
-        page_photos = photos_list[page_idx:page_idx + photos_per_page]
-        if not page_photos:
-            continue
-        photo_cards = ""
-        for offset, entry in enumerate(page_photos):
-            number = page_idx + offset + 1
-            safe_caption = html.escape(entry.get("caption") or "")
-            photo_cards += f"""
-        <div class="photo-card">
-            <img src="{entry['b64']}" alt="صورة {number}">
-            <div class="photo-meta">{number}<br>{safe_caption}</div>
-        </div>
-        """
-        page_number = annex_first_page + (page_idx // photos_per_page)
-        photos_pages_html += f"""
-        <div class="a4-sheet page report-page photo-annex">
-            {build_header()}
-            <div class="a4-sheet-body a4-keep-together" style="flex:1 1 auto; min-height:0; overflow:hidden;">
-            <div class="section-badge">ملحق الصور الفوتوغرافية لموقع الحادث</div>
-            <div class="photo-grid">{photo_cards}</div>
-            </div>
-            {official_footer_html}
-        </div>
-        """
-    page_number_css = ""
-    body_class = ""
-    sketch_page_html = ""
-    legend_cells = []
-    for legend_index, legend_line in enumerate(legend_keys, start=1):
-        legend_text = html.escape(str(legend_line or "").strip())
-        if not legend_text:
-            continue
-        legend_cells.append(
-            f"<td style=\"font-size:10px; padding:3px 6px; text-align:right; line-height:1.2;\">({legend_index}) {legend_text}</td>"
-        )
-    legend_rows = ""
-    for pair_start in range(0, len(legend_cells), 2):
-        pair = legend_cells[pair_start:pair_start + 2]
-        if len(pair) == 1:
-            pair.append("<td></td>")
-        legend_rows += "<tr>" + "".join(pair) + "</tr>"
-    legend_table_html = (
-        '<table class="sketch-legend" style="width:100%; border-collapse:collapse; margin:2mm 0 0 0; max-height:15mm; overflow:hidden;">'
-        f"{legend_rows}</table>"
-        if legend_rows else ""
-    )
-    if include_sketch:
-        sketch_page_html = f"""
-        <div class="a4-sheet page report-page">
-            {build_header()}
-            <div class="a4-sheet-body a4-keep-together" style="flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow:hidden;">
-            <div class="section-badge">كروكي وتوثيق موقع الحادث</div>
-            <div style="width:100%; text-align:center; margin-top:2px; flex:1 1 auto;">
-                {sketch_figure}
-            </div>
-            {legend_table_html}
-            </div>
-            {official_footer_html}
-        </div>
-        """
-    full_report_html = f"""
-    <!DOCTYPE html>
-    <html lang="ar" dir="rtl">
-    <head>
-    <meta charset="UTF-8">
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700&display=swap');
-        @page {{ size: A4 portrait; margin: 0mm !important; }}
-        *, *::before, *::after {{ box-sizing: border-box; }}
-        html, body {{
-            height: auto !important; max-height: none !important; margin: 0;
-            display: block !important; overflow: visible !important;
-        }}
-        body {{
-            font-family: 'Tajawal', sans-serif; background: #e5e7eb; margin: 0;
-        }}
-        .report-viewport,
-        .report-sheet,
-        .report-wrapper,
-        .print-container,
-        .pages-wrapper,
-        .preview-container {{
-            display: block !important;
-            height: auto !important;
-            max-height: none !important;
-            overflow: visible !important;
-            box-sizing: border-box;
-        }}
-        .report-viewport {{
-            width: 100%; max-width: none;
-            -webkit-overflow-scrolling: touch;
-        }}
-        .report-sheet {{
-            width: 210mm; min-width: 210mm; max-width: 210mm; margin: 0 auto;
-            transform: none;
-        }}
-        :root {{
-            --shared-box-font: {a4_autofit_base_font_px}px;
-            --shared-line-height: 1.5;
-            --shared-box-pad: 10px;
-            --section-gap: 6px;
-            --a4-box-pad: 10px;
-            --a4-box-margin: 6px;
-            --a4-badge-margin: 3mm;
-            --a4-badge-pad-y: 3px;
-            --a4-sheet-w: 210mm;
-            --a4-sheet-h: 295mm;
-            --a4-pad-y: 7mm;
-            --a4-pad-x: 11mm;
-        }}
-        .report-sheet .header-Title,
-        .report-sheet .section-badge {{
-            font-size: 13px !important; font-weight: 700;
-        }}
-        .report-sheet .box-content:not(.autofit-box):not(.section-box):not(.content-box):not(.report-box),
-        .report-sheet .header-box,
-        .report-sheet .photo-meta {{
-            font-size: 11.5px !important; font-weight: 600;
-        }}
-        .report-sheet th,
-        .report-sheet td {{
-            font-size: 11.5px !important; font-weight: 600;
-        }}
-        .report-sheet th {{ font-weight: 700; }}
-        /* حاوية ورقة A4 الموحدة — 295mm لتفادي صفحة Chrome البيضاء بعد تجاوز 296.9mm */
-        .a4-sheet, .page, .report-page, .a4-page {{
-            --shared-box-font: {a4_autofit_base_font_px}px;
-            --shared-line-height: 1.5;
-            --shared-box-pad: 10px;
-            --section-gap: 6px;
-            background: white;
-            width: 210mm; min-width: 210mm; max-width: 210mm;
-            height: 295mm !important; min-height: 295mm !important; max-height: 295mm !important;
-            margin: 0 auto 12mm auto;
-            padding: 7mm 11mm 6mm 11mm !important;
-            box-sizing: border-box !important; position: relative;
-            display: flex; flex-direction: column; justify-content: space-between;
-            overflow: hidden !important;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-            page-break-after: always; break-after: page;
-            page-break-inside: avoid; break-inside: avoid;
-            transform: none; flex-shrink: 0;
-        }}
-        .a4-sheet:last-of-type, .page:last-of-type, .report-page:last-of-type, .a4-page:last-of-type {{
-            page-break-after: auto; break-after: auto;
-        }}
-        .a4-sheet-body, .p1-body-flex, .page-body, .page-body-flex, .autofit-page-body, .p3-body-flex {{
-            flex: 1 1 auto;
-            min-height: 0;
-            overflow: hidden;
-        }}
-        /* توحيد صناديق المحتوى (أسماء فهد + الأسماء الفعلية الحالية) */
-        .page .section-box,
-        .page .content-box,
-        .page .report-box,
-        .page .box-content.autofit-box,
-        .page .liability-box.autofit-box,
-        .a4-page .section-box,
-        .a4-page .content-box,
-        .a4-page .report-box,
-        .a4-page .box-content.autofit-box,
-        .a4-page .liability-box.autofit-box {{
-            font-size: var(--shared-box-font, 13.5px) !important;
-            line-height: var(--shared-line-height, 1.42) !important;
-            padding: var(--shared-box-pad, 12px) !important;
-            padding-bottom: 10px !important;
-            margin-bottom: var(--section-gap, 8px) !important;
-            box-sizing: border-box;
-            height: auto !important;
-            max-height: none !important;
-            overflow: visible !important;
-            flex-shrink: 0 !important;
-        }}
-        .page .section-box *:not(.statute-quote):not(.statute-line),
-        .page .content-box *:not(.statute-quote):not(.statute-line),
-        .page .report-box *:not(.statute-quote):not(.statute-line),
-        .page .box-content.autofit-box *:not(.statute-quote):not(.statute-line),
-        .a4-page .section-box *:not(.statute-quote):not(.statute-line),
-        .a4-page .content-box *:not(.statute-quote):not(.statute-line),
-        .a4-page .report-box *:not(.statute-quote):not(.statute-line),
-        .a4-page .box-content.autofit-box *:not(.statute-quote):not(.statute-line) {{
-            font-size: inherit !important;
-            line-height: inherit !important;
-        }}
-        .page .statute-quote,
-        .page .statute-line,
-        .a4-page .statute-quote,
-        .a4-page .statute-line,
-        .page .statute-quote *,
-        .page .statute-line *,
-        .a4-page .statute-quote *,
-        .a4-page .statute-line * {{
-            font-size: calc(var(--shared-box-font, 13.5px) * 0.93) !important;
-            line-height: var(--shared-line-height, 1.60) !important;
-            color: #1d4e89 !important;
-            font-weight: 600 !important;
-        }}
-        .page .statute-quote,
-        .page .statute-line,
-        .a4-page .statute-quote,
-        .a4-page .statute-line {{
-            margin: 4px 14px 6px 0;
-            white-space: normal;
-            overflow-wrap: anywhere;
-        }}
-        /* الصفحة 2 فقط: ضغط إضافي (~22mm) لتفادي الصفحة البيضاء وقص الترويسة */
-        .a4-sheet.page-p2,
-        .page.page-p2 {{
-            overflow: hidden !important;
-            height: 295mm !important;
-            min-height: 295mm !important;
-            max-height: 295mm !important;
-            padding: 7mm 11mm 6mm 11mm !important;
-        }}
-        .page-p2 .header-box {{
-            margin-bottom: 2mm !important;
-            min-height: 64px !important;
-        }}
-        .page-p2 .header-Title {{
-            margin-bottom: 1mm !important;
-        }}
-        .page-p2 .a4-sheet-body,
-        .page-p2 .page-body,
-        .page-p2 .page-body-flex,
-        .page-p2 .autofit-page-body {{
-            overflow: hidden !important;
-            gap: 1px !important;
-            justify-content: flex-start !important;
-        }}
-        .page-p2 .section-badge {{
-            margin: 2px auto 1px auto !important;
-            padding: 2px 12px !important;
-            font-size: 11px !important;
-        }}
-        .page-p2 .a4-keep-together,
-        .page-p2 .liability-section,
-        .page-p2 .p2-section {{
-            page-break-inside: auto !important;
-            break-inside: auto !important;
-            page-break-after: avoid !important;
-            break-after: avoid !important;
-        }}
-        .page-p2 .box-content,
-        .page-p2 .results-box,
-        .page-p2 .how-happened-box,
-        .page-p2 .liability-box,
-        .page-p2 .box-content.liability-box,
-        .page-p2 .section-box,
-        .page-p2 .content-box,
-        .page-p2 .report-box {{
-            font-size: 9.4px !important;
-            line-height: 1.28 !important;
-            padding: 4px 8px !important;
-            margin-bottom: 1px !important;
-            overflow: hidden !important;
-            max-height: none !important;
-            height: auto !important;
-        }}
-        .page-p2 .liability-heading,
-        .page-p2 .liability-reason,
-        .page-p2 .liability-admin-note,
-        .page-p2 .liability-owner-solidarity,
-        .page-p2 .liability-block,
-        .page-p2 .liability-preamble,
-        .page-p2 .liability-nonresp,
-        .page-p2 .liability-box > div,
-        .page-p2 .liability-box p,
-        .page-p2 .liability-box li {{
-            font-size: 9.4px !important;
-            line-height: 1.28 !important;
-            margin: 1px 0 !important;
-        }}
-        .a4-sheet .liability-box,
-        .page .liability-box,
-        .a4-page .liability-box,
-        .box-content.liability-box {{
-            text-align: justify !important;
-            direction: rtl !important;
-            line-height: 1.36 !important;
-            font-size: 10px !important;
-            padding: 5px 9px !important;
-            overflow: visible !important;
-            max-height: none !important;
-            height: auto !important;
-        }}
-        .a4-sheet .liability-reason,
-        .page .liability-reason,
-        .a4-page .liability-reason {{
-            font-size: 10px !important;
-            line-height: 1.36 !important;
-            margin: 1px 0 !important;
-        }}
-        .page .liability-admin-note,
-        .a4-page .liability-admin-note {{
-            font-weight: 600 !important;
-            margin: 1px 0 !important;
-            text-align: justify !important;
-        }}
-        .page .liability-heading,
-        .a4-page .liability-heading,
-        .page .liability-nonresp,
-        .a4-page .liability-nonresp {{
-            font-weight: 700 !important;
-            margin: 1px 0 !important;
-            color: #0f3d2e !important;
-            text-align: justify !important;
-        }}
-        .page .liability-heading strong,
-        .a4-page .liability-heading strong {{
-            font-weight: 700 !important;
-            color: #0f3d2e !important;
-        }}
-        .page .liability-preamble,
-        .a4-page .liability-preamble {{
-            margin: 1px 0 2px 0 !important;
-            font-weight: 600 !important;
-            color: #1a1a1a !important;
-        }}
-        .page .liability-reasons,
-        .a4-page .liability-reasons {{
-            margin: 4px 0 8px 0;
-            padding: 0;
-            list-style-type: none;
-        }}
-        .page .liability-reason,
-        .a4-page .liability-reason {{
-            margin-bottom: 4px;
-            padding-right: 10px;
-            text-indent: 0;
-            text-align: justify !important;
-            line-height: 1.48 !important;
-        }}
-        .page .liability-block,
-        .a4-page .liability-block {{
-            margin-bottom: 8px;
-        }}
-        .page .liability-divider,
-        .a4-page .liability-divider {{
-            border: 0;
-            border-top: 1px solid #d1fae5;
-            margin: 7px 0;
-        }}
-        .page .liability-nonresp,
-        .a4-page .liability-nonresp {{
-            margin-top: 8px;
-            padding-top: 6px;
-            border-top: 1px solid #eee;
-        }}
-        .report-sheet table,
-        .report-sheet .table-scroll,
-        .report-sheet .box-content,
-        .report-sheet .header-box,
-        .report-sheet .photo-grid,
-        .report-sheet p,
-        .report-sheet li {{
-            width: 100%; max-width: 100%; box-sizing: border-box;
-        }}
-        .page-flow {{
-            display: flex; flex-direction: column; justify-content: space-between;
-            box-sizing: border-box;
-        }}
-        .page-flow table:not(.sign-table) th,
-        .page-flow table:not(.sign-table) td {{
-            padding: 4px 7px;
-        }}
-        .page-flow table.sign-table th,
-        .page-flow table.sign-table td {{
-            display: table-cell !important;
-            width: 50% !important;
-            padding: 8px 6px !important;
-        }}
-        .page-body,
-        .page-body-flex,
-        .autofit-page-body {{
-            flex: 1 0 auto;
-            min-height: 0;
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-start;
-            gap: var(--section-gap, 8px);
-            overflow: visible !important;
-            height: auto !important;
-            max-height: none !important;
-            width: 100%;
-            box-sizing: border-box;
-        }}
-        .page-flow > .table-scroll,
-        .page-flow > .box-content,
-        .page-body > .table-scroll,
-        .page-body > .box-content,
-        .page-body-flex > .table-scroll,
-        .page-body-flex > .box-content {{
-            flex: 0 0 auto;
-            min-height: 0;
-            height: auto !important;
-            max-height: none !important;
-            overflow: visible !important;
-            flex-shrink: 0 !important;
-        }}
-        .page-body > .section-box:last-of-type,
-        .page-body > .content-box:last-of-type,
-        .page-body > .report-box:last-of-type,
-        .page-body > .box-content.autofit-box:last-of-type,
-        .page-body-flex > .section-box:last-of-type,
-        .page-body-flex > .content-box:last-of-type,
-        .page-body-flex > .report-box:last-of-type,
-        .page-body-flex > .box-content.autofit-box:last-of-type,
-        .autofit-page-body > .box-content.autofit-box:last-of-type {{
-            flex-grow: var(--a4-last-box-grow, 0);
-        }}
-        .page.has-absolute-footer {{
-            padding-bottom: calc(18mm + 12mm);
-        }}
-        .liability-box {{
-            overflow: visible !important;
-            max-height: none !important;
-            min-height: 0;
-            height: auto !important;
-            flex-shrink: 0 !important;
-            padding-bottom: 10px !important;
-            page-break-inside: avoid;
-            break-inside: avoid;
-        }}
-        .autofit-box:not(.sign-table):not(table.sign-table),
-        .section-box:not(.sign-table),
-        .content-box:not(.sign-table),
-        .report-box:not(.sign-table),
-        [data-autofit]:not(.sign-table):not(table.sign-table):not([data-autofit="signatures"]) {{
-            overflow: visible !important;
-            height: auto !important;
-            max-height: none !important;
-            flex-shrink: 0 !important;
-            padding-bottom: 10px !important;
-            box-sizing: border-box;
-        }}
-        .photo-annex {{ page-break-before: always; overflow: hidden; }}
-        .photo-annex .header-box {{ min-height: 72px; margin-bottom: 3mm; padding-bottom: 3px; }}
-        .photo-annex .header-logo img {{ height: 64px; max-width: 72px; }}
-        .photo-annex .section-badge {{ margin: 0 auto 3mm auto; padding: 3px 14px; }}
-        .photo-grid {{
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            grid-template-rows: repeat(3, auto);
-            gap: 4mm;
-            align-items: start;
-            overflow: hidden;
-            width: 100%;
-            margin-bottom: 8mm; /* هامش أمان فوق التذييل */
-            box-sizing: border-box;
-        }}
-        .photo-card {{
-            width: 100%; max-width: 100%; margin-bottom: 0; text-align: center; overflow: hidden;
-            break-inside: avoid; page-break-inside: avoid;
-            box-sizing: border-box;
-        }}
-        .photo-card img {{
-            width: 100%; max-width: 100%; height: 58mm; max-height: 58mm; object-fit: contain;
-            display: block; margin: 0 auto;
-            border: 1.5px solid #1b4332; border-radius: 4px; background: #fff;
-        }}
-        /* جدول معد التقرير — قواعد أولية؛ القاعدة النهائية بعد OFFICIAL تتفوق على page-p3/page-flow */
-        table.sign-table {{
-            display: table !important;
-            table-layout: fixed !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            border-collapse: collapse !important;
-            border-spacing: 0 !important;
-            border: 1.5px solid #444 !important;
-            outline: none !important;
-            box-shadow: none !important;
-            margin: 8px 0 0 0 !important;
-            padding: 0 !important;
-            background: #fff;
-            direction: rtl !important;
-            flex-shrink: 0 !important;
-        }}
-        table.sign-table col {{ width: 50% !important; }}
-        table.sign-table thead,
-        table.sign-table tbody {{ display: table-row-group !important; }}
-        table.sign-table tr {{ display: table-row !important; }}
-        table.sign-table th,
-        table.sign-table td {{
-            display: table-cell !important;
-            width: 50% !important;
-            padding: 8px 6px !important;
-            box-sizing: border-box !important;
-            vertical-align: top !important;
-            text-align: center !important;
-            border: 1.5px solid #444 !important;
-            white-space: normal !important;
-        }}
-        table.sign-table th[colspan] {{ width: auto !important; }}
-        .photo-card .photo-meta {{
-            margin-top: 2px; font-weight: 600; font-size: 10.5px; line-height: 1.25;
-            overflow: hidden; white-space: normal; max-height: 9mm;
-        }}
-        .logo-fallback {{
-            border: 2px solid #1b4332; border-radius: 50%; width: 64px; height: 64px;
-            display: flex; align-items: center; justify-content: center; margin: auto;
-            font-weight: bold; color: #1b4332; line-height: 1.2; text-align: center; font-size: 10px;
-        }}
-        .header-logo img {{
-            height: 72px; width: auto; max-width: 80px; object-fit: contain;
-            display: block; margin: 0 auto;
-        }}
-        .header-Title {{ text-align: center; font-size: 12.5px; font-weight: 700; margin: 0 0 2mm 0; flex-shrink: 0; }}
-        .header-box {{
-            position: relative; display: flex; justify-content: space-between; align-items: center;
-            min-height: 72px; border-bottom: 3px double #1b4332; padding-bottom: 4px;
-            margin-bottom: 3mm; font-size: 11px; font-weight: 700; line-height: 1.35;
-            flex-shrink: 0;
-        }}
-        .header-right {{ width: 36%; text-align: right; }}
-        .header-center {{ width: 36%; text-align: center; }}
-        .header-logo {{
-            position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-            display: flex; justify-content: center; align-items: center; margin: 0;
-        }}
-        .section-badge {{
-            background: #d8f3dc; border: 1.5px solid #1b4332; border-radius: 6px;
-            padding: 3px 18px; font-weight: 700; font-size: 12.5px; display: table;
-            margin: 3mm auto; text-align: center; color: #1b4332;
-        }}
-        table {{ width: 100%; border-collapse: collapse; margin-bottom: 3mm; font-size: 11.5px; }}
-        th, td {{ border: 1.5px solid #444; padding: 4px 6px; text-align: center; font-size: 11.5px; font-weight: 600; }}
-        th {{ font-weight: 700; background-color: #d8f3dc; color: #1b4332; }}
-        .box-content {{
-            border: 1.5px solid #444; padding: var(--a4-box-pad, 14px); font-size: 15px; font-weight: bold;
-            line-height: 1.9; text-align: right; margin-bottom: var(--a4-box-margin, 16px); min-height: 72px;
-        }}
-        .box-content.autofit-box,
-        .box-content.section-box,
-        .box-content.content-box,
-        .box-content.report-box {{
-            font-size: var(--shared-box-font, 13.5px) !important;
-            line-height: var(--shared-line-height, 1.60) !important;
-            min-height: 0;
-            padding: var(--shared-box-pad, 14px) !important;
-            margin-bottom: var(--section-gap, 10px) !important;
-        }}
-        .page-flow .section-badge {{
-            margin: 6px auto 8px auto;
-            padding: var(--a4-badge-pad-y, 5px) 18px;
-        }}
-        .page-flow .section-badge + .section-badge,
-        .page-flow .section-badge + .badge-sub {{
-            margin-top: 10px !important;
-        }}
-        .box-content.liability-box {{
-            overflow: visible !important;
-            max-height: none !important;
-            min-height: 0;
-            height: auto !important;
-            flex-shrink: 0 !important;
-            padding: 5px 9px !important;
-            font-size: 10px !important;
-            line-height: 1.36 !important;
-        }}
-        .page-num {{ display: none !important; }}
-        .footer-page-num {{ display: none !important; }}
-        .header-Title, .header-box {{
-            flex-shrink: 0;
-        }}
-        .official-page-footer, .official-footer, .page-footer, .footer {{
-            position: relative; bottom: auto; left: auto; right: auto;
-            width: 100%; margin-top: auto; padding-top: 2mm; flex-shrink: 0;
-            box-sizing: border-box; direction: rtl;
-            page-break-inside: avoid; break-inside: avoid; page-break-before: avoid; break-before: avoid;
-            -webkit-print-color-adjust: exact; print-color-adjust: exact;
-        }}
-        .official-footer-line-primary {{
-            width: 100%; height: 0; border-top: 2.2px solid #1b4332 !important; margin: 0;
-        }}
-        .official-footer-line-secondary {{
-            width: 100%; height: 0; border-top: 0.9px solid #1b4332 !important;
-            margin-top: 2.5px; margin-bottom: 5px;
-        }}
-        .official-footer-meta {{
-            display: flex; justify-content: space-between; align-items: center;
-            font-size: 11.5px; font-weight: 700; color: #111827 !important;
-            line-height: 1.3; padding: 0 2px;
-        }}
-        .footer-col-right {{ text-align: right; flex: 1; }}
-        .footer-col-center {{
-            text-align: center; flex: 0 0 auto; font-size: 10.5px; font-weight: 600;
-            color: #1b4332 !important; padding: 0 12px;
-        }}
-        .footer-col-left {{ text-align: left; flex: 1; }}
-        .road-sign {{
-            background: #2d6a4f; color: white; border: 3px solid white; outline: 3px solid #2d6a4f;
-            border-radius: 8px; padding: 10px 18px; font-weight: bold; font-size: 15px; display: inline-block; margin-bottom: 25px;
-        }}
-        .table-scroll {{ width: 100%; max-width: 100%; }}
-        /* === الصفحة الأولى فقط: توزيع رأسي مرن وتوسعة الجداول حسب الكثافة === */
-        .page-p1 {{
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: space-between !important;
-        }}
-        .page-p1 .page-1-content,
-        .page-p1 .p1-body-flex {{
-            flex: 1 1 auto !important;
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: space-evenly !important;
-            gap: 0 !important;
-            padding: 0 !important;
-            min-height: 0 !important;
-            overflow: hidden !important;
-        }}
-        .page-p1 .p1-section-group {{
-            flex: 0 0 auto !important;
-            min-height: 0 !important;
-        }}
-        .page-p1.p1-expand-comfort table:not(.sign-table) th,
-        .page-p1.p1-expand-comfort table:not(.sign-table) td,
-        .page-p1.p1-expand-comfort .p1-section-group th,
-        .page-p1.p1-expand-comfort .p1-section-group td {{
-            padding: 14px 8px !important;
-            line-height: 1.75 !important;
-            font-size: 13.75px !important;
-        }}
-        .page-p1.p1-expand-comfort .section-badge {{
-            padding: 7px 24px !important;
-            margin-bottom: 10px !important;
-            font-size: 13px !important;
-        }}
-        .page-p1.p1-expand-mid table:not(.sign-table) th,
-        .page-p1.p1-expand-mid table:not(.sign-table) td,
-        .page-p1.p1-expand-mid .p1-section-group th,
-        .page-p1.p1-expand-mid .p1-section-group td {{
-            padding: 9px 6px !important;
-            line-height: 1.5 !important;
-            font-size: 12.5px !important;
-        }}
-        .page-p1.p1-expand-mid .section-badge {{
-            padding: 5px 18px !important;
-            margin-bottom: 6px !important;
-            font-size: 12.5px !important;
-        }}
-        .page-p1.p1-expand-tight .page-1-content,
-        .page-p1.p1-expand-tight .p1-body-flex {{
-            justify-content: flex-start !important;
-            gap: 2mm !important;
-        }}
-        .page-p1.p1-expand-tight table:not(.sign-table) th,
-        .page-p1.p1-expand-tight table:not(.sign-table) td,
-        .page-p1.p1-expand-tight .p1-section-group th,
-        .page-p1.p1-expand-tight .p1-section-group td {{
-            padding: 5px 5px !important;
-            line-height: 1.35 !important;
-            font-size: 11px !important;
-        }}
-        .page-p1.p1-expand-tight .section-badge {{
-            padding: 3px 14px !important;
-            margin-bottom: 4px !important;
-            font-size: 12px !important;
-        }}
-        /* === توزيع الصفحة الثالثة ومساحة التوقيع والختم الرسمي === */
-        .page-p3 .p3-body-flex {{
-            flex: 1 1 auto !important;
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: space-between !important;
-            padding: 4mm 0 7mm 0 !important;
-            min-height: 0 !important;
-        }}
-        .page-p3 table:not(.sign-table) th {{
-            padding: 8px 10px !important;
-            font-size: 13px !important;
-            text-align: center !important;
-        }}
-        .page-p3 table:not(.sign-table) td {{
-            padding: 10px 12px !important;
-            font-size: 12.5px !important;
-            line-height: 1.75 !important;
-        }}
-        .page-p3 table.sign-table th,
-        .page-p3 table.sign-table td {{
-            padding: 8px 6px !important;
-        }}
-        .page-p3 th.actions-title {{
-            text-align: center !important;
-        }}
-        /* خلية الإجراءات: يمين/RTL دون تأثر بـ td center العامة */
-        .page-p3 td.actions-body,
-        .page-p3 table.actions-table td.actions-body {{
-            direction: rtl !important;
-            text-align: right !important;
-            padding: 10px 14px !important;
-            min-height: 18mm !important;
-            height: auto !important;
-            vertical-align: top !important;
-            line-height: 1.75 !important;
-        }}
-        .page-p3 td.actions-body.autofit-box {{
-            font-size: var(--shared-box-font, 13.5px) !important;
-            overflow: hidden;
-            direction: rtl !important;
-            text-align: right !important;
-            padding: 10px 14px !important;
-            line-height: 1.75 !important;
-        }}
-        .page-p3 td.actions-body .action-item {{
-            display: block !important;
-            direction: rtl !important;
-            text-align: right !important;
-            line-height: 1.75 !important;
-            margin: 0 0 4px 0 !important;
-            padding-right: 1.5em !important;
-            text-indent: -1.5em !important;
-            white-space: normal !important;
-        }}
-        .page-p3 td.actions-body .action-item:last-child {{
-            margin-bottom: 0 !important;
-        }}
-        .page-p3 table.sign-table tr.sig-row td {{
-            height: 28mm !important;
-            min-height: 28mm !important;
-            vertical-align: top !important;
-            padding: 8px 6px !important;
-        }}
-        .page-p1 > .official-page-footer,
-        .page-p3 > .official-page-footer {{
-            margin-top: 0 !important;
-            flex-shrink: 0 !important;
-        }}
-        @media screen {{
-            html, body,
-            .report-viewport, .report-sheet, .report-wrapper,
-            .print-container, .pages-wrapper, .preview-container {{
-                display: block !important;
-                height: auto !important;
-                max-height: none !important;
-                overflow: visible !important;
-            }}
-            .page, .report-page, .a4-page {{
-                width: 210mm !important; min-width: 210mm !important; max-width: 210mm !important;
-                min-height: 274mm !important; height: auto !important; max-height: none !important;
-                margin: 0 auto 20px auto !important;
-                overflow: visible !important;
-                transform: none !important;
-                display: flex !important; flex-direction: column !important;
-                justify-content: space-between !important; box-sizing: border-box !important;
-                flex-shrink: 0 !important;
-            }}
-            .photo-annex, .photo-annex .photo-card, .photo-annex .photo-meta {{
-                overflow: visible; max-height: none;
-            }}
-            .table-scroll, table, .table-scroll table, .box-content, .header-box {{
-                width: 100% !important; max-width: 100% !important; box-sizing: border-box;
-            }}
-            table, .table-scroll table {{ table-layout: fixed; }}
-            th, td {{
-                white-space: normal; overflow-wrap: anywhere; word-break: break-word;
-            }}
-        }}
-        @media screen and (max-width: 768px) {{
-            html, body,
-            .report-viewport, .report-sheet, .report-wrapper,
-            .print-container, .pages-wrapper, .preview-container {{
-                display: block !important;
-                height: auto !important;
-                max-height: none !important;
-                overflow: visible !important;
-            }}
-            .report-viewport {{ width: 100%; max-width: none; }}
-            .page, .report-page, .a4-page {{
-                width: 210mm !important; min-width: 210mm !important; max-width: 210mm !important;
-                min-height: 274mm !important; height: auto !important; max-height: none !important;
-                margin: 0 auto 20px auto !important;
-                overflow: visible !important;
-                transform: none !important;
-                display: flex !important; flex-direction: column !important;
-                justify-content: space-between !important; box-sizing: border-box !important;
-                flex-shrink: 0 !important;
-            }}
-            .page-flow {{ justify-content: space-between; }}
-            .table-scroll, table, .table-scroll table {{
-                table-layout: fixed; width: 100% !important; max-width: 100% !important;
-            }}
-            th, td {{
-                white-space: normal; overflow-wrap: anywhere; word-break: break-word;
-            }}
-        }}
-        @media print {{
-            *, *::before, *::after {{
-                box-sizing: border-box !important;
-            }}
-            html, body {{
-                width: 100% !important;
-                height: auto !important; max-height: none !important;
-                display: block !important; overflow: visible !important;
-                overflow-x: hidden !important;
-                background: #ffffff !important; margin: 0 !important; padding: 0 !important;
-                -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
-            }}
-            body > div:not(.bayyinah-print-bar),
-            .report-viewport, .report-sheet,
-            .report-wrapper, .print-container, .pages-wrapper, .preview-container {{
-                margin: 0 !important; padding: 0 !important; gap: 0 !important;
-                border: none !important; box-shadow: none !important;
-                background: transparent !important;
-                display: block !important;
-                height: auto !important; max-height: none !important;
-                overflow: visible !important;
-                width: 100% !important; max-width: 100% !important;
-                min-width: 0 !important;
-            }}
-            button, .no-print, .stButton, .stDownloadButton {{
-                display: none !important;
-            }}
-            .report-viewport, .report-sheet {{
-                overflow: visible !important; height: auto !important; max-height: none !important;
-                width: 100% !important; max-width: 100% !important; display: block !important;
-                margin: 0 auto !important; padding: 0 !important;
-            }}
-            .a4-sheet, .page, .a4-page, .report-page {{
-                width: 210mm !important;
-                max-width: 210mm !important;
-                min-width: 210mm !important;
-                height: 295mm !important;
-                min-height: 295mm !important;
-                max-height: 295mm !important;
-                margin: 0 !important;
-                padding: 7mm 11mm 6mm 11mm !important;
-                box-sizing: border-box !important;
-                overflow: hidden !important;
-                border: none !important;
-                box-shadow: none !important;
-                position: relative !important;
-                display: flex !important;
-                flex-direction: column !important;
-                justify-content: space-between !important;
-                page-break-after: always !important;
-                break-after: page !important;
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-                transform: none !important;
-                flex-shrink: 0 !important;
-            }}
-            .page.page-p3,
-            .page.photo-annex,
-            .a4-sheet.page-p3,
-            .a4-sheet.photo-annex {{
-                height: 295mm !important;
-                min-height: 295mm !important;
-                max-height: 295mm !important;
-                overflow: hidden !important;
-                padding: 7mm 11mm 6mm 11mm !important;
-            }}
-            .a4-sheet.page-p2,
-            .page.page-p2 {{
-                overflow: hidden !important;
-                height: 295mm !important;
-                min-height: 295mm !important;
-                max-height: 295mm !important;
-                padding: 7mm 11mm 6mm 11mm !important;
-            }}
-            .page-p2 .header-box {{
-                margin-bottom: 2mm !important;
-            }}
-            .page-p2 .section-badge {{
-                margin: 2px auto 1px auto !important;
-                padding: 2px 12px !important;
-                font-size: 11px !important;
-            }}
-            .page-p2 .a4-sheet-body,
-            .page-p2 .page-body {{
-                overflow: hidden !important;
-                gap: 1px !important;
-            }}
-            .page-p2 .a4-keep-together,
-            .page-p2 .liability-section,
-            .page-p2 .p2-section {{
-                page-break-inside: auto !important;
-                break-inside: auto !important;
-            }}
-            .page-p2 .box-content,
-            .page-p2 .results-box,
-            .page-p2 .how-happened-box,
-            .page-p2 .liability-box,
-            .page-p2 .box-content.liability-box {{
-                font-size: 9.4px !important;
-                line-height: 1.28 !important;
-                padding: 4px 8px !important;
-                overflow: hidden !important;
-                margin-bottom: 1px !important;
-            }}
-            .page-p2 .liability-heading,
-            .page-p2 .liability-reason,
-            .page-p2 .liability-admin-note,
-            .page-p2 .liability-owner-solidarity,
-            .page-p2 .liability-block,
-            .page-p2 .liability-preamble {{
-                margin: 1px 0 !important;
-                font-size: 9.4px !important;
-                line-height: 1.28 !important;
-            }}
-            .header-Title {{
-                margin: 0 0 2mm 0 !important;
-                padding-top: 0 !important;
-                font-size: 12.5px !important;
-                line-height: 1.3 !important;
-            }}
-            .header-box {{
-                min-height: 72px !important;
-                margin-bottom: 3mm !important;
-                padding-bottom: 4px !important;
-                font-size: 11px !important;
-                line-height: 1.3 !important;
-                width: 100% !important;
-                max-width: 100% !important;
-                box-sizing: border-box !important;
-            }}
-            .header-right, .header-center {{
-                width: 34% !important;
-                max-width: 34% !important;
-                min-width: 0 !important;
-                overflow-wrap: anywhere !important;
-                word-break: break-word !important;
-            }}
-            .header-logo {{
-                position: absolute !important;
-                left: 50% !important;
-                top: 50% !important;
-                transform: translate(-50%, -50%) !important;
-                max-width: 22% !important;
-            }}
-            .header-logo img {{
-                height: 64px !important;
-                max-width: 72px !important;
-            }}
-            .section-badge {{
-                page-break-after: avoid !important;
-                break-after: avoid !important;
-                margin: 3mm auto !important;
-                padding: 3px 14px !important;
-                max-width: 100% !important;
-                box-sizing: border-box !important;
-                font-size: 12px !important;
-            }}
-            .section-badge + .section-badge,
-            .section-badge + .badge-sub,
-            .badge-sub {{
-                margin-top: 10px !important;
-            }}
-            .a4-keep-together,
-            .liability-section {{
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-                width: 100% !important;
-                max-width: 100% !important;
-            }}
-            .page-p2 .a4-keep-together,
-            .page-p2 .liability-section,
-            .page-p2 .p2-section {{
-                page-break-inside: auto !important;
-                break-inside: auto !important;
-            }}
-            .section-badge + .box-content,
-            .section-badge + .a4-keep-together,
-            .section-badge + * {{
-                page-break-before: avoid !important;
-                break-before: avoid !important;
-            }}
-            .page-p2 .section-badge + .box-content,
-            .page-p2 .section-badge + * {{
-                page-break-before: auto !important;
-                break-before: auto !important;
-            }}
-            .table-scroll,
-            table,
-            .table-scroll table,
-            .box-content,
-            .header-box,
-            .photo-grid,
-            .official-page-footer {{
-                width: 100% !important;
-                max-width: 100% !important;
-                min-width: 0 !important;
-                box-sizing: border-box !important;
-            }}
-            .table-scroll {{
-                overflow: visible !important;
-            }}
-            table:not(.sign-table), .table-scroll table:not(.sign-table) {{
-                table-layout: fixed !important;
-                width: 100% !important;
-                max-width: 100% !important;
-                border-collapse: collapse !important;
-            }}
-            th, td {{
-                white-space: normal !important;
-                overflow-wrap: anywhere !important;
-                word-break: break-word !important;
-                max-width: 100% !important;
-                box-sizing: border-box !important;
-            }}
-            .official-page-footer, .official-footer, .page-footer, .footer {{
-                width: 100% !important;
-                max-width: 100% !important;
-                overflow: visible !important;
-                box-sizing: border-box !important;
-                padding-left: 0 !important;
-                padding-right: 0 !important;
-            }}
-            .official-footer-meta {{
-                width: 100% !important;
-                max-width: 100% !important;
-                gap: 4px !important;
-                box-sizing: border-box !important;
-            }}
-            .footer-col-right, .footer-col-left, .footer-col-center {{
-                min-width: 0 !important;
-                overflow-wrap: anywhere !important;
-                word-break: break-word !important;
-            }}
-            .box-content, .box-content.liability-box, .liability-box,
-            .autofit-box:not(.sign-table):not(table.sign-table),
-            .section-box:not(.sign-table), .content-box:not(.sign-table), .report-box:not(.sign-table),
-            .results-box, .how-happened-box,
-            [data-autofit]:not(.sign-table):not(table.sign-table):not([data-autofit="signatures"]),
-            td.actions-body {{
-                overflow: visible !important;
-                max-height: none !important;
-                min-height: 0 !important;
-                height: auto !important;
-                flex-shrink: 0 !important;
-                padding-bottom: 10px !important;
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-            }}
-            .a4-sheet:last-of-type, .page:last-of-type, .a4-page:last-of-type, .report-page:last-of-type,
-            .report-sheet > .a4-sheet:last-child, .report-sheet > .report-page:last-child {{
-                page-break-after: auto !important; break-after: auto !important;
-            }}
-            .a4-sheet table:not(.sign-table), .page table:not(.sign-table), .report-page table:not(.sign-table), .a4-page table:not(.sign-table), .box-content {{
-                margin-bottom: 3mm !important;
-            }}
-            .table-scroll {{ overflow: hidden !important; max-width: 100% !important; width: 100% !important; }}
-            table:not(.sign-table), .table-scroll, .table-scroll table:not(.sign-table), .box-content, .header-box, .photo-grid {{
-                width: 100% !important; max-width: 100% !important; min-width: 0 !important;
-                box-sizing: border-box !important; border-collapse: collapse;
-            }}
-            table:not(.sign-table), .table-scroll table:not(.sign-table) {{ border: 1px solid #000; }}
-            th, td {{ border: 1px solid #000 !important; }}
-            .report-sheet .header-Title,
-            .report-sheet .section-badge {{
-                font-size: 12.5px !important; font-weight: 700;
-            }}
-            .report-sheet .box-content:not(.autofit-box),
-            .report-sheet .header-box,
-            .report-sheet .photo-meta,
-            .report-sheet p,
-            .report-sheet li {{
-                font-size: 11.5px !important; font-weight: 600;
-            }}
-            .a4-sheet .section-box,
-            .page .section-box,
-            .page .content-box,
-            .page .report-box,
-            .page .box-content.autofit-box,
-            .a4-page .section-box,
-            .a4-page .content-box,
-            .a4-page .report-box,
-            .a4-page .box-content.autofit-box {{
-                font-size: 11.5px !important;
-                line-height: 1.5 !important;
-                font-weight: 600;
-            }}
-            .page .statute-quote,
-            .page .statute-line,
-            .a4-page .statute-quote,
-            .a4-page .statute-line {{
-                font-size: 11px !important;
-                color: #1d4e89 !important;
-            }}
-            .report-sheet th,
-            .report-sheet td {{ font-size: 11.5px !important; font-weight: 600; }}
-            .report-sheet th {{ font-weight: 700; }}
-            .photo-grid {{
-                gap: 4mm !important;
-                margin-bottom: 8mm !important;
-            }}
-            .photo-card img {{
-                height: 58mm !important;
-                max-height: 58mm !important;
-                width: 100% !important;
-                object-fit: contain !important;
-            }}
-            .footer-page-num {{
-                display: none !important;
-            }}
-            table.sign-table {{
-                display: table !important;
-                table-layout: fixed !important;
-                width: 100% !important;
-                max-width: 100% !important;
-                border-collapse: collapse !important;
-                border-spacing: 0 !important;
-                border: 1px solid #000 !important;
-                outline: none !important;
-                box-shadow: none !important;
-                margin: 8px 0 0 0 !important;
-                padding: 0 !important;
-                direction: rtl !important;
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-            }}
-            table.sign-table col {{ width: 50% !important; }}
-            table.sign-table thead,
-            table.sign-table tbody {{ display: table-row-group !important; }}
-            table.sign-table tr {{
-                display: table-row !important;
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-            }}
-            table.sign-table th,
-            table.sign-table td {{
-                display: table-cell !important;
-                width: 50% !important;
-                padding: 8px 6px !important;
-                border: 1px solid #000 !important;
-                vertical-align: top !important;
-                text-align: center !important;
-                page-break-inside: avoid !important;
-                break-inside: avoid !important;
-                page-break-after: avoid !important;
-            }}
-            table.sign-table th[colspan] {{ width: auto !important; }}
-            .page-flow {{ justify-content: space-between !important; }}
-            .page-body, .page-body-flex, .autofit-page-body {{
-                flex: 1 0 auto !important;
-                min-height: 0 !important;
-                height: auto !important;
-                max-height: none !important;
-                overflow: visible !important;
-            }}
-            .page-flow .section-badge {{ margin: 4px auto !important; }}
-            .page-flow table:not(.sign-table) th,
-            .page-flow table:not(.sign-table) td {{ padding: 4px 7px !important; }}
-            .page-flow table.sign-table th,
-            .page-flow table.sign-table td {{
-                display: table-cell !important;
-                width: 50% !important;
-                padding: 8px 6px !important;
-            }}
-            .official-page-footer, .official-footer, .page-footer, .footer {{
-                position: relative !important;
-                bottom: auto !important;
-                left: auto !important;
-                right: auto !important;
-                width: 100% !important;
-                margin-top: auto !important;
-                padding-top: 6mm !important;
-                flex-shrink: 0 !important;
-                page-break-before: avoid !important;
-                break-before: avoid !important;
-            }}
-            .photo-annex {{
-                overflow: hidden !important;
-                height: 295mm !important;
-                max-height: 295mm !important;
-                min-height: 295mm !important;
-                padding: 7mm 11mm 6mm 11mm !important;
-                width: 210mm !important;
-                max-width: 210mm !important;
-                box-sizing: border-box !important;
-            }}
-            .photo-annex .photo-card, .photo-annex .photo-meta {{ overflow: hidden; }}
-            .photo-annex .header-logo img {{ height: 64px; max-width: 72px; }}
-            .header-logo img {{ height: 64px; max-width: 72px; }}
-            .page-p1 .page-1-content,
-            .page-p1 .p1-body-flex {{
-                flex: 1 1 auto !important;
-                display: flex !important;
-                flex-direction: column !important;
-                justify-content: space-evenly !important;
-                gap: 0 !important;
-                padding: 0 !important;
-                min-height: 0 !important;
-                overflow: hidden !important;
-            }}
-            .page-p1.p1-expand-comfort table:not(.sign-table) th,
-            .page-p1.p1-expand-comfort table:not(.sign-table) td {{
-                padding: 14px 8px !important;
-                line-height: 1.75 !important;
-                font-size: 13.75px !important;
-            }}
-            .page-p1.p1-expand-comfort .section-badge {{
-                padding: 7px 24px !important;
-                margin-bottom: 10px !important;
-                font-size: 13px !important;
-            }}
-            .page-p1.p1-expand-mid table:not(.sign-table) th,
-            .page-p1.p1-expand-mid table:not(.sign-table) td {{
-                padding: 9px 6px !important;
-                line-height: 1.5 !important;
-                font-size: 12.5px !important;
-            }}
-            .page-p1.p1-expand-tight .page-1-content,
-            .page-p1.p1-expand-tight .p1-body-flex {{
-                justify-content: flex-start !important;
-                gap: 2mm !important;
-            }}
-            .page-p1.p1-expand-tight table:not(.sign-table) th,
-            .page-p1.p1-expand-tight table:not(.sign-table) td {{
-                padding: 5px 5px !important;
-                line-height: 1.35 !important;
-                font-size: 11px !important;
-            }}
-            .page-p3 .p3-body-flex {{
-                flex: 1 1 auto !important;
-                display: flex !important;
-                flex-direction: column !important;
-                justify-content: space-between !important;
-                padding: 2mm 0 2mm 0 !important;
-                min-height: 0 !important;
-                overflow: hidden !important;
-            }}
-            .page-p3 table:not(.sign-table) th {{
-                padding: 8px 10px !important;
-                font-size: 13px !important;
-                text-align: center !important;
-            }}
-            .page-p3 table:not(.sign-table) td {{
-                padding: 10px 12px !important;
-                font-size: 12.5px !important;
-                line-height: 1.75 !important;
-            }}
-            .page-p3 th.actions-title {{
-                text-align: center !important;
-            }}
-            .page-p3 td.actions-body,
-            .page-p3 table.actions-table td.actions-body {{
-                direction: rtl !important;
-                text-align: right !important;
-                padding: 10px 14px !important;
-                min-height: 18mm !important;
-                height: auto !important;
-                vertical-align: top !important;
-                line-height: 1.75 !important;
-            }}
-            .page-p3 td.actions-body.autofit-box {{
-                font-size: var(--shared-box-font, 13.5px) !important;
-                overflow: hidden !important;
-                direction: rtl !important;
-                text-align: right !important;
-                padding: 10px 14px !important;
-                line-height: 1.75 !important;
-            }}
-            .page-p3 td.actions-body .action-item {{
-                display: block !important;
-                direction: rtl !important;
-                text-align: right !important;
-                line-height: 1.75 !important;
-                margin: 0 0 4px 0 !important;
-                padding-right: 1.5em !important;
-                text-indent: -1.5em !important;
-                white-space: normal !important;
-            }}
-            .page-p3 td.actions-body .action-item:last-child {{
-                margin-bottom: 0 !important;
-            }}
-            .page-p3 table.sign-table tr.sig-row td {{
-                height: 28mm !important;
-                min-height: 28mm !important;
-                vertical-align: top !important;
-                padding: 8px 6px !important;
-            }}
-            .page-p1 > .official-page-footer,
-            .page-p3 > .official-page-footer {{
-                margin-top: 0 !important;
-                flex-shrink: 0 !important;
-            }}
-        }}
-        {page_number_css}
-        {OFFICIAL_A4_HIGH_CONTRAST_CSS}
-        /* PAGE-1 ONLY: يتفوق على OFFICIAL دون لمس الصفحة 2 وما بعدها */
-        .a4-sheet.page-p1 .page-1-content,
-        .a4-sheet.page-p1 .p1-body-flex {{
-            flex: 1 1 auto !important;
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: space-evenly !important;
-            min-height: 0 !important;
-            overflow: hidden !important;
-        }}
-        .a4-sheet.page-p1.p1-expand-comfort table:not(.sign-table) th,
-        .a4-sheet.page-p1.p1-expand-comfort table:not(.sign-table) td {{
-            padding: 14px 8px !important;
-            line-height: 1.75 !important;
-            font-size: 13.75px !important;
-        }}
-        .a4-sheet.page-p1.p1-expand-comfort .section-badge {{
-            padding: 7px 24px !important;
-            margin-bottom: 10px !important;
-            font-size: 13px !important;
-        }}
-        .a4-sheet.page-p1.p1-expand-mid table:not(.sign-table) th,
-        .a4-sheet.page-p1.p1-expand-mid table:not(.sign-table) td {{
-            padding: 9px 6px !important;
-            line-height: 1.5 !important;
-            font-size: 12.5px !important;
-        }}
-        .a4-sheet.page-p1.p1-expand-tight .page-1-content,
-        .a4-sheet.page-p1.p1-expand-tight .p1-body-flex {{
-            justify-content: flex-start !important;
-        }}
-        .a4-sheet.page-p1.p1-expand-tight table:not(.sign-table) th,
-        .a4-sheet.page-p1.p1-expand-tight table:not(.sign-table) td {{
-            padding: 5px 5px !important;
-            line-height: 1.35 !important;
-            font-size: 11px !important;
-        }}
-        @media print {{
-            .a4-sheet.page-p1 .page-1-content,
-            .a4-sheet.page-p1 .p1-body-flex {{
-                flex: 1 1 auto !important;
-                display: flex !important;
-                flex-direction: column !important;
-                justify-content: space-evenly !important;
-                min-height: 0 !important;
-                overflow: hidden !important;
-            }}
-            .a4-sheet.page-p1.p1-expand-comfort table:not(.sign-table) th,
-            .a4-sheet.page-p1.p1-expand-comfort table:not(.sign-table) td {{
-                padding: 14px 8px !important;
-                line-height: 1.75 !important;
-                font-size: 13.75px !important;
-            }}
-            .a4-sheet.page-p1.p1-expand-comfort .section-badge {{
-                padding: 7px 24px !important;
-                margin-bottom: 10px !important;
-                font-size: 13px !important;
-            }}
-            .a4-sheet.page-p1.p1-expand-mid table:not(.sign-table) th,
-            .a4-sheet.page-p1.p1-expand-mid table:not(.sign-table) td {{
-                padding: 9px 6px !important;
-                line-height: 1.5 !important;
-                font-size: 12.5px !important;
-            }}
-            .a4-sheet.page-p1.p1-expand-tight .page-1-content,
-            .a4-sheet.page-p1.p1-expand-tight .p1-body-flex {{
-                justify-content: flex-start !important;
-            }}
-            .a4-sheet.page-p1.p1-expand-tight table:not(.sign-table) th,
-            .a4-sheet.page-p1.p1-expand-tight table:not(.sign-table) td {{
-                padding: 5px 5px !important;
-                line-height: 1.35 !important;
-                font-size: 11px !important;
-            }}
-        }}
-        /* === SIGN_TABLE_FINAL: يتفوق على page-p3 / page-flow / OFFICIAL لمنع فراغ يسار وإطار مزدوج === */
-        table.sign-table {{
-            display: table !important;
-            table-layout: fixed !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            min-width: 100% !important;
-            border-collapse: collapse !important;
-            border-spacing: 0 !important;
-            border: 1.5px solid #000 !important;
-            outline: none !important;
-            box-shadow: none !important;
-            margin: 8px 0 0 0 !important;
-            padding: 0 !important;
-            direction: rtl !important;
-            background: #fff !important;
-            flex: 0 0 auto !important;
-            height: auto !important;
-            max-height: none !important;
-            overflow: visible !important;
-            transform: none !important;
-        }}
-        table.sign-table col {{ width: 50% !important; }}
-        table.sign-table thead,
-        table.sign-table tbody {{ display: table-row-group !important; width: auto !important; }}
-        table.sign-table tr {{ display: table-row !important; width: auto !important; }}
-        table.sign-table th,
-        table.sign-table td {{
-            display: table-cell !important;
-            width: 50% !important;
-            padding: 8px 6px !important;
-            box-sizing: border-box !important;
-            vertical-align: top !important;
-            text-align: center !important;
-            border: 1px solid #000 !important;
-            background-clip: padding-box !important;
-            white-space: normal !important;
-            height: auto !important;
-            max-height: none !important;
-            overflow: visible !important;
-            float: none !important;
-            position: static !important;
-        }}
-        table.sign-table th[colspan] {{
-            width: auto !important;
-        }}
-        table.sign-table tr.sig-row td {{
-            height: 28mm !important;
-            min-height: 28mm !important;
-            padding: 8px 6px !important;
-        }}
-    
-</style>
-    <script>
-    function _a4CollectSheets() {{
-      var sheet = document.querySelector(".report-sheet") || document.body;
-      return sheet.querySelectorAll(".a4-sheet, .page.report-page, .a4-page");
-    }}
-    function numberA4Sheets() {{
-      var pages = _a4CollectSheets();
-      var total = pages.length;
-      for (var i = 0; i < total; i++) {{
-        var curNodes = pages[i].querySelectorAll(".a4-page-current");
-        var totNodes = pages[i].querySelectorAll(".a4-page-total");
-        for (var c = 0; c < curNodes.length; c++) curNodes[c].textContent = String(i + 1);
-        for (var t = 0; t < totNodes.length; t++) totNodes[t].textContent = String(total);
-      }}
-    }}
-    function fitReportFrame() {{
-      var bar = document.querySelector(".no-print");
-      var sheet = document.querySelector(".report-sheet");
-      var height = 16;
-      if (bar) height += bar.offsetHeight;
-      if (sheet) {{
-        var pageSum = 0;
-        var pages = _a4CollectSheets();
-        for (var i = 0; i < pages.length; i++) {{
-          pageSum += Math.max(pages[i].offsetHeight || 0, pages[i].scrollHeight || 0) + 24;
-        }}
-        height += Math.max(sheet.scrollHeight || 0, pageSum);
-      }} else {{
-        height = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
-      }}
-      if (window.frameElement) {{
-        window.frameElement.style.height = Math.ceil(height) + "px";
-        window.frameElement.style.overflow = "visible";
-      }}
-    }}
-    function _a4PageOverflow(page, footer, safetyPx) {{
-      if (!page) return 0;
-      var pageBox = page.getBoundingClientRect();
-      var limitBottom = pageBox.bottom - Math.max(8, safetyPx || 8);
-      if (footer) {{
-        var footerTop = footer.getBoundingClientRect().top;
-        limitBottom = Math.min(limitBottom, footerTop - Math.max(8, safetyPx || 8));
-      }}
-      var overflow = 0;
-      var kids = page.children;
-      for (var i = 0; i < kids.length; i++) {{
-        var el = kids[i];
-        if (!el || el === footer) continue;
-        if (el.classList && (
-          el.classList.contains("official-page-footer") ||
-          el.classList.contains("official-footer") ||
-          el.classList.contains("page-footer") ||
-          el.classList.contains("footer")
-        )) continue;
-        var bottom = el.getBoundingClientRect().bottom;
-        overflow = Math.max(overflow, bottom - limitBottom);
-        overflow = Math.max(overflow, el.scrollHeight - el.clientHeight);
-      }}
-      overflow = Math.max(overflow, page.scrollHeight - page.clientHeight);
-      return overflow;
-    }}
-    function _a4CollectBalanceBoxes(page) {{
-      return page.querySelectorAll(
-        ".section-box, .content-box, .report-box, .box-content.autofit-box, .liability-box.autofit-box, [data-autofit]"
-      );
-    }}
-    function _a4ApplySharedSpacing(page, padPx, sectionGap, badgeMargin, badgePadY) {{
-      page.style.setProperty("--shared-box-pad", padPx.toFixed(2) + "px");
-      page.style.setProperty("--section-gap", sectionGap.toFixed(2) + "px");
-      page.style.setProperty("--a4-box-pad", padPx.toFixed(2) + "px");
-      page.style.setProperty("--a4-box-margin", sectionGap.toFixed(2) + "px");
-      page.style.setProperty("--a4-badge-margin", badgeMargin.toFixed(2) + "px");
-      page.style.setProperty("--a4-badge-pad-y", badgePadY.toFixed(2) + "px");
-      var body = page.querySelector(".page-body, .page-body-flex, .autofit-page-body");
-      if (body) body.style.setProperty("gap", sectionGap.toFixed(2) + "px", "important");
-      var boxes = _a4CollectBalanceBoxes(page);
-      for (var i = 0; i < boxes.length; i++) {{
-        if (boxes[i].classList && boxes[i].classList.contains("box-content")) {{
-          boxes[i].style.setProperty("padding", padPx.toFixed(2) + "px", "important");
-          boxes[i].style.setProperty("margin-bottom", sectionGap.toFixed(2) + "px", "important");
-        }}
-      }}
-      var badges = page.querySelectorAll(".section-badge");
-      for (var b = 0; b < badges.length; b++) {{
-        badges[b].style.setProperty("margin", badgeMargin.toFixed(2) + "px auto", "important");
-        badges[b].style.setProperty("padding", badgePadY.toFixed(2) + "px 25px", "important");
-      }}
-    }}
-    function _a4ApplySharedFont(page, fontPx, lineHeight) {{
-      page.style.setProperty("--shared-box-font", fontPx.toFixed(2) + "px");
-      page.style.setProperty("--shared-line-height", String(lineHeight));
-    }}
-    function _a4SetLastBoxGrow(page, grow) {{
-      page.style.setProperty("--a4-last-box-grow", String(grow));
-      var boxes = page.querySelectorAll(
-        ".page-body > .box-content.autofit-box, .page-body-flex > .box-content.autofit-box, .autofit-page-body > .box-content.autofit-box, .page-body > .section-box, .page-body-flex > .section-box"
-      );
-      for (var i = 0; i < boxes.length; i++) {{
-        boxes[i].style.flexGrow = "0";
-      }}
-      if (boxes.length) {{
-        boxes[boxes.length - 1].style.flexGrow = String(grow);
-      }}
-    }}
-    function _a4UnlockTextBoxes(root) {{
-      if (!root || !root.querySelectorAll) return;
-      root.querySelectorAll("[data-autofit]").forEach(function(el) {{
-        if (!el.getAttribute("data-oldfit")) {{
-          el.setAttribute("data-oldfit", el.getAttribute("data-autofit") || "1");
-        }}
-        el.removeAttribute("data-autofit");
-      }});
-      root.querySelectorAll(
-        ".box-content, .autofit-box, .section-box, .content-box, .report-box, .results-box, .how-happened-box, .liability-box, [data-oldfit], td.actions-body"
-      ).forEach(function(el) {{
-        if (el.classList && el.classList.contains("sign-table")) return;
-        if (el.closest && el.closest("table.sign-table, .sign-table")) return;
-        el.style.setProperty("height", "auto", "important");
-        el.style.setProperty("max-height", "none", "important");
-        el.style.setProperty("overflow", "visible", "important");
-        el.style.setProperty("flex-shrink", "0", "important");
-        el.style.setProperty("padding-bottom", "10px", "important");
-      }});
-    }}
-    function autoBalanceReportPages() {{
-      /* مساحة المحتوى داخل ورقة 297mm بهوامش 10mm: ~277mm صافية للتوازن */
-      var pages = _a4CollectSheets();
-      var initialBase = 11.5;
-      var minFont = 10.5;
-      var step = 0.25;
-      var lineHeight = 1.5;
-      document.documentElement.style.setProperty("--shared-box-font", initialBase.toFixed(2) + "px");
-      document.documentElement.style.setProperty("--shared-line-height", String(lineHeight));
-      for (var p = 0; p < pages.length; p++) {{
-        var page = pages[p];
-        if (!page || page.classList.contains("photo-annex")) continue;
-        if (page.classList.contains("report-sheet") || page.classList.contains("report-viewport")) continue;
-        if (page.classList.contains("page-p1")) continue;
-        var isP2Page = page.classList.contains("page-p2");
-        _a4UnlockTextBoxes(page);
-        var footer = page.querySelector(".official-page-footer, .official-footer, .page-footer, .footer");
-        if (footer) {{
-          page.classList.remove("has-absolute-footer");
-          footer.style.setProperty("flex-shrink", "0", "important");
-        }}
-        var boxes = page.querySelectorAll(
-          ".box-content, .autofit-box, .section-box, .content-box, .report-box, .results-box, .how-happened-box, .liability-box, [data-oldfit], td.actions-body"
-        );
-        if (!boxes.length) continue;
-        var ruler = document.createElement("div");
-        ruler.style.cssText = "position:absolute;top:0;left:0;width:1px;height:255mm;visibility:hidden;pointer-events:none;";
-        page.appendChild(ruler);
-        var maxH = ruler.offsetHeight || 960;
-        page.removeChild(ruler);
-        page.style.setProperty("width", "210mm", "important");
-        page.style.setProperty("height", "295mm", "important");
-        page.style.setProperty("min-height", "295mm", "important");
-        page.style.setProperty("max-height", "295mm", "important");
-        page.style.setProperty("padding", "7mm 11mm 6mm 11mm", "important");
-        page.style.setProperty("overflow", "hidden", "important");
-        if (footer) footer.style.setProperty("margin-top", "auto", "important");
-        var body = page.querySelector(".page-body, .page-body-flex, .autofit-page-body, .a4-sheet-body, .p1-body-flex, .p3-body-flex");
-        var badges = page.querySelectorAll(".section-badge");
-        function applyBalanceFont(fontPx) {{
-          _a4SetLastBoxGrow(page, 0);
-          _a4ApplySharedFont(page, fontPx, lineHeight);
-          if (body) {{
-            body.style.setProperty("gap", isP2Page ? "2px" : "4px", "important");
-            body.style.setProperty("overflow", "visible", "important");
-          }}
-          for (var bi = 0; bi < boxes.length; bi++) {{
-            var bx = boxes[bi];
-            if (bx.closest && bx.closest(".sign-table")) continue;
-            var useFont = isP2Page ? 9.4 : fontPx;
-            var useLh = isP2Page ? 1.28 : lineHeight;
-            bx.style.setProperty("font-size", useFont.toFixed(2) + "px", "important");
-            bx.style.setProperty("line-height", String(useLh), "important");
-            bx.style.setProperty("height", "auto", "important");
-            bx.style.setProperty("max-height", "none", "important");
-            bx.style.setProperty("overflow", "hidden", "important");
-            bx.style.setProperty("flex-shrink", "0", "important");
-            if (isP2Page) {{
-              bx.style.setProperty("padding", "4px 8px", "important");
-              bx.style.setProperty("margin-bottom", "1px", "important");
-            }}
-          }}
-          for (var b = 0; b < badges.length; b++) {{
-            if (isP2Page) {{
-              badges[b].style.setProperty("font-size", "11px", "important");
-              badges[b].style.setProperty("margin", "2px auto 1px auto", "important");
-              badges[b].style.setProperty("padding", "2px 12px", "important");
-            }} else {{
-              badges[b].style.setProperty("font-size", Math.max(11.5, fontPx).toFixed(2) + "px", "important");
-            }}
-          }}
-        }}
-        var fontPx = isP2Page ? 9.4 : initialBase;
-        applyBalanceFont(fontPx);
-        if (page.scrollHeight > maxH + 0.5) {{
-          while (fontPx > minFont + 0.001) {{
-            fontPx = Math.max(minFont, +(fontPx - step).toFixed(2));
-            applyBalanceFont(fontPx);
-            if (page.scrollHeight <= maxH + 0.5) break;
-            if (fontPx <= minFont + 0.001) break;
-          }}
-        }}
-        page.style.setProperty("height", "295mm", "important");
-        page.style.setProperty("min-height", "295mm", "important");
-        page.style.setProperty("max-height", "295mm", "important");
-        if (footer) footer.style.setProperty("margin-top", "auto", "important");
-      }}
-      numberA4Sheets();
-      fitReportFrame();
-    }}
-    function autoFitReportPages() {{ autoBalanceReportPages(); }}
-    function _clearPrintMinHeights() {{
-      var pages = _a4CollectSheets();
-      for (var i = 0; i < pages.length; i++) {{
-        pages[i].style.setProperty("width", "210mm", "important");
-        pages[i].style.setProperty("height", "295mm", "important");
-        pages[i].style.setProperty("max-height", "295mm", "important");
-        pages[i].style.setProperty("min-height", "295mm", "important");
-        pages[i].style.setProperty("margin", "0", "important");
-        pages[i].style.setProperty("padding", "7mm 11mm 6mm 11mm", "important");
-        pages[i].style.setProperty("overflow", "hidden", "important");
-        pages[i].style.setProperty("display", "flex", "important");
-        pages[i].style.setProperty("flex-direction", "column", "important");
-        pages[i].style.setProperty("justify-content", "space-between", "important");
-      }}
-      numberA4Sheets();
-    }}
-    function _scheduleAutoBalance() {{
-      autoBalanceReportPages();
-      setTimeout(autoBalanceReportPages, 60);
-      setTimeout(autoBalanceReportPages, 250);
-      setTimeout(function() {{ numberA4Sheets(); fitReportFrame(); }}, 320);
-    }}
-    document.addEventListener("DOMContentLoaded", _scheduleAutoBalance);
-    window.addEventListener("load", _scheduleAutoBalance);
-    window.addEventListener("beforeprint", function() {{
-      autoBalanceReportPages();
-      _clearPrintMinHeights();
-    }});
-    window.addEventListener("resize", function() {{
-      autoBalanceReportPages();
-      fitReportFrame();
-    }});
-    if (document.fonts && document.fonts.ready) {{
-      document.fonts.ready.then(function() {{ _scheduleAutoBalance(); }}).catch(function() {{}});
-    }}
-    document.addEventListener("load", function() {{ autoBalanceReportPages(); fitReportFrame(); }}, true);
-    setTimeout(_scheduleAutoBalance, 40);
-    setTimeout(_scheduleAutoBalance, 400);
-    </script>
-    </head>
-    <body class="{body_class}">
-        <div class="report-viewport">
-        <div class="report-sheet">
-        <div class="{p1_page_class}">
-            {build_header()}
-            <div class="page-1-content a4-sheet-body">
-                <div class="p1-section-group">
-                    <div class="section-badge">تقرير حادث مروري</div>
-                    <div class="section-badge badge-sub">معلومات الحادث</div>
-                    <div class="table-scroll"><table>
-                        <tr>
-                            <th>رقم الحادث</th><th>تاريخ الحادث</th><th>الوقت</th><th>موقع الحادث</th>
-                            <th>نوع الحادث</th><th>عدد الإصابات</th><th>عدد الوفيات</th><th>الطقس</th><th>سبب الحادث</th>
-                        </tr>
-                        <tr>
-                            <td>{acc_num}</td><td>{acc_date}</td><td>{acc_time}</td><td>{acc_loc}</td>
-                            <td>{acc_type}</td><td>{acc_injuries}</td><td>{acc_deaths}</td><td>{acc_weather}</td><td>{acc_cause}</td>
-                        </tr>
-                    </table></div>
-                </div>
-                <div class="p1-section-group">
-                    <div class="section-badge badge-sub">معلومات أطراف الحادث</div>
-                    <div class="table-scroll"><table>
-                        <tr>{parties_head}</tr>
-                        {parties_rows}
-                    </table></div>
-                    {drivers_license_summary_html}
-                </div>
-                {"" if _split_vehicles_page else (f'''<div class="p1-section-group">
-                    <div class="section-badge badge-sub">معلومات المركبات</div>
-                    <div class="table-scroll"><table>
-                        <tr>{vehicles_head}</tr>
-                        {vehicles_rows}
-                    </table></div>
-                </div>''' if vehicles_rows.strip() else "")}
-            </div>
-            {official_footer_html}
-        </div>
-        {(f'''
-        <div class="a4-sheet page report-page page-flow page-p1-vehicles">
-            {build_header()}
-            <div class="a4-sheet-body p1-body-flex">
-                <div class="p1-section-group">
-                    <div class="section-badge">معلومات المركبات</div>
-                    <div class="table-scroll"><table>
-                        <tr>{vehicles_head}</tr>
-                        {vehicles_rows}
-                    </table></div>
-                </div>
-            </div>
-            {official_footer_html}
-        </div>
-        ''' if _split_vehicles_page else "")}
-        <div class="a4-sheet page report-page page-flow page-p2">
-            {build_header()}
-            <div class="page-body page-body-flex autofit-page-body a4-sheet-body">
-            <div class="p2-section">
-            <div class="section-badge">نتائج الحادث</div>
-            <div class="box-content autofit-box section-box content-box report-box results-box" data-autofit="results">{results_html}</div>
-            </div>
-            <div class="p2-section">
-            <div class="section-badge">كيفية وقوع الحادث</div>
-            <div class="box-content autofit-box section-box content-box report-box how-happened-box" data-autofit="how">{acc_how_html}</div>
-            </div>
-            {liability_html}
-            </div>
-            {official_footer_html}
-        </div>
-            <div class="a4-sheet page report-page page-three page-flow page-p3">
-            {build_header()}
-            <div class="p3-body-flex page-body page-body-flex a4-sheet-body">
-                <div class="table-scroll"><table>
-                    <tr><th>طبيعة وتصنيف الحادث</th></tr>
-                    <tr><td>{html.escape(accident_nature_val or "")}</td></tr>
-                </table></div>
-                <div class="table-scroll"><table>
-                    <tr><th>الحقوق الخاصة والعامة</th></tr>
-                    <tr><td class="autofit-box" data-autofit="rights">{html.escape(rights_status_val or "")}</td></tr>
-                </table></div>
-                <div class="table-scroll"><table class="actions-table">
-                    <tr><th class="actions-title">الإجراءات المتخذة</th></tr>
-                    <tr><td class="actions-body autofit-box" data-autofit="actions">{final_actions_html}</td></tr>
-                </table></div>
-                {criminal_details_html}
-                {sign_block_html}
-            </div>
-            {official_footer_html}
-        </div>
-        {sketch_page_html}
-        {photos_pages_html}
-        </div>
-        </div>
-    </body>
-    </html>
-    """
-    try:
-        full_report_html = _bayyinah_a4.inject_into_report_html(full_report_html)
-    except Exception:
-        pass
-    # بعد محقّن A4: عرض أعمدة التوقيع بالتساوي حسب عدد المعدّين المفعّلين
-    sign_half_assets = """
-<style id="BAYYINAH_SIGN_HALF">
-table.sign-table { width: 100% !important; }
-</style>
-<script>
-(function(){
-  function equalSignCols(){
-    document.querySelectorAll("table.sign-table").forEach(function(table){
-      var cols = table.querySelectorAll("col");
-      var count = cols.length;
-      if (!count) {
-        var firstRow = table.querySelector("tbody tr");
-        count = firstRow ? firstRow.querySelectorAll("td").length : 0;
-      }
-      if (!count) return;
-      var width = (100 / count) + "%";
-      cols.forEach(function(col){
-        col.style.setProperty("width", width, "important");
-      });
-      table.querySelectorAll("th, td").forEach(function(cell){
-        if (!cell.hasAttribute("colspan")) {
-          cell.style.setProperty("width", width, "important");
-        }
-      });
-    });
-  }
-  [60, 220, 520, 980, 1680, 2300].forEach(function(ms){ setTimeout(equalSignCols, ms); });
-  window.addEventListener("load", equalSignCols);
-  window.addEventListener("beforeprint", equalSignCols);
-})();
-</script>
-"""
-    if re.search(r"</body\s*>", full_report_html, flags=re.I):
-        full_report_html = re.sub(
-            r"(</body\s*>)",
-            sign_half_assets + r"\1",
-            full_report_html,
-            count=1,
-            flags=re.I,
-        )
-    else:
-        full_report_html = full_report_html + sign_half_assets
-    # تجاوز قواعد fitter اللاحقة على الصفحة الأولى فقط: توزيع space-evenly داخل 295mm
-    _page1_layout_assets = """<!-- PAGE1_LAYOUT_OVERRIDE -->
-<style id="PAGE1_LAYOUT_OVERRIDE_STYLE">
-.page.report-page.page-p1, .a4-sheet.page-p1 {
-  height: 295mm !important;
-  min-height: 295mm !important;
-  max-height: 295mm !important;
-  overflow: hidden !important;
-  padding: 7mm 11mm 6mm 11mm !important;
-  display: flex !important;
-  flex-direction: column !important;
-  justify-content: space-between !important;
-  box-sizing: border-box !important;
-}
-.page.report-page.page-p1 .page-1-content {
-  flex: 1 1 auto !important;
-  min-height: 0 !important;
-  height: auto !important;
-  max-height: none !important;
-  display: flex !important;
-  flex-direction: column !important;
-  justify-content: space-evenly !important;
-  gap: 0 !important;
-  overflow: hidden !important;
-}
-.page.report-page.page-p1.p1-expand-tight .page-1-content {
-  justify-content: flex-start !important;
-  gap: 2mm !important;
-}
-.page.report-page.page-p1.p1-expand-comfort table:not(.sign-table) th,
-.page.report-page.page-p1.p1-expand-comfort table:not(.sign-table) td {
-  padding: 14px 8px !important;
-  line-height: 1.75 !important;
-  font-size: 13.75px !important;
-}
-.page.report-page.page-p1.p1-expand-comfort .section-badge {
-  padding: 7px 24px !important;
-  margin-bottom: 10px !important;
-  font-size: 13px !important;
-}
-.page.report-page.page-p1.p1-expand-mid table:not(.sign-table) th,
-.page.report-page.page-p1.p1-expand-mid table:not(.sign-table) td {
-  padding: 9px 6px !important;
-  line-height: 1.5 !important;
-  font-size: 12.5px !important;
-}
-.page.report-page.page-p1.p1-expand-tight table:not(.sign-table) th,
-.page.report-page.page-p1.p1-expand-tight table:not(.sign-table) td {
-  padding: 5px 5px !important;
-  line-height: 1.35 !important;
-  font-size: 11px !important;
-}
-@media print {
-  .page.report-page.page-p1, .a4-sheet.page-p1 {
-    height: 295mm !important;
-    min-height: 295mm !important;
-    max-height: 295mm !important;
-    overflow: hidden !important;
-    padding: 7mm 11mm 6mm 11mm !important;
-  }
-  .page.report-page.page-p1 .page-1-content {
-    justify-content: space-evenly !important;
-  }
-  .page.report-page.page-p1.p1-expand-tight .page-1-content {
-    justify-content: flex-start !important;
-  }
-  .page.report-page.page-p1.p1-expand-comfort table:not(.sign-table) th,
-  .page.report-page.page-p1.p1-expand-comfort table:not(.sign-table) td {
-    padding: 14px 8px !important;
-    line-height: 1.75 !important;
-    font-size: 13.75px !important;
-  }
-  .page.report-page.page-p1.p1-expand-mid table:not(.sign-table) th,
-  .page.report-page.page-p1.p1-expand-mid table:not(.sign-table) td {
-    padding: 9px 6px !important;
-    line-height: 1.5 !important;
-  }
-  .page.report-page.page-p1.p1-expand-tight table:not(.sign-table) th,
-  .page.report-page.page-p1.p1-expand-tight table:not(.sign-table) td {
-    padding: 5px 5px !important;
-  }
-}
-</style>
-<script>
-(function(){
-  function applyPage1Density(page, body, level){
-    var pad = level === "tight" ? "5px 5px" : (level === "mid" ? "9px 6px" : "14px 8px");
-    var lh = level === "tight" ? "1.35" : (level === "mid" ? "1.5" : "1.75");
-    var font = level === "tight" ? "11px" : (level === "mid" ? "12.5px" : "13.75px");
-    var badgePad = level === "tight" ? "3px 14px" : (level === "mid" ? "5px 18px" : "7px 24px");
-    var badgeMb = level === "tight" ? "4px" : (level === "mid" ? "6px" : "10px");
-    var cells = body.querySelectorAll("table:not(.sign-table) th, table:not(.sign-table) td");
-    for (var c = 0; c < cells.length; c++) {
-      cells[c].style.setProperty("padding", pad, "important");
-      cells[c].style.setProperty("line-height", lh, "important");
-      cells[c].style.setProperty("font-size", font, "important");
-    }
-    var badges = body.querySelectorAll(".section-badge");
-    for (var b = 0; b < badges.length; b++) {
-      badges[b].style.setProperty("padding", badgePad, "important");
-      badges[b].style.setProperty("margin-bottom", badgeMb, "important");
-    }
-    var keepStart = page.classList.contains("p1-expand-tight");
-    body.style.setProperty("justify-content", keepStart ? "flex-start" : "space-evenly", "important");
-  }
-  function lockPage1(){
-    var pages = document.querySelectorAll(".page-p1");
-    for (var i = 0; i < pages.length; i++) {
-      var page = pages[i];
-      page.style.setProperty("height", "295mm", "important");
-      page.style.setProperty("min-height", "295mm", "important");
-      page.style.setProperty("max-height", "295mm", "important");
-      page.style.setProperty("overflow", "hidden", "important");
-      page.style.setProperty("padding", "7mm 11mm 6mm 11mm", "important");
-      page.style.setProperty("display", "flex", "important");
-      page.style.setProperty("flex-direction", "column", "important");
-      page.style.setProperty("justify-content", "space-between", "important");
-      var body = page.querySelector(".page-1-content");
-      if (!body) continue;
-      body.style.setProperty("flex", "1 1 auto", "important");
-      body.style.setProperty("display", "flex", "important");
-      body.style.setProperty("flex-direction", "column", "important");
-      body.style.setProperty("min-height", "0", "important");
-      body.style.setProperty("overflow", "hidden", "important");
-      var level = page.classList.contains("p1-expand-tight") ? "tight" : (page.classList.contains("p1-expand-mid") ? "mid" : "comfort");
-      applyPage1Density(page, body, level);
-      if (level === "comfort" && body.scrollHeight > body.clientHeight + 1) {
-        level = "mid";
-        applyPage1Density(page, body, level);
-      }
-      if ((level === "mid" || level === "comfort") && body.scrollHeight > body.clientHeight + 1) {
-        applyPage1Density(page, body, "tight");
-      }
-    }
-  }
-  [60, 220, 500, 1000, 1800].forEach(function(ms){ setTimeout(lockPage1, ms); });
-  window.addEventListener("load", lockPage1);
-  window.addEventListener("beforeprint", lockPage1);
-  window.addEventListener("resize", lockPage1);
-  if (window.matchMedia) {
-    var mq = window.matchMedia("print");
-    if (mq.addEventListener) mq.addEventListener("change", lockPage1);
-    else if (mq.addListener) mq.addListener(lockPage1);
-  }
-  window.__lockPage1Layout = lockPage1;
-})();
-</script>
-"""
-    if "</body>" in full_report_html:
-        full_report_html = full_report_html.replace("</body>", _page1_layout_assets + "</body>", 1)
-    else:
-        full_report_html += _page1_layout_assets
-    st.session_state["_cached_full_report_html"] = full_report_html
-    return full_report_html
 
 with header_slot:
     st.markdown(BRAND_CSS, unsafe_allow_html=True)
@@ -17154,7 +12712,7 @@ try:
 except Exception:
     pass
 # لا finalize_run / autosave — الحفظ فقط بزر 💾
-notify_bayyinah_ready()
+notify_estidlal_ready()
 
 if st.session_state.get("active_tab") == MAIN_TAB_OPTIONS[3]:
     from estidlal_sections import render_estidlal_investigation_section
@@ -17211,7 +12769,7 @@ input, textarea, select,
 .stButton > button, .stDownloadButton > button, button[kind="primary"],
 .stButton > button *, .stDownloadButton > button *,
 .estidlal-unified-header, .estidlal-unified-header *,
-.bayyinah-status-pill {
+.estidlal-status-pill {
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
 }
@@ -17264,12 +12822,12 @@ input, textarea, select,
 [data-testid="stMain"] .estidlal-unified-header span,
 [data-testid="stMain"] .estidlal-unified-header .estidlal-hero-title,
 [data-testid="stMain"] .estidlal-unified-header .estidlal-hero-sub,
-[data-testid="stMain"] .bayyinah-status-pill,
-[data-testid="stMain"] .bayyinah-status-pill * {
+[data-testid="stMain"] .estidlal-status-pill,
+[data-testid="stMain"] .estidlal-status-pill * {
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
 }
-.bayyinah-status-pill {
+.estidlal-status-pill {
     background: rgba(255,255,255,0.16) !important;
     border: 1px solid #94A3B8 !important;
     padding: 4px 10px;

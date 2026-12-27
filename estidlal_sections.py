@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""أقسام ملف الاستدلال المضافة فوق منظومة بينة."""
+"""أقسام ملف الاستدلال."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ from database import (
     FILE_STATUS_REFERRED,
     count_cases_by_status,
     empty_assignment_row,
-    get_case,
     get_settings,
     list_cases_by_status,
     save_case,
@@ -37,7 +36,6 @@ from investigation_engine import (
     MODE_PAPER,
     MODE_TOUCH_CAMERA,
     MODE_TOUCH_OTG,
-    MODE_UNABLE,
     PLACE_HOSPITAL,
     REFERRAL_DESTINATIONS,
     STATEMENT_PLACES,
@@ -1409,7 +1407,7 @@ def render_estidlal_print_tab() -> None:
 
 ESTIDLAL_THEME_CSS = """
 <style id="estidlal-theme-override">
-/* هوية استدلال: تجاوز ثيم بينة الداكن بعد آخر حقن CSS */
+/* هوية استدلال: كحلي ملكي ونص أسود وحقول بيضاء */
 
 html, body, [data-testid="stAppViewContainer"], [data-testid="stHeader"],
 [data-testid="stMain"], .stApp, .block-container {
@@ -1468,12 +1466,12 @@ div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) * {
     background: #FFFFFF !important;
     color: #000000 !important;
 }
-.bayyinah-login-wrap {
+.estidlal-login-wrap {
     background: #FFFFFF !important;
     border: 1px solid #64748B !important;
     color: #000000 !important;
 }
-.bayyinah-login-wrap h1, .bayyinah-login-wrap p {
+.estidlal-login-wrap h1, .estidlal-login-wrap p {
     color: #000000 !important;
 }
 div[data-testid="stMultiSelect"] div[data-baseweb="select"] > div,
@@ -1579,16 +1577,16 @@ div[data-testid="stMultiSelect"] [data-baseweb="tag"] span {
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
 }
-.bayyinah-cmd-bar {
+.estidlal-cmd-bar {
     background: #0F2537 !important;
     border: 1px solid #64748B !important;
 }
-.bayyinah-cmd-bar span {
+.estidlal-cmd-bar span {
     color: #F8FAFC !important;
     -webkit-text-fill-color: #F8FAFC !important;
 }
-.bayyinah-login-wrap,
-.bayyinah-login-wrap:empty {
+.estidlal-login-wrap,
+.estidlal-login-wrap:empty {
     display: none !important;
     background: transparent !important;
     border: none !important;
@@ -1612,8 +1610,8 @@ div[data-testid="stMultiSelect"] [data-baseweb="tag"] span {
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
 }
-.bayyinah-cmd-bar,
-.bayyinah-cmd-bar span,
+.estidlal-cmd-bar,
+.estidlal-cmd-bar span,
 .estidlal-hero-title,
 .estidlal-hero-sub,
 .estidlal-side-title,
@@ -1690,13 +1688,13 @@ input, textarea,
     font-weight: 600 !important;
     line-height: 1.7 !important;
 }
-.bayyinah-cmd-bar {
+.estidlal-cmd-bar {
     display: flex !important;
     flex-wrap: wrap !important;
     gap: 8px !important;
     align-items: center !important;
 }
-.bayyinah-cmd-title {
+.estidlal-cmd-title {
     display: flex !important;
     flex-direction: column !important;
     min-width: 220px !important;

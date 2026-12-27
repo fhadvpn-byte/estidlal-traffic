@@ -37,8 +37,6 @@ APP_LOGO_NAMES = {
     "apple-touch-icon.png",
     "icon-192.png",
     "icon-512.png",
-    "bayyinah_logo.jpg",
-    "bayyinah_logo.png",
 }
 
 

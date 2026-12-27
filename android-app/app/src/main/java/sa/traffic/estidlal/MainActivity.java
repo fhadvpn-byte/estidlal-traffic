@@ -539,7 +539,7 @@ public class MainActivity extends Activity {
                         + "if(window.__estidlalReadyBound) return; window.__estidlalReadyBound=true;"
                         + "window.addEventListener('message', function(ev){"
                         + "var d=ev&&ev.data;"
-                        + "if(d==='BAYYINAH_READY'||(d&&d.type==='BAYYINAH_READY')){"
+                        + "if(d==='ESTIDLAL_READY'||d==='BAYYINAH_READY'||(d&&(d.type==='ESTIDLAL_READY'||d.type==='BAYYINAH_READY'))){"
                         + "try{EstidlalAndroid.onAppReady();}catch(e){}"
                         + "}"
                         + "});"

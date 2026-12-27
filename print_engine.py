@@ -32,9 +32,6 @@ from investigation_engine import (
 )
 from public_security_logo import resolve_print_logo_data_uri
 
-def format_article(article_id: str) -> str:
-    return str(article_id or "")
-
 ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 LINES_PER_PAGE = 24
 

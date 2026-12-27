@@ -1,5 +1,5 @@
-/* Service Worker — ملفات ثابتة لمنظومة بينة */
-const CACHE_NAME = "bayyinah-static-v3";
+/* Service Worker — ملفات ثابتة لاستدلال */
+const CACHE_NAME = "estidlal-static-v1";
 const PRECACHE = [
   "./manifest.json",
   "./icon-192.png",

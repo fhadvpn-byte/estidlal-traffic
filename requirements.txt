@@ -4,4 +4,3 @@ pillow>=10.4,<13
 requests>=2.32
 hijridate>=2.3
 hijri-converter>=2.3
-opencv-python-headless>=4.10

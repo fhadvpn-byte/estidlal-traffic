@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ربط حالة جلسة «بينة» بقالب ملف الاستدلال دون تعديل مفاتيح بينة."""
+"""ربط حالة جلسة استدلال بقالب ملف الاستدلال."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import streamlit as st
 from database import FILE_STATUS_DRAFT, get_settings
 from investigation_engine import (
     empty_chief_review,
-    empty_declarations,
     generate_interrogations,
     infer_scenario,
     normalize_death_records,
