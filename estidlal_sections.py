@@ -958,12 +958,14 @@ def render_estidlal_investigation_section() -> None:
                 record = normalize_death_records([], [party])[0]
                 record["party_index"] = p_index
                 death_records.append(record)
-            st.html(
-                "<div style='background:#4A1C24;color:#F4F1EC;border:1px solid #6B7280;"
-                "border-radius:10px;padding:12px 14px;font-weight:700;margin:8px 0;'>"
+            st.markdown(
+                "<div class='estidlal-death-alert' style='background:#4A1C24;color:#F8FAFC;"
+                "border:1px solid #6B7280;border-radius:10px;padding:12px 14px;"
+                "font-weight:700;margin:8px 0;'>"
                 f"⛔ الطرف ({html.escape(label)}) : {html.escape(name)} — الحالة: متوفى "
                 "(محظور نظامياً استجوابه — تم تفعيل إجراءات الوفاة وولي الدم تلقائياً)"
-                "</div>"
+                "</div>",
+                unsafe_allow_html=True,
             )
             with st.container(border=True):
                 d1, d2 = st.columns(2)
@@ -1421,6 +1423,8 @@ def render_estidlal_investigation_section() -> None:
         ACTION_OPTIONS,
         default=[label for label in (actions.get("selected_labels") or []) if label in ACTION_OPTIONS],
         key="est_actions_multiselect",
+        placeholder="اختر الإجراءات المطلوبة",
+        wrap=True,
     )
     actions["selected_labels"] = selected
     for label, key in ACTION_KEYS.items():
@@ -1574,6 +1578,8 @@ def _render_structured_opinion_controls(review: dict) -> dict:
             options=article_options,
             format_func=lambda item: article_labels.get(item, item),
             key=f"opinion_violations_{index}",
+            placeholder="اختر المخالفات المنسوبة",
+            wrap=True,
         )
         speed = st.number_input(
             "السرعة المقرّ بها / المرصودة للسائق (كلم/ساعة)",
@@ -1602,6 +1608,8 @@ def _render_structured_opinion_controls(review: dict) -> dict:
         options=list(TAADDI_OPTIONS),
         default=[TAADDI_NONE],
         key="opinion_taaddi_forms",
+        placeholder="اختر صور التعدي والتفريط",
+        wrap=True,
     )
     destination = review.get("destination") if review.get("destination") in REFERRAL_DESTINATIONS else REFERRAL_DESTINATIONS[0]
     if st.button("✨ توليد الرأي والمسؤولية بالترتيب النظامي المعتمد", key="opinion_generate_structured", width="stretch"):

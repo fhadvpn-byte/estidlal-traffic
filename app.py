@@ -1492,6 +1492,8 @@ def render_traffic_law_engine_ui():
         options=section_ids,
         format_func=lambda article_id: TRAFFIC_LAW_BY_ID.get(article_id, {}).get("label", article_id),
         key=widget_key,
+        placeholder="اختر مادة نظامية",
+        wrap=True,
     )
 
     master = list(st.session_state.get("selected_articles") or [])
@@ -7858,6 +7860,8 @@ def render_video_evidence_engine():
                     format_func=lambda key: str(key).replace(" أو ", " و "),
                     key=f"clip_{index}_findings",
                     on_change=_store_clip_fields,
+                    placeholder="اختر المشاهدات الفنية",
+                    wrap=True,
                 )
                 st.text_area(
                     "تفاصيل الباحث",
@@ -10259,7 +10263,7 @@ st.components.v1.html("""
         var closed = doc.body.classList.contains('bayanah-sb-closed');
         btn.innerHTML = closed ? '☰ بيانات القسم' : '✕ إخفاء القائمة';
       }
-      btn.style.cssText = 'position:fixed;top:10px;right:12px;z-index:9999999;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#0F2537;color:#ffffff;border:1px solid #64748B;box-shadow:0 4px 12px rgba(0,0,0,0.35);';
+      btn.style.cssText = 'position:fixed;top:8px;right:10px;z-index:9999999;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#0F2537;color:#ffffff;border:1px solid #64748B;box-shadow:0 4px 12px rgba(0,0,0,0.35);max-width:calc(100vw - 20px);';
       updateLabel();
       btn.onclick = function() {
         doc.body.classList.toggle('bayanah-sb-closed');
@@ -10271,6 +10275,42 @@ st.components.v1.html("""
         }
       };
       doc.body.appendChild(btn);
+    }
+    function collapseHiddenFrames() {
+      doc.querySelectorAll('iframe[title="st.iframe"]').forEach(function(frame) {
+        var rect = frame.getBoundingClientRect();
+        if (rect.height > 4 && frame.offsetHeight > 4) return;
+        frame.style.setProperty('display', 'none', 'important');
+        frame.style.setProperty('border', '0', 'important');
+        frame.style.setProperty('height', '0', 'important');
+        var box = frame.closest('[data-testid="stElementContainer"]') || frame.parentElement;
+        if (box) {
+          box.style.setProperty('display', 'none', 'important');
+          box.style.setProperty('height', '0', 'important');
+          box.style.setProperty('margin', '0', 'important');
+          box.style.setProperty('padding', '0', 'important');
+          box.style.setProperty('min-height', '0', 'important');
+        }
+      });
+      doc.querySelectorAll('[data-testid="stMain"] [data-testid="stElementContainer"]').forEach(function(box) {
+        if ((box.innerText || '').trim()) return;
+        if (box.querySelector('input, textarea, button, img, canvas, iframe')) return;
+        var rect = box.getBoundingClientRect();
+        if (rect.height > 2) return;
+        box.style.setProperty('display', 'none', 'important');
+        box.style.setProperty('height', '0', 'important');
+        box.style.setProperty('margin', '0', 'important');
+        box.style.setProperty('padding', '0', 'important');
+        box.style.setProperty('min-height', '0', 'important');
+      });
+    }
+    collapseHiddenFrames();
+    setTimeout(collapseHiddenFrames, 400);
+    setTimeout(collapseHiddenFrames, 1200);
+    var host = window.parent || window;
+    if (!host.__estidlalFrameObserver) {
+      host.__estidlalFrameObserver = new MutationObserver(function() { collapseHiddenFrames(); });
+      host.__estidlalFrameObserver.observe(doc.body, {childList: true, subtree: true});
     }
   } catch (err) {}
 })();
@@ -13052,6 +13092,8 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[4]:
         format_func=lambda key: str(key).replace(" أو ", " و "),
         key="selected_actions_multi",
         on_change=sync_selected_actions,
+        placeholder="اختر إجراءً أو أكثر",
+        wrap=True,
     )
     # تهيئة الودجت الثابت من النص المعتمد قبل الرسم (بدون value=)
     _canonical_actions = str(
@@ -13231,6 +13273,7 @@ def _accept_asphalt_commit(sketch_image_state_key: str, default_loc: str):
     result = _asphalt_studio_component(
         default_loc=default_loc,
         saved_state=saved_state,
+        has_committed_image=str(st.session_state.get(SKETCH_DATA_URL_KEY) or st.session_state.get(sketch_image_state_key) or "").startswith("data:image/"),
         key="bayyinah_asphalt_studio_v2",
         default=None,
     )
@@ -13266,6 +13309,56 @@ def _accept_asphalt_commit(sketch_image_state_key: str, default_loc: str):
                 except Exception:
                     pass
                 st.toast("✅ تم اعتماد الكروكي في تقرير A4 بنجاح!")
+
+def _coord_digits(value) -> str:
+    try:
+        return f"{float(value):.5f}"
+    except (TypeError, ValueError):
+        text = str(value or "").strip()
+        return text
+
+
+def _on_coord_fields_edited() -> None:
+    st.session_state["_coord_fields_manual"] = True
+
+
+def _sync_form_coordinates_from_map(lat, lng) -> bool:
+    """انقل إحداثيات الخريطة إلى النموذج ما لم يعدّلها المستخدم يدوياً."""
+    lat_s = _coord_digits(lat)
+    lng_s = _coord_digits(lng)
+    if not lat_s or not lng_s:
+        return False
+    if st.session_state.get("_coord_fields_manual"):
+        st.session_state["_coords_from_map"] = [lat_s, lng_s]
+        return False
+    changed = (
+        str(st.session_state.get("est_latitude") or "").strip() != lat_s
+        or str(st.session_state.get("est_longitude") or "").strip() != lng_s
+    )
+    st.session_state["est_latitude"] = lat_s
+    st.session_state["est_longitude"] = lng_s
+    st.session_state["_coords_from_map"] = [lat_s, lng_s]
+    return changed
+
+
+def _prefill_coordinate_fields() -> None:
+    state = st.session_state.get("_saved_satellite_state") or st.session_state.get("saved_satellite_state") or {}
+    if isinstance(state, dict):
+        lat = state.get("lat")
+        lng = state.get("lng")
+        center = state.get("center")
+        if (lat is None or lng is None) and isinstance(center, (list, tuple)) and len(center) >= 2:
+            lat, lng = center[0], center[1]
+        _sync_form_coordinates_from_map(lat, lng)
+    lat_s = str(st.session_state.get("est_latitude") or "").strip()
+    lng_s = str(st.session_state.get("est_longitude") or "").strip()
+    if st.session_state.get("_coord_fields_manual"):
+        return
+    if lat_s:
+        st.session_state.est_lat_input = lat_s
+    if lng_s:
+        st.session_state.est_lng_input = lng_s
+
 
 def _normalize_satellite_state(raw_state):
     state = dict(raw_state) if isinstance(raw_state, dict) else {}
@@ -13386,9 +13479,17 @@ def _render_aerial_reference():
     )
     sat_result = _satellite_studio_component(
         saved_sat_state=saved_state or None,
+        has_aerial_image=str(st.session_state.get(AERIAL_DATA_URL_KEY) or "").startswith("data:image/"),
         key="bayyinah_satellite_studio_v1",
         default=None,
     )
+    if isinstance(sat_result, dict) and (sat_result.get("state") or sat_result.get("lat") is not None):
+        map_state = _normalize_satellite_state(sat_result.get("state") or sat_result)
+        if map_state.get("lat") is not None and map_state.get("lng") is not None:
+            st.session_state["_saved_satellite_state"] = dict(map_state)
+            st.session_state["saved_satellite_state"] = dict(map_state)
+            if _sync_form_coordinates_from_map(map_state.get("lat"), map_state.get("lng")):
+                st.rerun()
     if isinstance(sat_result, dict) and str(sat_result.get("image") or "").startswith("data:image/"):
         last_ts = st.session_state.get("_last_aerial_commit_ts")
         if sat_result.get("ts") != last_ts:
@@ -13396,6 +13497,7 @@ def _render_aerial_reference():
             map_state = _normalize_satellite_state(sat_result.get("state"))
             # حفظ فوري دائم عند الاعتماد (نفس أسلوب الكروكي)
             _remember_aerial_data_url(sat_result["image"], map_state)
+            _sync_form_coordinates_from_map(map_state.get("lat"), map_state.get("lng"))
             try:
                 import estidlal_persistence as _bp
                 _bp.save_full_workspace(reason="aerial_commit")
@@ -13406,7 +13508,8 @@ def _render_aerial_reference():
                 st.toast("✅ تم اعتماد التصوير الجوي في تقرير A4 بنجاح!")
                 st.rerun()
             st.session_state["include_aerial"] = True
-            st.toast("✅ تم اعتماد التصوير الجوي في تقرير A4 بنجاح!")
+            if not sat_result.get("auto"):
+                st.toast("✅ تم اعتماد التصوير الجوي في تقرير A4 بنجاح!")
     aerial_preview = str(st.session_state.get("aerial_sketch_data_url") or "").strip()
     if aerial_preview.startswith("data:image/"):
         st.success("✅ التصوير الجوي محفوظ ومعتمد في التقرير")
@@ -13460,17 +13563,20 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[1]:
             key="p1_acc_location",
             on_change=_on_core_accident_field_change,
         )
+    _prefill_coordinate_fields()
     with loc_c2:
         st.session_state.est_latitude = st.text_input(
             "خط العرض",
             value=st.session_state.get("est_latitude", ""),
             key="est_lat_input",
+            on_change=_on_coord_fields_edited,
         )
     with loc_c3:
         st.session_state.est_longitude = st.text_input(
             "خط الطول",
             value=st.session_state.get("est_longitude", ""),
             key="est_lng_input",
+            on_change=_on_coord_fields_edited,
         )
     _load_remembered_sketch()
     _load_remembered_aerial()
@@ -13833,6 +13939,182 @@ span[translate="no"] {
 [data-testid="stNumberInput"] button span[translate="no"] {
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
+}
+</style>
+    """,
+    unsafe_allow_html=True,
+)
+st.markdown(
+    """
+<style id="estidlal-video-fixes">
+html body .estidlal-death-alert,
+html body .estidlal-death-alert *,
+html body [data-testid="stHtml"] .estidlal-death-alert,
+html body [data-testid="stHtml"] .estidlal-death-alert * {
+  color: #F8FAFC !important;
+  -webkit-text-fill-color: #F8FAFC !important;
+}
+iframe[title="st.iframe"] {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+iframe[height="0"],
+iframe[height="0px"] {
+  height: 0 !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+div[data-testid="stElementContainer"]:has(iframe[height="0"]),
+div[data-testid="stElementContainer"]:has(iframe[height="0px"]) {
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+[data-testid="stMain"] .block-container,
+[data-testid="stMainBlockContainer"] {
+  padding-top: 3.4rem !important;
+}
+@media screen and (max-width: 768px) {
+  [data-testid="stMain"] .block-container,
+  [data-testid="stMainBlockContainer"] {
+    padding-top: 3.7rem !important;
+    padding-left: 0.65rem !important;
+    padding-right: 0.65rem !important;
+  }
+  .estidlal-unified-header {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    padding: 10px 12px !important;
+  }
+  .estidlal-unified-brand { align-items: flex-start !important; }
+  .estidlal-hero-title { font-size: 1.02rem !important; line-height: 1.35 !important; }
+  .estidlal-status-pill {
+    display: block !important;
+    white-space: normal !important;
+    border-radius: 12px !important;
+    line-height: 1.45 !important;
+    padding: 6px 10px !important;
+  }
+  [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+    flex-direction: column !important;
+    gap: 0.45rem !important;
+  }
+  [data-testid="stHorizontalBlock"] > div,
+  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+  [data-testid="column"] {
+    width: 100% !important;
+    flex: 1 1 100% !important;
+    min-width: 100% !important;
+  }
+  [data-testid="stSelectbox"] [data-baseweb="select"] > div,
+  [data-testid="stSelectbox"] [data-baseweb="select"] span {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: unset !important;
+    height: auto !important;
+  }
+  [data-testid="stRadio"] [role="radiogroup"] {
+    flex-wrap: wrap !important;
+    gap: 0.4rem !important;
+  }
+  [data-testid="stRadioOption"],
+  div[data-testid="stRadio"] label[data-baseweb="radio"] {
+    white-space: normal !important;
+    max-width: 100% !important;
+    height: auto !important;
+    line-height: 1.35 !important;
+  }
+  [data-testid="stRadioOption"] p,
+  div[data-testid="stRadio"] label[data-baseweb="radio"] p {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  iframe[title="st.iframe"] {
+    max-width: 100% !important;
+  }
+  html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"],
+  [data-testid="stMainBlockContainer"] {
+    overflow-x: hidden !important;
+    max-width: 100vw !important;
+  }
+  [class*="st-key-dt_box_"] [data-testid="stHorizontalBlock"] {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+  }
+  [class*="st-key-dt_box_"] [data-testid="stHorizontalBlock"] > div,
+  [class*="st-key-dt_box_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+  [class*="st-key-dt_box_"] [data-testid="column"] {
+    width: auto !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+  }
+  [class*="st-key-dt_box_"] [data-testid="stHorizontalBlock"] > div:last-child,
+  [class*="st-key-dt_box_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:last-child {
+    flex: 0 0 46px !important;
+    width: 46px !important;
+    min-width: 46px !important;
+    max-width: 46px !important;
+  }
+  [data-testid="stMultiSelect"] [data-baseweb="select"] > div,
+  [data-testid="stMultiSelect"] [data-baseweb="select"] span {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: unset !important;
+    height: auto !important;
+    max-width: 100% !important;
+  }
+  [data-testid="stMultiSelect"] [data-baseweb="tag"],
+  [data-testid="stMultiSelect"] span[data-baseweb="tag"] {
+    max-width: 100% !important;
+    white-space: normal !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  [data-testid="stMultiSelectTagsContainer"] {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    width: 100% !important;
+  }
+  [data-testid="stMultiSelectTagsContainer"] > span,
+  [data-testid="stMultiSelectTagsContainer"] span {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: unset !important;
+    height: auto !important;
+    max-width: 100% !important;
+    line-height: 1.45 !important;
+  }
+  [data-testid="stMultiSelect"] [role="group"] {
+    height: auto !important;
+    min-height: 44px !important;
+    align-items: flex-start !important;
+    overflow: visible !important;
+  }
+  [class*="st-key-law_remove_"] button {
+    width: 44px !important;
+    min-width: 44px !important;
+    max-width: 48px !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  [data-testid="stDataFrame"],
+  [data-testid="stDataEditor"],
+  [data-testid="stTable"] {
+    max-width: 100% !important;
+    overflow-x: auto !important;
+  }
 }
 </style>
     """,

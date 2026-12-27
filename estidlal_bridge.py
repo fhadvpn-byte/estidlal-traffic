@@ -67,6 +67,15 @@ def _sketch_uri() -> str:
     if stored.startswith("data:image"):
         st.session_state.sketch_data_url = stored
         return stored
+    try:
+        from pathlib import Path
+        disk = Path(__file__).resolve().parent / "saved_accident_images" / "adopted_sketch_uri.txt"
+        disk_value = disk.read_text(encoding="utf-8").strip() if disk.is_file() else ""
+    except OSError:
+        disk_value = ""
+    if disk_value.startswith("data:image"):
+        st.session_state.sketch_data_url = disk_value
+        return disk_value
     return ""
 
 
@@ -78,6 +87,44 @@ def _sketch_svg() -> str:
     stored = str(_saved_case_sketch().get("svg_markup") or "").strip()
     if "<svg" in stored.lower():
         st.session_state.sketch_svg = stored
+        return stored
+    return ""
+
+
+def _map_coordinates() -> tuple[str, str]:
+    lat = str(st.session_state.get("est_latitude") or st.session_state.get("est_lat_input") or "").strip()
+    lng = str(st.session_state.get("est_longitude") or st.session_state.get("est_lng_input") or "").strip()
+    if lat and lng:
+        return lat, lng
+    state = st.session_state.get("_saved_satellite_state") or st.session_state.get("saved_satellite_state") or {}
+    if not isinstance(state, dict):
+        state = {}
+    center = state.get("center")
+    raw_lat = state.get("lat")
+    raw_lng = state.get("lng")
+    if (raw_lat is None or raw_lng is None) and isinstance(center, (list, tuple)) and len(center) >= 2:
+        raw_lat, raw_lng = center[0], center[1]
+    try:
+        if raw_lat is None or raw_lng is None:
+            return lat, lng
+        return f"{float(raw_lat):.5f}", f"{float(raw_lng):.5f}"
+    except (TypeError, ValueError):
+        return lat, lng
+
+
+def _aerial_uri() -> str:
+    for key in ("aerial_sketch_data_url", "aerial_data_url"):
+        value = str(st.session_state.get(key) or "").strip()
+        if value.startswith("data:image"):
+            return value
+    try:
+        from pathlib import Path
+        path = Path(__file__).resolve().parent / "saved_accident_images" / "adopted_aerial_uri.txt"
+        stored = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+    except OSError:
+        stored = ""
+    if stored.startswith("data:image"):
+        st.session_state["aerial_sketch_data_url"] = stored
         return stored
     return ""
 
@@ -395,8 +442,10 @@ def build_case_from_session() -> dict[str, Any]:
             or st.session_state.get("saved_asphalt_state")
             or {},
             "legend_keys": _legend_keys(),
-            "latitude": str(st.session_state.get("est_latitude") or ""),
-            "longitude": str(st.session_state.get("est_longitude") or ""),
+            "latitude": _map_coordinates()[0],
+            "longitude": _map_coordinates()[1],
+            "aerial_image_data_uri": _aerial_uri(),
+            "aerial_place": str(st.session_state.get("aerial_place") or "below"),
             "direction_v1": str(st.session_state.get("narrative_travel_direction") or ""),
             "direction_v2": "",
             "impact_point": str(st.session_state.get("narrative_impact_point") or ""),
@@ -462,6 +511,9 @@ def build_case_from_session() -> dict[str, Any]:
             "mandate": "مباشرة حادث مروري واستكمال إجراءات الاستدلال",
         },
         "include_sketch": bool(st.session_state.get("include_sketch", True)) and not bool(st.session_state.get("_omit_sketch_page")),
+        "include_aerial": bool(st.session_state.get("include_aerial", True)),
+        "aerial_place": str(st.session_state.get("aerial_place") or "below"),
+        "aerial_image_data_uri": _aerial_uri(),
         "omit_sketch_page": bool(st.session_state.get("_omit_sketch_page")) or st.session_state.get("include_sketch") is False,
     })
 
