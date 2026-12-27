@@ -27,7 +27,16 @@ from datetime_inputs import render_hijri_date_input, render_time_input
 from fingerprint_image import process_fingerprint_bytes
 from investigation_engine import (
     AUTH_MODES,
+    BODY_HOLD_WARNING,
+    BODY_PLACE_OPTIONS,
+    BODY_RECEIPT_TITLE,
+    BODY_RELATION_AGENT,
+    BODY_RELATION_DELEGATE,
+    BODY_RELATION_FATHER,
+    BODY_RELATION_OPTIONS,
     CONVICTION_OPTIONS,
+    DEATH_CONVICTION_NO,
+    DEATH_CONVICTION_OPTIONS,
     HOSPITAL_WARDS,
     INJURED_CONSCIOUS,
     INJURED_CONSCIOUSNESS_OPTIONS,
@@ -37,15 +46,22 @@ from investigation_engine import (
     MODE_TOUCH_CAMERA,
     MODE_TOUCH_OTG,
     PLACE_HOSPITAL,
+    PRIVATE_RIGHT_OPTIONS,
+    PROCEDURE_RECEIPT_ITEMS,
+    PROCEDURE_RECEIPT_TITLE,
     REFERRAL_DESTINATIONS,
     STATEMENT_PLACES,
     UNABLE_REASONS,
     WITNESS_ROLES,
+    build_body_receipt_text,
+    build_procedure_receipt_text,
     empty_body_receipt,
     empty_chief_review,
     empty_declarations,
     empty_heirs_waiver,
     empty_injured_waiver,
+    identity_length_warning,
+    infer_father_name,
     infer_scenario,
     is_deceased_party,
     is_fleeing_party,
@@ -53,12 +69,14 @@ from investigation_engine import (
     is_party_eligible_for_interrogation,
     match_party_for_statement,
     normalize_capture,
+    phone_length_warning,
     normalize_death_records,
     normalize_declarations,
     normalize_interrogation_blocks,
     purge_ineligible_statements,
     seed_convictions,
     sync_death_count,
+    sync_smart_declarations,
 )
 from print_engine import build_preview_html, to_arabic_digits
 from signature_component import signature_pad
@@ -779,6 +797,83 @@ def render_estidlal_cover_section() -> None:
         st.success("تم حفظ إعدادات الغلاف.")
 
 
+def _smart_context() -> dict:
+    settings = get_settings()
+    parties = _investigation_party_rows()
+    chief = dict(st.session_state.get("est_chief_review") or {})
+    return {
+        "accident_number": str(st.session_state.get("p1_acc_number") or ""),
+        "accident_date": str(st.session_state.get("p1_acc_date") or st.session_state.get("hijri_date") or ""),
+        "road_name": str(st.session_state.get("sketch_road_name") or st.session_state.get("p1_acc_location") or ""),
+        "officer_rank": str(st.session_state.get("officer_1_rank") or settings.get("investigator_rank") or ""),
+        "officer_name": str(st.session_state.get("officer_1_name") or settings.get("investigator_name") or ""),
+        "liability_approved": bool(chief.get("approved")),
+        "liability": [
+            {
+                "party_name": str((parties[0] or {}).get("الاسم") or "") if parties else "",
+                "percent": int(st.session_state.get("p1_ratio") or 0),
+            },
+            {
+                "party_name": str((parties[1] or {}).get("الاسم") or "") if len(parties) > 1 else "",
+                "percent": int(st.session_state.get("p2_ratio") or 0),
+            },
+        ],
+    }
+
+
+def _vehicle_rows_for_sync() -> list[dict]:
+    rows = st.session_state.get("p1_vehicles_records") or st.session_state.get("vehicles") or []
+    return [dict(row) for row in rows if isinstance(row, dict)]
+
+
+def _render_receipt_auth(record: dict, key_prefix: str) -> dict:
+    data = normalize_capture(record)
+    modes = [MODE_PAPER, MODE_TOUCH_CAMERA]
+    current = data["auth_mode"] if data["auth_mode"] in modes else MODE_PAPER
+    data["auth_mode"] = st.radio(
+        "طريقة توثيق التوقيع",
+        modes,
+        index=modes.index(current),
+        key=f"{key_prefix}_mode",
+    )
+    if data["auth_mode"] == MODE_TOUCH_CAMERA:
+        approved = signature_pad(key=f"{key_prefix}_pad", existing=data.get("signature_png") or "")
+        _remember_image(data, "signature_png", approved)
+        if data.get("signature_png"):
+            st.image(data["signature_png"], alt="التوقيع اللمسي المعتمد", width=280)
+    else:
+        st.caption("يُترك سطر التوقيع فارغاً للتوقيع الحي بعد الطباعة.")
+    return data
+
+
+def _render_live_text(record: dict, text_key: str, manual_key: str, builder) -> None:
+    regen_flag = f"{manual_key}_regen_pending"
+    if st.session_state.pop(regen_flag, False):
+        st.session_state[manual_key] = False
+    manual = st.toggle(
+        "✏️ تفعيل التعديل اليدوي الحر للنص",
+        value=bool(record.get("text_manual")),
+        key=manual_key,
+    )
+    record["text_manual"] = bool(manual)
+    generated = builder(record)
+    if not record["text_manual"]:
+        record["receipt_text"] = generated
+        st.session_state[text_key] = generated
+        st.markdown("**النص الرسمي المتولد لحظياً**")
+        st.write(generated)
+        return
+    if text_key not in st.session_state:
+        st.session_state[text_key] = str(record.get("receipt_text") or generated)
+    if st.button("🔄 إعادة التوليد الذكي من الحقول", key=f"{text_key}_regen", width="stretch"):
+        st.session_state[text_key] = generated
+        record["receipt_text"] = generated
+        record["text_manual"] = False
+        st.session_state[regen_flag] = True
+        st.rerun()
+    record["receipt_text"] = st.text_area("النص الرسمي القابل للتعديل", key=text_key, height=220)
+
+
 def render_estidlal_investigation_section() -> None:
     _ensure_est_state()
     _purge_deceased_statement_state()
@@ -1019,37 +1114,53 @@ def render_estidlal_investigation_section() -> None:
     st.session_state.est_party_consciousness = consciousness
 
     st.subheader("الإقرارات الختامية")
-    declarations = normalize_declarations(st.session_state.get("est_declarations"), _party_seed_rows())
-    declarations["conviction_enabled"] = st.checkbox(
-        "تفعيل إقرار القناعة",
-        value=bool(declarations.get("conviction_enabled", True)),
-        key="est_decl_conviction_enabled",
+    declarations = normalize_declarations(st.session_state.get("est_declarations"), parties_now)
+    declarations = sync_smart_declarations(
+        declarations,
+        parties_now,
+        _vehicle_rows_for_sync(),
+        _smart_context(),
+        death_records,
     )
     convictions = list(declarations.get("convictions") or [])
-    if declarations["conviction_enabled"]:
-        for index, row in enumerate(convictions):
-            matched = match_party_for_statement(
-                parties_now,
-                str(row.get("party_name") or ""),
-                str(row.get("party_id") or ""),
+    for index, row in enumerate(convictions):
+        with st.container(border=True):
+            st.markdown(f"**{PROCEDURE_RECEIPT_TITLE}**")
+            st.caption(
+                f"{row.get('role') or 'طرف'} / {row.get('party_name') or ''} — "
+                f"الهوية {row.get('party_id') or 'غير مدخلة'} — "
+                f"المركبة {row.get('vehicle_type') or 'غير محددة'} — "
+                f"اللوحة {row.get('plate') or 'غير مدخلة'}"
             )
-            if matched and is_deceased_party(matched):
-                continue
-            st.markdown(f"**قناعة {row.get('role') or 'طرف'} — {row.get('party_name') or ''}**")
+            if row.get("liability_approved") and row.get("liability_percent") is not None:
+                st.caption(f"نسبة المسؤولية المعتمدة: {row.get('liability_percent')}٪")
             row["status"] = st.selectbox(
-                "حالة القناعة",
+                "موقف القناعة من الإجراء المروري",
                 CONVICTION_OPTIONS,
                 index=CONVICTION_OPTIONS.index(row.get("status")) if row.get("status") in CONVICTION_OPTIONS else 0,
-                key=f"est_decl_conv_status_{qa_rev}_{index}",
+                key=f"est_smart_conv_status_{index}",
             )
             if row["status"] == CONVICTION_OPTIONS[1]:
                 row["reason"] = st.text_area(
-                    "سبب عدم القناعة وطلب الإحالة",
+                    "أسباب الاعتراض بالتفصيل",
                     value=row.get("reason") or "",
-                    key=f"est_decl_conv_reason_{qa_rev}_{index}",
+                    key=f"est_smart_conv_reason_{index}",
                 )
-            row["capture"] = render_capture_panel(row.get("capture") or {}, f"est_cap_conv_{qa_rev}_{index}")
+            row["received_items"] = st.multiselect(
+                "ما استلمه الطرف بموجب السند",
+                PROCEDURE_RECEIPT_ITEMS,
+                default=[item for item in (row.get("received_items") or []) if item in PROCEDURE_RECEIPT_ITEMS],
+                key=f"est_smart_conv_items_{index}",
+            )
+            _render_live_text(
+                row,
+                f"est_smart_conv_text_{index}",
+                f"est_smart_conv_manual_{index}",
+                build_procedure_receipt_text,
+            )
+            row["capture"] = _render_receipt_auth(row.get("capture") or {}, f"est_smart_conv_auth_{index}")
     declarations["convictions"] = convictions
+    declarations["conviction_enabled"] = True
 
     st.markdown("**إقرار تنازل مصاب**")
     waivers = list(declarations.get("injured_waivers") or [])
@@ -1096,28 +1207,13 @@ def render_estidlal_investigation_section() -> None:
 
     deceased_rows = [row for row in parties_now if is_deceased_party(row)]
     heirs = dict(declarations.get("heirs_waiver") or empty_heirs_waiver())
-    body = dict(declarations.get("body_receipt") or empty_body_receipt())
     if deceased_rows:
         first_dead = deceased_rows[0]
         dead_name = str(first_dead.get("الاسم") or "")
-        dead_id = str(first_dead.get("الهوية") or "")
-        first_record = next((item for item in death_records if item.get("deceased_name") == dead_name), {})
         if dead_name and not str(heirs.get("deceased_name") or "").strip():
             heirs["deceased_name"] = dead_name
-        if dead_name and not str(body.get("deceased_name") or "").strip():
-            body["deceased_name"] = dead_name
-        if dead_id and not str(body.get("deceased_id") or "").strip():
-            body["deceased_id"] = dead_id
-        if first_record.get("hospital_morgue") and not str(body.get("hospital_morgue") or "").strip():
-            body["hospital_morgue"] = first_record.get("hospital_morgue")
         if not str(st.session_state.get("est_decl_heirs_name") or "").strip() and heirs.get("deceased_name"):
             st.session_state["est_decl_heirs_name"] = heirs["deceased_name"]
-        if not str(st.session_state.get("est_decl_body_name") or "").strip() and body.get("deceased_name"):
-            st.session_state["est_decl_body_name"] = body["deceased_name"]
-        if not str(st.session_state.get("est_decl_body_deceased_id") or "").strip() and body.get("deceased_id"):
-            st.session_state["est_decl_body_deceased_id"] = body["deceased_id"]
-        if not str(st.session_state.get("est_decl_body_place") or "").strip() and body.get("hospital_morgue"):
-            st.session_state["est_decl_body_place"] = body["hospital_morgue"]
     heirs["enabled"] = st.checkbox(
         "تفعيل إقرار تنازل ذوي المتوفى عن الحق الخاص",
         value=bool(heirs.get("enabled")),
@@ -1152,31 +1248,186 @@ def render_estidlal_investigation_section() -> None:
     declarations["death_records"] = death_records
     declarations["party_consciousness"] = consciousness
 
-    body["enabled"] = st.checkbox(
-        "تفعيل محضر وإقرار استلام الجثمان",
-        value=bool(body.get("enabled")),
-        key="est_decl_body_enabled",
-    )
-    if body["enabled"]:
-        b1, b2 = st.columns(2)
-        with b1:
-            body["deceased_name"] = st.text_input("اسم المتوفى", value=body.get("deceased_name") or "", key="est_decl_body_name")
-            body["hospital_morgue"] = st.text_input("المستشفى أو الثلاجة", value=body.get("hospital_morgue") or "", key="est_decl_body_place")
-            body["recipient_name"] = st.text_input("اسم المستلم", value=body.get("recipient_name") or "", key="est_decl_body_recipient")
-            body["recipient_relation"] = st.text_input("صلة القرابة", value=body.get("recipient_relation") or "", key="est_decl_body_relation")
-        with b2:
-            body["deceased_id"] = st.text_input("هوية المتوفى", value=body.get("deceased_id") or "", key="est_decl_body_deceased_id")
-            body["delivery_letter_no"] = st.text_input("رقم خطاب التسليم", value=body.get("delivery_letter_no") or "", key="est_decl_body_letter")
-            body["burial_permit_no"] = st.text_input("رقم تصريح الدفن", value=body.get("burial_permit_no") or "", key="est_decl_body_permit")
-            body["recipient_id"] = st.text_input("هوية المستلم", value=body.get("recipient_id") or "", key="est_decl_body_recipient_id")
-            body["recipient_phone"] = st.text_input("جوال المستلم", value=body.get("recipient_phone") or "", key="est_decl_body_phone")
-        body["receipt_text"] = st.text_area(
-            "إقرار استلام الجثمان للدفن",
-            value=body.get("receipt_text") or "",
-            key="est_decl_body_text",
-        )
-        body["capture"] = render_capture_panel(body.get("capture") or {}, f"est_cap_body_{qa_rev}")
-    declarations["body_receipt"] = body
+    receipts = list(declarations.get("body_receipts") or [])
+    for index, body in enumerate(receipts):
+        party_index = int(body.get("party_index") or index)
+        with st.container(border=True):
+            st.markdown(f"**{BODY_RECEIPT_TITLE}**")
+            st.caption(
+                f"المتوفى: {body.get('deceased_name') or ''} — الهوية: {body.get('deceased_id') or ''} — "
+                f"الجنسية: {body.get('nationality') or 'غير مدخلة'} — الحادث: {body.get('accident_number') or ''} — "
+                f"التاريخ: {body.get('accident_date') or ''} — الطريق: {body.get('road_name') or ''}"
+            )
+            officer = " / ".join(
+                part for part in (str(body.get("officer_rank") or ""), str(body.get("officer_name") or "")) if part
+            )
+            if officer:
+                st.caption(f"ضابط الخفر: {officer}")
+            body["hospital_morgue"] = st.text_input(
+                "ثلاجة الموتى بالمستشفى",
+                value=body.get("hospital_morgue") or "مستشفى العارضة العام",
+                key=f"est_smart_body_hosp_{party_index}",
+            )
+            rel_key = f"est_smart_body_rel_{party_index}"
+            name_key = f"est_smart_body_recipient_{party_index}"
+            infer_key = f"est_smart_body_infer_{party_index}"
+            body["recipient_relation"] = st.selectbox(
+                "صفة المُقر وصلة القرابة",
+                BODY_RELATION_OPTIONS,
+                index=BODY_RELATION_OPTIONS.index(body.get("recipient_relation"))
+                if body.get("recipient_relation") in BODY_RELATION_OPTIONS
+                else 0,
+                key=rel_key,
+            )
+            inferred = infer_father_name(str(body.get("deceased_name") or ""))
+            current_name = str(st.session_state.get(name_key) or body.get("recipient_name") or "")
+            previous_inferred = str(st.session_state.get(infer_key) or body.get("inferred_recipient_name") or "")
+            if body["recipient_relation"] == BODY_RELATION_FATHER and inferred:
+                if not current_name or current_name == previous_inferred:
+                    st.session_state[name_key] = inferred
+                    current_name = inferred
+            st.session_state[infer_key] = inferred
+            body["inferred_recipient_name"] = inferred
+            c1, c2 = st.columns(2)
+            with c1:
+                body["recipient_name"] = st.text_input(
+                    "اسم المستلم",
+                    value=current_name,
+                    key=name_key,
+                )
+                body["recipient_id"] = st.text_input(
+                    "هوية المستلم",
+                    value=body.get("recipient_id") or "",
+                    key=f"est_smart_body_id_{party_index}",
+                )
+                id_warning = identity_length_warning(body["recipient_id"])
+                if id_warning:
+                    st.caption(id_warning)
+            with c2:
+                body["recipient_phone"] = st.text_input(
+                    "جوال المستلم",
+                    value=body.get("recipient_phone") or "",
+                    key=f"est_smart_body_phone_{party_index}",
+                )
+                phone_warning = phone_length_warning(body["recipient_phone"])
+                if phone_warning:
+                    st.caption(phone_warning)
+                body["document_place"] = st.selectbox(
+                    "مكان توثيق الإقرار والسند",
+                    BODY_PLACE_OPTIONS,
+                    index=BODY_PLACE_OPTIONS.index(body.get("document_place"))
+                    if body.get("document_place") in BODY_PLACE_OPTIONS
+                    else 0,
+                    key=f"est_smart_body_place_{party_index}",
+                )
+            if body["recipient_relation"] == BODY_RELATION_AGENT:
+                a1, a2, a3 = st.columns(3)
+                with a1:
+                    body["agency_no"] = st.text_input(
+                        "رقم الوكالة الشرعية",
+                        value=body.get("agency_no") or "",
+                        key=f"est_smart_body_agency_{party_index}",
+                    )
+                with a2:
+                    body["agency_date"] = render_hijri_date_input(
+                        "تاريخ الوكالة",
+                        f"est_smart_body_agency_date_{party_index}",
+                        body.get("agency_date") or "",
+                    )
+                with a3:
+                    body["heirs_deed_no"] = st.text_input(
+                        "رقم صك حصر الورثة",
+                        value=body.get("heirs_deed_no") or "",
+                        key=f"est_smart_body_deed_{party_index}",
+                    )
+            if body["recipient_relation"] == BODY_RELATION_DELEGATE:
+                d1, d2 = st.columns(2)
+                with d1:
+                    body["delegation_no"] = st.text_input(
+                        "رقم خطاب التفويض الرسمي / السفارة",
+                        value=body.get("delegation_no") or "",
+                        key=f"est_smart_body_deleg_{party_index}",
+                    )
+                with d2:
+                    body["burial_destination"] = st.text_input(
+                        "جهة الدفن أو الترحيل",
+                        value=body.get("burial_destination") or "",
+                        key=f"est_smart_body_dest_{party_index}",
+                    )
+            body["death_conviction"] = st.selectbox(
+                "الإقرار والقناعة بسبب الوفاة",
+                DEATH_CONVICTION_OPTIONS,
+                index=DEATH_CONVICTION_OPTIONS.index(body.get("death_conviction"))
+                if body.get("death_conviction") in DEATH_CONVICTION_OPTIONS
+                else 0,
+                key=f"est_smart_body_conv_{party_index}",
+            )
+            body["private_right"] = st.selectbox(
+                "الموقف من الحق الخاص",
+                PRIVATE_RIGHT_OPTIONS,
+                index=PRIVATE_RIGHT_OPTIONS.index(body.get("private_right"))
+                if body.get("private_right") in PRIVATE_RIGHT_OPTIONS
+                else 0,
+                key=f"est_smart_body_right_{party_index}",
+            )
+            if body["death_conviction"] == DEATH_CONVICTION_NO:
+                st.warning(BODY_HOLD_WARNING)
+            else:
+                p1, p2 = st.columns(2)
+                with p1:
+                    body["delivery_letter_no"] = st.text_input(
+                        "رقم خطاب التسليم",
+                        value=body.get("delivery_letter_no") or "",
+                        key=f"est_smart_body_letter_{party_index}",
+                    )
+                    body["delivery_letter_date"] = render_hijri_date_input(
+                        "تاريخ خطاب التسليم",
+                        f"est_smart_body_letter_date_{party_index}",
+                        body.get("delivery_letter_date") or "",
+                    )
+                with p2:
+                    body["burial_permit_no"] = st.text_input(
+                        "رقم تصريح الدفن",
+                        value=body.get("burial_permit_no") or "",
+                        key=f"est_smart_body_permit_{party_index}",
+                    )
+                    body["burial_permit_date"] = render_hijri_date_input(
+                        "تاريخ تصريح الدفن",
+                        f"est_smart_body_permit_date_{party_index}",
+                        body.get("burial_permit_date") or "",
+                    )
+            show_identifier = st.checkbox(
+                "إضافة اسم وهوية المعرّف / الشاهد",
+                value=bool(body.get("identifier_name") or body.get("identifier_id")),
+                key=f"est_smart_body_ident_on_{party_index}",
+            )
+            if show_identifier:
+                i1, i2 = st.columns(2)
+                with i1:
+                    body["identifier_name"] = st.text_input(
+                        "اسم المعرّف / الشاهد",
+                        value=body.get("identifier_name") or "",
+                        key=f"est_smart_body_ident_name_{party_index}",
+                    )
+                with i2:
+                    body["identifier_id"] = st.text_input(
+                        "هوية المعرّف / الشاهد",
+                        value=body.get("identifier_id") or "",
+                        key=f"est_smart_body_ident_id_{party_index}",
+                    )
+            else:
+                body["identifier_name"] = ""
+                body["identifier_id"] = ""
+            _render_live_text(
+                body,
+                f"est_smart_body_text_{party_index}",
+                f"est_smart_body_manual_{party_index}",
+                build_body_receipt_text,
+            )
+            body["capture"] = _render_receipt_auth(body.get("capture") or {}, f"est_smart_body_auth_{party_index}")
+        receipts[index] = body
+    declarations["body_receipts"] = receipts
+    declarations["body_receipt"] = receipts[0] if receipts else empty_body_receipt()
     st.session_state.est_declarations = declarations
     if st.session_state.pop("est_capture_needs_save", False):
         _save_current_case()

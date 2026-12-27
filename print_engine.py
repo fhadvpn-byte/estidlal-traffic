@@ -488,7 +488,7 @@ def _css() -> str:
     .sheet-a3 .slot { position: absolute; top: 0; width: 210mm; height: 297mm; overflow: hidden; box-sizing: border-box; }
     .sheet-a3 .slot.left { left: 0; }
     .sheet-a3 .slot.right { left: 210mm; }
-    .face { width: 210mm; height: 297mm; position: relative; background: #fff; color: #111; overflow: hidden; box-sizing: border-box; }
+    .face { width: 210mm; height: 297mm; position: relative; background: #FFFFFF; color: #000000; overflow: hidden; box-sizing: border-box; }
     .cover {
         padding-top: 10mm; padding-right: 18mm; padding-bottom: 8mm; padding-left: 12mm;
         direction: rtl;
@@ -607,7 +607,8 @@ def _css() -> str:
     }
     .closing-line { font-weight: 700; }
     .duty-sign, .officer-sign, .sign-grid, .sign-col, .sign-stack,
-    .party-sign, .auth-wrap, .sig-box, .fingerprint-box, .thumb-box, .pen-space,
+    .party-sign, .receipt-sign, .receipt-sign-right, .receipt-sign-left,
+    .auth-wrap, .sig-box, .fingerprint-box, .thumb-box, .pen-space,
     .auth-table, .auth-table th, .auth-table td, .sign-row, .sign-cell {
         border: none !important;
         background: transparent !important;
@@ -684,6 +685,24 @@ def _css() -> str:
         box-shadow: none !important; padding: 0 !important;
     }
     .officer-left { text-align: left; direction: rtl; }
+    .receipt-sign {
+        display: flex; direction: rtl; justify-content: space-between; align-items: flex-start;
+        width: 100%; margin: 0 !important; margin-top: 0 !important;
+        border: none !important; background: transparent !important; box-shadow: none !important; padding: 0 !important;
+    }
+    .receipt-sign-right, .receipt-sign-left { margin: 0 !important; padding: 0 !important; border: none !important; background: transparent !important; }
+    .receipt-sign-right { text-align: right; }
+    .receipt-sign-left { text-align: right; margin-inline-start: auto !important; }
+    .receipt-touch { position: relative; }
+    .receipt-touch img, .receipt-sign .sign-live {
+        position: absolute; inset-inline-start: 18mm; top: 0;
+        height: var(--line-h); width: auto; max-width: 34mm;
+        object-fit: contain; background: transparent !important; border: none !important;
+        box-shadow: none !important; padding: 0 !important;
+    }
+    .lined-title, .continuous-prose, .sign-line, .duty-sign-line, .receipt-sign {
+        color: #000000 !important;
+    }
     .page-num { position: absolute; bottom: 4.2mm; font-size: 13pt; font-weight: 800; }
     .page-num.odd { left: 12mm; }
     .page-num.even { right: 12mm; }
@@ -1377,6 +1396,36 @@ def live_auth_table(
     )
 
 
+def _receipt_sign_html(
+    signer_name: str,
+    signer_id: str,
+    case: dict[str, Any],
+    settings: dict[str, Any],
+    capture: dict[str, Any] | None = None,
+) -> str:
+    _job, rank, name = _file_open_officer(case, settings)
+    station = _traffic_station_phrase(settings)
+    rank_line = f"{rank} /" if rank else "/"
+    name_line = f"الاسم / {name}" if name else "الاسم /"
+    data = normalize_capture(capture)
+    digital = data.get("auth_mode") not in {MODE_PAPER, MODE_UNABLE}
+    signature = _print_image(data.get("signature_png") if digital else "", "sign-live")
+    return (
+        '<div class="receipt-sign" data-sign-close="1">'
+        '<div class="receipt-sign-right">'
+        f'<div class="sign-line">المُقر والمستلم / {esc(signer_name or "................")}</div>'
+        f'<div class="sign-line">الهوية / {esc(signer_id or "................")}</div>'
+        f'<div class="sign-line receipt-touch">التوقيع /{signature}</div>'
+        "</div>"
+        '<div class="receipt-sign-left">'
+        f'<div class="sign-line">ضابط الخفر {esc(station)}</div>'
+        f'<div class="sign-line">{esc(rank_line)}</div>'
+        f'<div class="sign-line">{esc(name_line)}</div>'
+        "</div>"
+        "</div>"
+    )
+
+
 def _officer_only_sign(case: dict[str, Any], settings: dict[str, Any]) -> str:
     return _duty_officer_sign_html(case, settings)
 
@@ -1544,21 +1593,34 @@ def _statement_source_html(case: dict[str, Any], settings: dict[str, Any]) -> st
             continue
         if item.get("kind") == "injured_waiver" and matched and is_deceased_party(matched):
             continue
-        body = join_prose(*(item.get("lines") or []))
-        break_attr = ' data-break-before="1"' if decl_index == 0 else ""
-        parts.append(f'<div class="decl-card" data-keep-together="1"{break_attr}>')
+        smart_receipt = item.get("kind") in {"conviction", "body_receipt"}
+        body = str(item.get("body_text") or "").strip() or join_prose(*(item.get("lines") or []))
+        break_attr = ' data-break-before="1"' if smart_receipt or decl_index == 0 else ""
+        keep_attr = "" if smart_receipt else ' data-keep-together="1"'
+        parts.append(f'<div class="decl-card"{keep_attr}{break_attr}>')
         parts.append(f'<div class="lined-title">{esc(title)}</div>')
         parts.append(f'<div class="continuous-prose">{esc(body)}</div>')
-        parts.append(
-            live_auth_table(
-                item_name,
-                item_id,
-                settings,
-                case,
-                f"توثيق {title}",
-                normalize_capture(item.get("capture")),
+        if smart_receipt:
+            parts.append(
+                _receipt_sign_html(
+                    item_name,
+                    item_id,
+                    case,
+                    settings,
+                    normalize_capture(item.get("capture")),
+                )
             )
-        )
+        else:
+            parts.append(
+                live_auth_table(
+                    item_name,
+                    item_id,
+                    settings,
+                    case,
+                    f"توثيق {title}",
+                    normalize_capture(item.get("capture")),
+                )
+            )
         parts.append("</div>")
     return "".join(parts)
 

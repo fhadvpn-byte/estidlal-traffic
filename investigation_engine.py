@@ -27,9 +27,51 @@ FILE_STATUS_REFERRED = "محال إلى رئيس الحوادث — بانتظا
 FILE_STATUS_APPROVED = "معتمد ومُقفل — جاهز للرفع"
 
 CONVICTION_OPTIONS = [
-    "مقتنع بالإجراء المبدئي",
-    "غير مقتنع ويطلب الإحالة لجهة الاختصاص",
+    "مقتنع بنسبة المسؤولية والإجراء المروري المتخذ",
+    "غير مقتنع بنسبة المسؤولية ويطلب إحالة الاعتراض لجهة الاختصاص",
 ]
+LEGACY_CONVICTION_MAP = {
+    "مقتنع بالإجراء المبدئي": CONVICTION_OPTIONS[0],
+    "غير مقتنع ويطلب الإحالة لجهة الاختصاص": CONVICTION_OPTIONS[1],
+}
+PROCEDURE_RECEIPT_ITEMS = [
+    "إشعار مراجعة وتقدير أضرار",
+    "خطاب إطلاق سراح المركبة",
+    "وثائق المركبة والإثباتات الشخصية",
+    "لم يستلم شيئاً لبقاء المركبة بالحجز",
+]
+BODY_RELATION_FATHER = "والد المتوفى (ولي الدم)"
+BODY_RELATION_AGENT = "وكيل شرعي عن ورثة المتوفى"
+BODY_RELATION_DELEGATE = "مفوض رسمي عن ذوي المتوفى المقيم"
+BODY_RELATION_OPTIONS = [
+    BODY_RELATION_FATHER,
+    "ابن المتوفى البالغ",
+    "شقيق المتوفى",
+    "عم المتوفى",
+    "زوج المتوفاة",
+    BODY_RELATION_AGENT,
+    BODY_RELATION_DELEGATE,
+]
+DEATH_CONVICTION_YES = (
+    "مقتنع تاماً بأن الوفاة ناتجة عن الحادث المروري قضاءً وقدراً دون شبهة جنائية ولا يطلب التشريح"
+)
+DEATH_CONVICTION_NO = "غير مقتنع ويشتبه بوجود شبهة جنائية ويطلب إحالة الجثمان للطب الشرعي"
+DEATH_CONVICTION_OPTIONS = [DEATH_CONVICTION_YES, DEATH_CONVICTION_NO]
+PRIVATE_RIGHT_OPTIONS = [
+    "المطالبة بالحق الخاص شرعاً أمام المحكمة المختصة",
+    "الاحتفاظ بالحق الخاص لحين اجتماع الورثة والفصل الشرعي",
+    "التنازل التام لوجه الله تعالى عن الحق الخاص",
+]
+BODY_PLACE_OPTIONS = [
+    "مقر قسم المرور",
+    "ثلاجة الموتى بالمستشفى",
+]
+BODY_RECEIPT_TITLE = "إقرار قناعة بسبب الوفاة وسند استلام جثمان"
+PROCEDURE_RECEIPT_TITLE = "إقرار قناعة بالإجراء المروري وسند استلام"
+BODY_HOLD_WARNING = (
+    "⚠️ تنبيه إجرائي: عند عدم القناعة بسبب الوفاة يُتحفظ على الجثمان بالثلاجة "
+    "ويُحال الملف فوراً للنيابة العامة والطب الشرعي ولا يُسلّم للدفن."
+)
 
 REFERRAL_DESTINATIONS = [
     "النيابة العامة",
@@ -190,20 +232,38 @@ def empty_heirs_waiver() -> dict[str, Any]:
 
 def empty_body_receipt() -> dict[str, Any]:
     return {
-        "enabled": False,
+        "enabled": True,
+        "party_index": 0,
         "deceased_name": "",
         "deceased_id": "",
-        "hospital_morgue": "",
-        "delivery_letter_no": "",
-        "burial_permit_no": "",
+        "nationality": "",
+        "accident_number": "",
+        "accident_date": "",
+        "road_name": "",
+        "hospital_morgue": DEFAULT_HOSPITAL,
+        "officer_rank": "",
+        "officer_name": "",
         "recipient_name": "",
         "recipient_id": "",
-        "recipient_relation": "",
+        "recipient_relation": BODY_RELATION_FATHER,
         "recipient_phone": "",
-        "receipt_text": (
-            "أقر أنا المستلم المذكور أعلاه بأنني استلمت جثمان المتوفى لاستكمال إجراءات الدفن، "
-            "بعد التحقق من هويته ومطابقة بيانات خطاب التسليم وتصريح الدفن."
-        ),
+        "inferred_recipient_name": "",
+        "agency_no": "",
+        "agency_date": "",
+        "heirs_deed_no": "",
+        "delegation_no": "",
+        "burial_destination": "",
+        "death_conviction": DEATH_CONVICTION_YES,
+        "private_right": PRIVATE_RIGHT_OPTIONS[0],
+        "delivery_letter_no": "",
+        "delivery_letter_date": "",
+        "burial_permit_no": "",
+        "burial_permit_date": "",
+        "document_place": BODY_PLACE_OPTIONS[0],
+        "identifier_name": "",
+        "identifier_id": "",
+        "text_manual": False,
+        "receipt_text": "",
         "capture": empty_capture(),
     }
 
@@ -213,8 +273,15 @@ def empty_conviction_row(party_name: str = "", party_id: str = "", role: str = "
         "party_name": party_name,
         "party_id": party_id,
         "role": role,
+        "vehicle_type": "",
+        "plate": "",
+        "liability_percent": None,
+        "liability_approved": False,
         "status": CONVICTION_OPTIONS[0],
         "reason": "",
+        "received_items": [],
+        "text_manual": False,
+        "receipt_text": "",
         "capture": empty_capture(),
     }
 
@@ -226,6 +293,7 @@ def empty_declarations() -> dict[str, Any]:
         "injured_waivers": [],
         "heirs_waiver": empty_heirs_waiver(),
         "body_receipt": empty_body_receipt(),
+        "body_receipts": [],
     }
 
 
@@ -1014,19 +1082,270 @@ def generate_interrogations(
     return blocks
 
 
-def seed_convictions(parties: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    rows = []
-    for party in parties:
-        if is_deceased_party(party):
-            continue
-        rows.append(
-            empty_conviction_row(
-                str(party.get("name") or party.get("الاسم") or ""),
-                str(party.get("id_number") or party.get("الهوية") or ""),
-                str(party.get("role") or party.get("المشاركة") or ""),
-            )
+_DIGIT_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def digits_only(value: Any) -> str:
+    return "".join(ch for ch in str(value or "").translate(_DIGIT_MAP) if ch.isdigit())
+
+
+def identity_length_warning(value: Any) -> str:
+    digits = digits_only(value)
+    if not digits:
+        return ""
+    if len(digits) != 10:
+        return f"رقم الهوية يجب أن يكون 10 أرقام. العدد الحالي {len(digits)}."
+    return ""
+
+
+def phone_length_warning(value: Any) -> str:
+    digits = digits_only(value)
+    if not digits:
+        return ""
+    if len(digits) != 10 or not digits.startswith("05"):
+        return f"رقم الجوال يجب أن يكون 10 أرقام ويبدأ بـ 05. المدخل الحالي {digits or 'فارغ'}."
+    return ""
+
+
+def infer_father_name(deceased_name: str) -> str:
+    parts = [part for part in str(deceased_name or "").split() if part]
+    if len(parts) < 2:
+        return ""
+    return " ".join(parts[1:])
+
+
+def _blank(value: Any, fallback: str = "................") -> str:
+    text = str(value or "").strip()
+    return text or fallback
+
+
+def build_body_receipt_text(record: dict[str, Any] | None) -> str:
+    row = dict(record or {})
+    relation = str(row.get("recipient_relation") or BODY_RELATION_FATHER)
+    conviction = str(row.get("death_conviction") or DEATH_CONVICTION_YES)
+    hospital = str(row.get("hospital_morgue") or DEFAULT_HOSPITAL).strip() or DEFAULT_HOSPITAL
+    road = str(row.get("road_name") or "").strip()
+    road_phrase = road if road.startswith("طريق") else (f"طريق {road}" if road else "................")
+    parts = [
+        (
+            f"أقر أنا {_blank(row.get('recipient_name'))} حامل الهوية رقم {_blank(row.get('recipient_id'))} "
+            f"وجوال رقم {_blank(row.get('recipient_phone'))} بصفتي {relation}، "
+            f"وبعد توثيق هذا الإقرار والسند في {_blank(row.get('document_place'), BODY_PLACE_OPTIONS[0])}، بما يلي."
         )
-    return rows
+    ]
+    if relation == BODY_RELATION_AGENT:
+        parts.append(
+            f"وذلك بموجب الوكالة الشرعية رقم {_blank(row.get('agency_no'))} "
+            f"وتاريخها {_blank(row.get('agency_date'))}، "
+            f"وصك حصر الورثة رقم {_blank(row.get('heirs_deed_no'))}."
+        )
+    if relation == BODY_RELATION_DELEGATE:
+        parts.append(
+            f"وذلك بموجب خطاب التفويض الرسمي / السفارة رقم {_blank(row.get('delegation_no'))}، "
+            f"وجهة الدفن أو الترحيل {_blank(row.get('burial_destination'))}."
+        )
+    parts.append(
+        f"بأنني حضرت وعاينت جثمان المتوفى {_blank(row.get('deceased_name'))} "
+        f"وجنسيته {_blank(row.get('nationality'))} حامل الهوية رقم {_blank(row.get('deceased_id'))}، "
+        f"وتعرّفت عليه تعرّفاً تاماً، وهو المتوفى في الحادث المروري رقم {_blank(row.get('accident_number'))} "
+        f"بتاريخ {_blank(row.get('accident_date'))} على {road_phrase}، "
+        f"والمودع جثمانه في ثلاجة الموتى لدى {hospital}."
+    )
+    if conviction == DEATH_CONVICTION_NO:
+        parts.append(
+            "وأقر بأنني غير مقتنع بسبب الوفاة وأشتبه بوجود شبهة جنائية، "
+            "وأطلب إحالة الجثمان للطب الشرعي."
+        )
+    else:
+        parts.append(
+            "وأقر بأنني مقتنع تاماً بأن الوفاة ناتجة عن الحادث المروري قضاءً وقدراً "
+            "دون شبهة جنائية، ولا أطلب التشريح."
+        )
+    parts.append(f"وموقفي من الحق الخاص هو {_blank(row.get('private_right'), PRIVATE_RIGHT_OPTIONS[0])}.")
+    if conviction == DEATH_CONVICTION_NO:
+        parts.append(
+            f"ويُتحفظ على الجثمان في ثلاجة الموتى لدى {hospital} "
+            "لحين إحالة الملف إلى النيابة العامة والطب الشرعي، ولا يُسلّم للدفن."
+        )
+    else:
+        parts.append(
+            f"وقد استلمت الجثمان بموجب خطاب التسليم رقم {_blank(row.get('delivery_letter_no'))} "
+            f"وتاريخه {_blank(row.get('delivery_letter_date'))}، "
+            f"وتصريح الدفن رقم {_blank(row.get('burial_permit_no'))} "
+            f"وتاريخه {_blank(row.get('burial_permit_date'))}، "
+            f"من ثلاجة الموتى لدى {hospital} لاستكمال إجراءات الدفن."
+        )
+    identifier = str(row.get("identifier_name") or "").strip()
+    if identifier:
+        parts.append(
+            f"وقد حضر التعريف المعرّف / الشاهد {identifier} "
+            f"حامل الهوية رقم {_blank(row.get('identifier_id'))}."
+        )
+    officer_rank = str(row.get("officer_rank") or "").strip()
+    officer_name = str(row.get("officer_name") or "").strip()
+    if officer_rank or officer_name:
+        officer = " / ".join(part for part in (officer_rank, officer_name) if part)
+        parts.append(f"وقد جرى توثيق هذا الإقرار والسند أمام ضابط الخفر {officer}.")
+    parts.append("وعليه جرى التوقيع بعد تلاوة هذا الإقرار والسند.")
+    return " ".join(parts)
+
+
+def build_procedure_receipt_text(record: dict[str, Any] | None) -> str:
+    row = dict(record or {})
+    status = str(row.get("status") or CONVICTION_OPTIONS[0])
+    parts = [
+        (
+            f"أقر أنا {_blank(row.get('party_name'))} حامل الهوية رقم {_blank(row.get('party_id'))} "
+            f"بصفتي {_blank(row.get('role'), 'طرف')}"
+        )
+    ]
+    vehicle = str(row.get("vehicle_type") or "").strip()
+    plate = str(row.get("plate") or "").strip()
+    if vehicle or plate:
+        parts[0] += f"، والمرتبط بالمركبة {_blank(vehicle, 'غير محددة')} ذات اللوحة {_blank(plate)}"
+    parts[0] += "."
+    if row.get("liability_approved") and row.get("liability_percent") is not None:
+        parts.append(f"وبعد اطلاعي على نسبة المسؤولية المحددة لي وقدرها {row.get('liability_percent')}٪.")
+    if status == CONVICTION_OPTIONS[1]:
+        parts.append(
+            "وأقر بأنني غير مقتنع بنسبة المسؤولية وأطلب إحالة الاعتراض لجهة الاختصاص، "
+            f"وأسباب الاعتراض بالتفصيل: {_blank(row.get('reason'))}."
+        )
+    else:
+        parts.append("وأقر بأنني مقتنع بنسبة المسؤولية والإجراء المروري المتخذ.")
+    received = [str(item).strip() for item in (row.get("received_items") or []) if str(item).strip()]
+    if received:
+        parts.append("وقد استلمت بموجب هذا السند: " + "، ".join(received) + ".")
+    else:
+        parts.append("ولم يُحدد في هذا السند ما تم استلامه.")
+    parts.append("وعليه جرى التوقيع بعد تلاوة هذا الإقرار والسند.")
+    return " ".join(parts)
+
+
+def _vehicle_for_party(vehicles: list[dict[str, Any]] | None, index: int) -> dict[str, Any]:
+    rows = [row for row in vehicles or [] if isinstance(row, dict)]
+    if 0 <= index < len(rows):
+        return rows[index]
+    return rows[0] if rows else {}
+
+
+def sync_smart_declarations(
+    declarations: dict[str, Any] | None,
+    parties: list[dict[str, Any]] | None,
+    vehicles: list[dict[str, Any]] | None = None,
+    context: dict[str, Any] | None = None,
+    death_records: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    data = dict(declarations or empty_declarations())
+    rows = [row for row in parties or [] if isinstance(row, dict)]
+    info = dict(context or {})
+    records = [row for row in death_records or [] if isinstance(row, dict)]
+    existing_receipts = [dict(item) for item in (data.get("body_receipts") or []) if isinstance(item, dict)]
+    legacy = dict(data.get("body_receipt") or {})
+    if not existing_receipts and (legacy.get("deceased_name") or legacy.get("recipient_name") or legacy.get("enabled")):
+        existing_receipts = [legacy]
+    receipts: list[dict[str, Any]] = []
+    for index, party in enumerate(rows):
+        if not is_deceased_party(party):
+            continue
+        previous = next(
+            (
+                item
+                for item in existing_receipts
+                if item.get("party_index") == index
+                or _same_person(str(item.get("deceased_name") or ""), str(item.get("deceased_id") or ""), party)
+            ),
+            {},
+        )
+        receipt = empty_body_receipt()
+        receipt.update(previous)
+        receipt["enabled"] = True
+        receipt["party_index"] = index
+        receipt["deceased_name"] = party_display_name(party) or receipt.get("deceased_name") or ""
+        receipt["deceased_id"] = party_display_id(party) or receipt.get("deceased_id") or ""
+        nationality = _party_field(party, "nationality", "الجنسية")
+        if nationality:
+            receipt["nationality"] = nationality
+        receipt["accident_number"] = str(info.get("accident_number") or receipt.get("accident_number") or "")
+        receipt["accident_date"] = str(info.get("accident_date") or receipt.get("accident_date") or "")
+        receipt["road_name"] = str(info.get("road_name") or receipt.get("road_name") or "")
+        death = next((item for item in records if item.get("party_index") == index), {})
+        hospital = str(receipt.get("hospital_morgue") or death.get("hospital_morgue") or "").strip()
+        receipt["hospital_morgue"] = hospital or DEFAULT_HOSPITAL
+        receipt["officer_rank"] = str(info.get("officer_rank") or receipt.get("officer_rank") or "")
+        receipt["officer_name"] = str(info.get("officer_name") or receipt.get("officer_name") or "")
+        if receipt.get("recipient_relation") not in BODY_RELATION_OPTIONS:
+            receipt["recipient_relation"] = BODY_RELATION_FATHER
+        if receipt.get("death_conviction") not in DEATH_CONVICTION_OPTIONS:
+            receipt["death_conviction"] = DEATH_CONVICTION_YES
+        if receipt.get("private_right") not in PRIVATE_RIGHT_OPTIONS:
+            receipt["private_right"] = PRIVATE_RIGHT_OPTIONS[0]
+        if receipt.get("document_place") not in BODY_PLACE_OPTIONS:
+            receipt["document_place"] = BODY_PLACE_OPTIONS[0]
+        inferred = infer_father_name(str(receipt.get("deceased_name") or ""))
+        current_name = str(receipt.get("recipient_name") or "").strip()
+        previous_inferred = str(receipt.get("inferred_recipient_name") or "").strip()
+        if receipt.get("recipient_relation") == BODY_RELATION_FATHER and inferred:
+            if not current_name or current_name == previous_inferred:
+                receipt["recipient_name"] = inferred
+        receipt["inferred_recipient_name"] = inferred
+        receipt["capture"] = normalize_capture(receipt.get("capture"))
+        if not receipt.get("text_manual") or not str(receipt.get("receipt_text") or "").strip():
+            receipt["receipt_text"] = build_body_receipt_text(receipt)
+        receipts.append(receipt)
+    data["body_receipts"] = receipts
+    data["body_receipt"] = receipts[0] if receipts else empty_body_receipt()
+
+    existing_convictions = [dict(item) for item in (data.get("convictions") or []) if isinstance(item, dict)]
+    convictions: list[dict[str, Any]] = []
+    liability_rows = [item for item in (info.get("liability") or []) if isinstance(item, dict)]
+    approved = bool(info.get("liability_approved"))
+    for index, party in enumerate(rows):
+        if not is_party_eligible_for_interrogation(party):
+            continue
+        name = party_display_name(party)
+        ident = party_display_id(party)
+        previous = next(
+            (
+                item
+                for item in existing_convictions
+                if _same_person(str(item.get("party_name") or ""), str(item.get("party_id") or ""), party)
+            ),
+            {},
+        )
+        row = empty_conviction_row(name, ident, party_display_role(party))
+        row.update(previous)
+        row["party_name"] = name or row.get("party_name") or ""
+        row["party_id"] = ident or row.get("party_id") or ""
+        row["role"] = party_display_role(party) or row.get("role") or ""
+        vehicle = _vehicle_for_party(vehicles, index)
+        row["vehicle_type"] = str(
+            vehicle.get("vehicle_type") or vehicle.get("نوع المركبة") or row.get("vehicle_type") or ""
+        )
+        row["plate"] = str(vehicle.get("plate") or vehicle.get("رقم اللوحة") or row.get("plate") or "")
+        matched_liability = next(
+            (item for item in liability_rows if str(item.get("party_name") or "") == name),
+            liability_rows[index] if index < len(liability_rows) else {},
+        )
+        if "liability_approved" in info:
+            row["liability_approved"] = approved
+            row["liability_percent"] = matched_liability.get("percent") if approved else None
+        status = LEGACY_CONVICTION_MAP.get(str(row.get("status") or ""), str(row.get("status") or ""))
+        row["status"] = status if status in CONVICTION_OPTIONS else CONVICTION_OPTIONS[0]
+        row["received_items"] = [
+            item for item in (row.get("received_items") or []) if item in PROCEDURE_RECEIPT_ITEMS
+        ]
+        row["capture"] = normalize_capture(row.get("capture"))
+        if not row.get("text_manual") or not str(row.get("receipt_text") or "").strip():
+            row["receipt_text"] = build_procedure_receipt_text(row)
+        convictions.append(row)
+    data["convictions"] = convictions
+    data["conviction_enabled"] = True
+    return data
+
+
+def seed_convictions(parties: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sync_smart_declarations(empty_declarations(), parties).get("convictions") or []
 
 
 def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -1035,25 +1354,17 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
     if data.get("conviction_enabled", True):
         for row in data.get("convictions") or []:
             name = str(row.get("party_name") or "المقر")
-            status = str(row.get("status") or CONVICTION_OPTIONS[0])
-            reason = str(row.get("reason") or "").strip()
-            lines = [
-                f"إقرار القناعة للطرف / {name}",
-                f"الصفة: {row.get('role') or ''} — الهوية: {row.get('party_id') or '............'}",
-                f"حالة القناعة: {status}",
-            ]
-            if status == CONVICTION_OPTIONS[1]:
-                lines.append(f"سبب عدم القناعة وطلب الإحالة: {reason or '........................'}")
-            lines.append("وعليه جرى التوقيع والبصمة بعد تلاوة هذا الإقرار.")
+            text = str(row.get("receipt_text") or "").strip() or build_procedure_receipt_text(row)
             capture = normalize_capture(row.get("capture"))
-            lines.extend(capture_context_lines(capture))
             blocks.append(
                 {
                     "kind": "conviction",
-                    "title": f"إقرار القناعة — {name}",
+                    "title": PROCEDURE_RECEIPT_TITLE,
                     "party_name": name,
                     "party_id": str(row.get("party_id") or ""),
-                    "lines": lines,
+                    "lines": [text],
+                    "body_text": text,
+                    "signer_label": "المُقر والمستلم",
                     "capture": capture,
                 }
             )
@@ -1118,35 +1429,25 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
                 "capture": capture,
             }
         )
-    body = data.get("body_receipt") or {}
-    if body.get("enabled"):
-        lines = [
-            "محضر وإقرار استلام جثمان",
-            f"اسم المتوفى: {body.get('deceased_name') or '............'} — الهوية: {body.get('deceased_id') or '............'}",
-            f"المستشفى / الثلاجة: {body.get('hospital_morgue') or '............'}",
-            (
-                f"رقم خطاب التسليم: {body.get('delivery_letter_no') or '............'} — "
-                f"تصريح الدفن: {body.get('burial_permit_no') or '............'}"
-            ),
-            (
-                f"المستلم: {body.get('recipient_name') or '............'} — "
-                f"الهوية: {body.get('recipient_id') or '............'}"
-            ),
-            (
-                f"صلة القرابة: {body.get('recipient_relation') or '............'} — "
-                f"الجوال: {body.get('recipient_phone') or '............'}"
-            ),
-            str(body.get("receipt_text") or ""),
-        ]
+    receipts = [item for item in (data.get("body_receipts") or []) if isinstance(item, dict)]
+    if not receipts:
+        legacy = data.get("body_receipt") or {}
+        if legacy.get("enabled") or legacy.get("deceased_name") or legacy.get("recipient_name"):
+            receipts = [legacy]
+    for body in receipts:
+        if body.get("enabled") is False:
+            continue
+        text = str(body.get("receipt_text") or "").strip() or build_body_receipt_text(body)
         capture = normalize_capture(body.get("capture"))
-        lines.extend(capture_context_lines(capture))
         blocks.append(
             {
                 "kind": "body_receipt",
-                "title": "محضر استلام جثمان",
+                "title": BODY_RECEIPT_TITLE,
                 "party_name": str(body.get("recipient_name") or "المستلم"),
                 "party_id": str(body.get("recipient_id") or ""),
-                "lines": lines,
+                "lines": [text],
+                "body_text": text,
+                "signer_label": "المُقر والمستلم",
                 "capture": capture,
             }
         )
@@ -1168,8 +1469,22 @@ def normalize_declarations(raw: dict[str, Any] | None, parties: list[dict[str, A
     body = empty_body_receipt()
     body.update(dict(incoming.get("body_receipt") or {}))
     data["body_receipt"] = _with_capture(body)
+    receipts = []
+    for item in incoming.get("body_receipts") or []:
+        if not isinstance(item, dict):
+            continue
+        receipt = empty_body_receipt()
+        receipt.update(item)
+        receipts.append(_with_capture(receipt))
+    data["body_receipts"] = receipts
     data["death_records"] = [dict(item) for item in (incoming.get("death_records") or []) if isinstance(item, dict)]
     data["party_consciousness"] = dict(incoming.get("party_consciousness") or {})
+    if parties:
+        data = sync_smart_declarations(
+            data,
+            parties,
+            death_records=data.get("death_records") or [],
+        )
     return data
 
 

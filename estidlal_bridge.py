@@ -18,6 +18,7 @@ from investigation_engine import (
     purge_ineligible_statements,
     sync_death_count,
     sync_injury_count,
+    sync_smart_declarations,
 )
 
 
@@ -225,8 +226,8 @@ def build_case_from_session() -> dict[str, Any]:
                 "label": str(row.get("الطرف") or ""),
                 "name": str(row.get("الاسم") or ""),
                 "id_number": str(row.get("الهوية") or ""),
-                "nationality": "",
-                "phone": "",
+                "nationality": str(row.get("الجنسية") or ""),
+                "phone": str(row.get("الجوال") or row.get("رقم الجوال") or ""),
                 "license_number": "",
                 "license_type": str(row.get("التأهيل") or ""),
                 "health_status": str(row.get("الحالة") or row.get("الحالة الصحية") or row.get("health") or row.get("status") or row.get("injury") or ""),
@@ -268,11 +269,29 @@ def build_case_from_session() -> dict[str, Any]:
     )
     declarations["death_records"] = death_records
     declarations["party_consciousness"] = consciousness
+    chief_review = dict(st.session_state.get("est_chief_review") or empty_chief_review())
+    declarations = sync_smart_declarations(
+        declarations,
+        parties,
+        vehicles,
+        {
+            "accident_number": str(_ss("p1_acc_number") or ""),
+            "accident_date": str(_ss("p1_acc_date") or _ss("hijri_date") or ""),
+            "road_name": str(_ss("sketch_road_name") or _ss("p1_acc_location") or ""),
+            "officer_rank": str(_ss("officer_1_rank") or settings.get("investigator_rank") or ""),
+            "officer_name": str(_ss("officer_1_name") or settings.get("investigator_name") or ""),
+            "liability_approved": bool(chief_review.get("approved")),
+            "liability": [
+                {"party_name": parties[0]["name"] if parties else "", "percent": int(_ss("p1_ratio", 0) or 0)},
+                {"party_name": parties[1]["name"] if len(parties) > 1 else "", "percent": int(_ss("p2_ratio", 0) or 0)},
+            ],
+        },
+        death_records,
+    )
     st.session_state.est_interrogations = interrogations
     st.session_state.est_declarations = declarations
     st.session_state.est_death_records = death_records
     synced_deaths = sync_death_count(parties, st.session_state.get("p1_acc_deaths") or 0)
-    chief_review = dict(st.session_state.get("est_chief_review") or empty_chief_review())
     workflow = dict(st.session_state.get("est_workflow") or {})
     workflow.setdefault("status", FILE_STATUS_DRAFT)
     actions = dict(st.session_state.get("est_actions") or {})
