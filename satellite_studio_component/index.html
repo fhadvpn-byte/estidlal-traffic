@@ -32,6 +32,11 @@
         color: #fff; border: 1.5px solid #a7f3d0;
         padding: 6px 13px; font-size: 12.5px; font-weight: 900;
         box-shadow: 0 0 12px rgba(16, 185, 129, 0.45);
+        white-space: nowrap;
+    }
+    @media (max-width: 640px) {
+        .tool-btn.commit { width: 100%; white-space: normal; }
+        .status-bar { flex-direction: column; align-items: stretch; }
     }
     .coord-row {
         display: flex; gap: 6px; align-items: center; justify-content: space-between;
@@ -453,6 +458,7 @@ function jumpToCoords() {
     setTimeout(() => {
         map.invalidateSize();
         suppressCoordOverwrite = false;
+        scheduleCoordReport();
     }, 350);
 }
 
@@ -462,6 +468,7 @@ map.on("moveend", () => {
     const box = document.getElementById("coordBox");
     if (box) box.value = c.lat.toFixed(5) + ", " + c.lng.toFixed(5);
     persistAerialEditor();
+    scheduleCoordReport();
 });
 
 function clearDrawings() { shapes = []; redraw(); persistAerialEditor(); }
@@ -563,7 +570,38 @@ canvas.addEventListener("touchmove", e => { moveDraw(e); }, { passive: false });
 canvas.addEventListener("touchend", e => { endDraw(e); }, { passive: false });
 canvas.addEventListener("touchcancel", e => { endDraw(e); }, { passive: false });
 
-function commitSatelliteToStreamlit() {
+let lastReportedCoords = "";
+let coordReportTimer = null;
+function reportAerialCoords() {
+    if (!map) return;
+    const c = map.getCenter();
+    const key = c.lat.toFixed(5) + "," + c.lng.toFixed(5);
+    if (key === lastReportedCoords) return;
+    try {
+        if (sessionStorage.getItem("bayyinah_aerial_coords_sent") === key) {
+            lastReportedCoords = key;
+            return;
+        }
+        sessionStorage.setItem("bayyinah_aerial_coords_sent", key);
+    } catch (errStore) {}
+    lastReportedCoords = key;
+    persistAerialEditor();
+    sendToStreamlit("streamlit:setComponentValue", {
+        value: {
+            coords_only: true,
+            lat: c.lat,
+            lng: c.lng,
+            state: captureAerialState(),
+            ts: Date.now()
+        }
+    });
+}
+function scheduleCoordReport() {
+    if (coordReportTimer) clearTimeout(coordReportTimer);
+    coordReportTimer = setTimeout(reportAerialCoords, 700);
+}
+
+function commitSatelliteToStreamlit(auto) {
     const stEl = document.getElementById("satSaveStatus");
     stEl.textContent = "⏳ جارٍ التقاط واعتماد الموقع الجوي...";
     stEl.style.color = "#fbbf24";
@@ -623,6 +661,8 @@ function commitSatelliteToStreamlit() {
     } catch (errExport) {
         stEl.textContent = "⚠️ تعذر تصدير اللقطة (CORS). جرّب مزوّد Esri أو أعد تحميل البلاطات.";
         stEl.style.color = "#f87171";
+        try { sessionStorage.setItem("bayyinah_aerial_auto", "1"); } catch (errAutoFail) {}
+        reportAerialCoords();
         return;
     }
     stEl.textContent = "✅ معتمد في ورقة التقرير A4";
@@ -635,9 +675,11 @@ function commitSatelliteToStreamlit() {
             aerial_sketch_data_url: jpgDataUrl,
             satellite_img_b64: jpgDataUrl,
             state: captureAerialState(),
-            ts: Date.now()
+            ts: Date.now(),
+            auto: auto === true
         }
     });
+    try { sessionStorage.setItem("bayyinah_aerial_auto", "1"); } catch (errAutoDone) {}
 }
 
 window.addEventListener("message", function(event) {
@@ -676,6 +718,14 @@ window.addEventListener("message", function(event) {
             map.invalidateSize();
             resizeCanvas();
             syncHeight();
+            scheduleCoordReport();
+            if (!args.has_aerial_image) {
+                var alreadyTried = false;
+                try { alreadyTried = sessionStorage.getItem("bayyinah_aerial_auto") === "1"; } catch (errAuto) {}
+                if (!alreadyTried) {
+                    setTimeout(function() { commitSatelliteToStreamlit(true); }, 1800);
+                }
+            }
         }, 300);
         syncHeight();
     }
@@ -686,7 +736,7 @@ document.getElementById("btnV1").addEventListener("click", () => setMode("v1"));
 document.getElementById("btnV2").addEventListener("click", () => setMode("v2"));
 document.getElementById("btnImp").addEventListener("click", () => setMode("impact"));
 document.getElementById("btnClear").addEventListener("click", clearDrawings);
-document.getElementById("btnCommit").addEventListener("click", commitSatelliteToStreamlit);
+document.getElementById("btnCommit").addEventListener("click", function() { commitSatelliteToStreamlit(false); });
 document.getElementById("btnJumpCoords").addEventListener("click", jumpToCoords);
 document.getElementById("btnClearPin").addEventListener("click", clearJumpMarker);
 document.getElementById("btnProvider").addEventListener("click", switchSatelliteProvider);

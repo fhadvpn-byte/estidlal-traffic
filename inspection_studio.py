@@ -733,6 +733,8 @@ def render_inspection_studio(*, api_key: str = "", base_url: str = "") -> None:
             SCENE_CLUE_OPTIONS,
             key="p1_scene_clues",
             persist_state="session",
+            placeholder="اختر القرائن المرصودة",
+            wrap=True,
         )
         st.button(
             "✨ توليد صياغة المعاينة وكيفية وقوع الحادث",

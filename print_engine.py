@@ -888,19 +888,33 @@ def _css() -> str:
         display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; min-height: 0;
     }
     .sketch-meta {
-        display: flex; flex-wrap: nowrap; gap: 4mm; justify-content: space-between; align-items: center;
+        display: grid; grid-template-columns: 1fr 1fr; gap: 1.2mm 4mm; align-items: center;
         border: none; padding: 0 0 1.5mm 0; margin: 0 0 1.5mm 0;
-        font-size: 10pt; font-weight: 700; white-space: nowrap;
+        font-size: 10pt; font-weight: 700; white-space: normal;
     }
+    .sketch-meta .coord-pair { direction: ltr; unicode-bidi: isolate; display: inline-block; }
     .sketch-box {
         flex: 1 1 auto; border: none; background: #fff;
-        display: flex; align-items: center; justify-content: center; overflow: hidden;
-        min-height: 210mm;
+        display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+        gap: 2mm; overflow: hidden; min-height: 0;
     }
-    .sketch-box img, .sketch-box svg { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; }
+    .sketch-box .sketch-drawing, .sketch-box .aerial-drawing {
+        flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .sketch-box.with-aerial .sketch-drawing { flex: 1.15 1 0; }
+    .sketch-box.with-aerial .aerial-drawing { flex: 0.95 1 0; }
+    .sketch-box.aerial-beside { flex-direction: row; align-items: stretch; }
+    .sketch-box.aerial-beside .sketch-drawing, .sketch-box.aerial-beside .aerial-drawing { flex: 1 1 0; }
+    .sketch-box img, .sketch-box svg {
+        display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain;
+    }
+    .sketch-box svg { width: 100% !important; height: 100% !important; }
+    .sketch-missing {
+        font-size: 11pt; font-weight: 700; text-align: center; padding: 4mm;
+    }
     .sketch-legend {
         margin-top: 1.5mm; border: none; padding-top: 1mm;
-        font-size: 10pt; line-height: 1.45;
+        font-size: 9pt; line-height: 1.35;
     }
     .blank-face { background: #fff; }
     .back-cover { display: flex; flex-direction: column; align-items: center; }
@@ -1536,8 +1550,9 @@ def _kroky_vehicle_svg(index: int, x: float, y: float, angle: float, vehicle: di
     plate = esc(vehicle.get("plate") or vehicle.get("plate_no") or vehicle.get("رقم اللوحة") or "بدون لوحة")
     kind = esc(vehicle.get("vehicle_type") or vehicle.get("نوع المركبة") or f"المركبة {index}")
     number = to_arabic_digits(index)
-    card_x = 18 if index == 1 else 742
-    card_y = 78 if index == 1 else 430
+    card_x = 16 if index == 1 else 584
+    card_y = 78 if index == 1 else 468
+    card_w = 320
     return (
         f'<g transform="translate({x} {y}) rotate({angle})">'
         '<rect x="-34" y="-16" width="68" height="32" rx="8" fill="#1e3a5f" stroke="#0f172a" stroke-width="1.4"/>'
@@ -1550,9 +1565,10 @@ def _kroky_vehicle_svg(index: int, x: float, y: float, angle: float, vehicle: di
         f'<text x="0" y="5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">{number}</text>'
         "</g>"
         f'<polygon points="{x + 46},{y} {x + 34},{y - 6} {x + 34},{y + 6}" fill="#0f172a" transform="rotate({angle} {x} {y})"/>'
-        f'<rect x="{card_x}" y="{card_y}" width="160" height="46" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>'
-        f'<text x="{card_x + 80}" y="{card_y + 18}" text-anchor="middle" font-size="12" font-weight="700">المركبة ({number}) — {kind}</text>'
-        f'<text x="{card_x + 80}" y="{card_y + 36}" text-anchor="middle" font-size="12">اللوحة {plate}</text>'
+        f'<rect x="{card_x}" y="{card_y}" width="{card_w}" height="64" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>'
+        f'<text x="{card_x + card_w / 2}" y="{card_y + 18}" text-anchor="middle" font-size="12" font-weight="700">المركبة ({number})</text>'
+        f'<text x="{card_x + card_w / 2}" y="{card_y + 36}" text-anchor="middle" font-size="11">{kind}</text>'
+        f'<text x="{card_x + card_w / 2}" y="{card_y + 52}" text-anchor="middle" font-size="11">اللوحة {plate}</text>'
     )
 
 
@@ -1604,19 +1620,24 @@ def build_kroky_svg(case: dict[str, Any]) -> str:
     first = vehicles[0] if vehicles else {}
     second = vehicles[1] if len(vehicles) > 1 else {}
     impact_x, impact_y = (460, 300) if kind != "single" else (470, 300)
-    legend = "مفتاح الدلالات: (١) المركبة الأولى — (٢) المركبة الثانية — ✦ نقطة الالتقاء — ↑ اتجاه السير قبل الحادث"
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 620" width="100%" height="100%" role="img" aria-label="الرسم الكروكي الهندسي" font-family="Noto Naskh Arabic, Traditional Arabic, Simplified Arabic, serif">'
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 620" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="الرسم الكروكي الهندسي" font-family="Noto Naskh Arabic, Traditional Arabic, Simplified Arabic, serif">'
         '<rect x="0" y="0" width="920" height="620" fill="#ffffff"/>'
-        f'<text x="460" y="32" text-anchor="middle" font-size="18" font-weight="700">{road}</text>'
+        f'<text x="460" y="36" text-anchor="middle" font-size="20" font-weight="700">{road}</text>'
         + _kroky_road_svg(kind)
         + _kroky_vehicle_svg(1, impact_x - 92, impact_y + 8, 8, first)
         + _kroky_vehicle_svg(2, impact_x + 96, impact_y - 10, 188, second)
         + f'<polygon points="{impact_x},{impact_y - 16} {impact_x + 5},{impact_y - 5} {impact_x + 16},{impact_y - 5} {impact_x + 7},{impact_y + 2} {impact_x + 11},{impact_y + 14} {impact_x},{impact_y + 7} {impact_x - 11},{impact_y + 14} {impact_x - 7},{impact_y + 2} {impact_x - 16},{impact_y - 5} {impact_x - 5},{impact_y - 5}" fill="#b45309" stroke="#7c2d12" stroke-width="1"/>'
-        + '<text x="868" y="36" text-anchor="middle" font-size="14" font-weight="700">شمال ↑</text>'
-        + f'<text x="460" y="598" text-anchor="middle" font-size="13">{esc(legend)}</text>'
+        + '<text x="860" y="40" text-anchor="middle" font-size="15" font-weight="700">شمال ↑</text>'
         + "</svg>"
     )
+
+
+def _coord_text(value: Any) -> str:
+    text = str(value or "").strip()
+    if not text or set(text) <= {".", " "}:
+        return ""
+    return text
 
 
 def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any], page_no: int = 2) -> str:
@@ -1625,21 +1646,42 @@ def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any], page_no: i
     cover = case.get("cover") or {}
     accident_no = sketch.get("accident_number") or cover.get("accident_number") or "............"
     road_name = sketch.get("road_name") or report.get("road_name") or report.get("location") or "............"
-    lat = sketch.get("latitude") or ".........."
-    lng = sketch.get("longitude") or ".........."
+    lat = _coord_text(sketch.get("latitude")) or ".........."
+    lng = _coord_text(sketch.get("longitude")) or ".........."
     speed_raw = str(sketch.get("road_speed") or report.get("road_speed") or "").strip()
     speed = "غير محددة بلوحة إرشادية بالموقع" if (not speed_raw or _digits_only(speed_raw) in {"", "0"}) else f"{speed_raw} كم/س"
+    include_sketch = case.get("include_sketch", True) is not False
+    include_aerial = bool(case.get("include_aerial"))
+    aerial = str(sketch.get("aerial_image_data_uri") or case.get("aerial_image_data_uri") or "").strip()
+    aerial_place = str(sketch.get("aerial_place") or case.get("aerial_place") or "below").strip()
     svg = str(sketch.get("svg_markup") or "").strip()
     image = str(sketch.get("image_data_uri") or "").strip()
     uploaded = str(sketch.get("uploaded_image_data_uri") or "").strip()
-    if uploaded.startswith("data:image"):
-        drawing = f'<img src="{esc(uploaded)}" alt="الرسم الكروكي المرفوع">'
-    elif image.startswith("data:image"):
-        drawing = f'<img src="{esc(image)}" alt="الرسم الكروكي الميداني للحادث">'
-    elif svg.lower().startswith("<svg") or "<svg" in svg.lower():
-        drawing = svg
-    else:
-        drawing = build_kroky_svg(case)
+    drawing = ""
+    if include_sketch:
+        if uploaded.startswith("data:image"):
+            drawing = f'<img src="{esc(uploaded)}" alt="الرسم الكروكي المرفوع">'
+        elif image.startswith("data:image"):
+            drawing = f'<img src="{esc(image)}" alt="الرسم الكروكي الميداني للحادث">'
+        elif svg.lower().startswith("<svg") or "<svg" in svg.lower():
+            drawing = svg
+        else:
+            drawing = build_kroky_svg(case)
+    aerial_html = ""
+    if include_aerial and aerial.startswith("data:image"):
+        aerial_html = f'<img src="{esc(aerial)}" alt="التصوير الجوي لموقع الحادث">'
+    box_class = "sketch-box"
+    if drawing and aerial_html:
+        box_class += " with-aerial"
+        if aerial_place == "beside":
+            box_class += " aerial-beside"
+    parts = []
+    if drawing:
+        parts.append(f'<div class="sketch-drawing">{drawing}</div>')
+    if aerial_html:
+        parts.append(f'<div class="aerial-drawing">{aerial_html}</div>')
+    if not parts:
+        parts.append('<div class="sketch-missing">لا يوجد رسم كروكي أو تصوير جوي معتمد</div>')
     legend_items = [str(item).strip() for item in (sketch.get("legend_keys") or []) if str(item).strip()]
     if not legend_items:
         legend_items = [
@@ -1651,17 +1693,22 @@ def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any], page_no: i
     legend_html = " — ".join(
         f"({to_arabic_digits(index)}) {esc(text)}" for index, text in enumerate(legend_items, start=1)
     )
+    legend_block = (
+        f'<div class="sketch-legend"><strong>مفتاح الدلالات:</strong> {legend_html}</div>'
+        if include_sketch
+        else ""
+    )
     return f"""
     <div class="face sketch-page" data-no-rows="1">
       <div class="sketch-frame">
         <div class="sketch-meta">
           <span>رقم الحادث: {esc(ltr(accident_no))}</span>
           <span>اسم الطريق: {esc(road_name)}</span>
-          <span>الإحداثيات: {esc(ltr(lat))} / {esc(ltr(lng))}</span>
+          <span>الإحداثيات: <span class="coord-pair">{esc(lat)} / {esc(lng)}</span></span>
           <span>سرعة الطريق: {esc(speed)}</span>
         </div>
-        <div class="sketch-box">{drawing}</div>
-        <div class="sketch-legend"><strong>مفتاح الدلالات:</strong> {legend_html}</div>
+        <div class="{box_class}">{''.join(parts)}</div>
+        {legend_block}
       </div>
       <div class="page-num-bar"><div class="page-num {'odd' if page_no % 2 else 'even'}">{to_arabic_digits(page_no)}</div></div>
     </div>
@@ -2172,10 +2219,9 @@ def _opinion_sign_html(settings: dict[str, Any], case: dict[str, Any] | None = N
 
 def _include_sketch_page(case: dict[str, Any]) -> bool:
     if case.get("omit_sketch_page") or case.get("_omit_sketch_page"):
-        return False
-    if "include_sketch" in case:
-        return bool(case.get("include_sketch"))
-    return True
+        return bool(case.get("include_aerial"))
+    include_sketch = True if "include_sketch" not in case else bool(case.get("include_sketch"))
+    return include_sketch or bool(case.get("include_aerial"))
 
 
 def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
@@ -2667,9 +2713,13 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         document.body.style.zoom = "1";
         var sheet = document.querySelector(".sheet-a4, .sheet-a3");
         if (!sheet) return;
-        var avail = Math.max(document.documentElement.clientWidth - 12, 320);
-        var scale = Math.min(1, avail / sheet.getBoundingClientRect().width);
+        var viewW = (window.visualViewport && window.visualViewport.width) || window.innerWidth || document.documentElement.clientWidth;
+        var avail = Math.max(viewW - 12, 160);
+        var sheetW = Math.max(sheet.offsetWidth || 0, sheet.getBoundingClientRect().width || 0, 1);
+        var scale = Math.min(1, avail / sheetW);
         document.body.style.zoom = String(scale);
+        document.documentElement.style.overflowX = "hidden";
+        document.body.style.overflowX = "hidden";
       }}
       function fitFileOpenPage() {{
         var body = document.querySelector('[data-flow="file-open"]');
@@ -3131,8 +3181,8 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
                   }});
                 }} else startNewPage();
               }}
+              if (row + signs.length > 24) startNewPage();
               signs.forEach(function (item) {{
-                if (row >= 24) startNewPage();
                 putItem(rowsOf(bodyAt(pageIndex))[row], item);
                 row += 1;
               }});
@@ -3288,6 +3338,8 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
         source.style.display = "none";
       }}
       window.addEventListener("resize", fitPreview);
+      if (window.visualViewport) window.visualViewport.addEventListener("resize", fitPreview);
+      window.addEventListener("load", fitPreview);
       window.addEventListener("beforeprint", function () {{ document.body.style.zoom = "1"; }});
       window.addEventListener("afterprint", fitPreview);
       function scheduleLockedBoot() {{
