@@ -6361,6 +6361,19 @@ def _load_remembered_sketch():
         st.session_state[SKETCH_DATA_URL_KEY] = stored
 
 
+def _clear_remembered_sketch():
+    for key in (SKETCH_DATA_URL_KEY, "_saved_asphalt_state", "saved_asphalt_state", "_last_sketch_commit_ts"):
+        st.session_state.pop(key, None)
+    try:
+        if SKETCH_URI_PATH.is_file():
+            SKETCH_URI_PATH.unlink()
+        adopted_png = SAVED_IMAGES_DIR / "adopted_sketch.png"
+        if adopted_png.is_file():
+            adopted_png.unlink()
+    except OSError:
+        pass
+
+
 def _remember_aerial_data_url(data_uri: str, map_state=None):
     image = str(data_uri or "").strip()
     if not image.startswith("data:image/"):
@@ -7658,6 +7671,10 @@ def _reset_new_accident():
     if keep_speed_rule:
         st.session_state["_araq_speed_rule_once"] = True
     st.session_state["_BAYYINAH_SKIP_AUTOSAVE_"] = True
+    try:
+        _clear_remembered_sketch()
+    except Exception:
+        pass
     st.session_state["_BAYYINAH_CLEAR_BROWSER_SKETCH_"] = True
     try:
         clear_permanent_form_data()

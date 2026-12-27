@@ -606,30 +606,38 @@ def _css() -> str:
         white-space: nowrap !important;
     }
     .closing-line { font-weight: 700; }
+    .duty-sign, .officer-sign, .sign-grid, .sign-col, .sign-stack,
+    .party-sign, .auth-wrap, .sig-box, .fingerprint-box, .thumb-box, .pen-space,
+    .auth-table, .auth-table th, .auth-table td, .sign-row, .sign-cell {
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        outline: none !important;
+    }
     .duty-sign, .officer-sign {
         position: static;
-        width: 75mm;
-        max-width: 75mm;
-        margin-top: var(--line-h) !important;
-        margin-inline-start: auto;
-        margin-inline-end: 0;
+        width: fit-content;
+        max-width: 100%;
+        margin: 0 !important;
+        margin-inline-start: auto !important;
+        margin-inline-end: 0 !important;
         text-align: right;
         direction: rtl;
+        line-height: var(--line-h) !important;
     }
-    .duty-sign-line {
+    .duty-sign-line, .sign-line, .officer-left {
         display: block;
-        width: 100%;
         height: var(--line-h);
         line-height: var(--line-h) !important;
-        margin: 0;
-        padding: 0;
-        text-align: right;
-        direction: rtl;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
         font-weight: 700;
         font-size: 11.2pt;
         color: #000000;
         white-space: nowrap;
-        overflow: hidden;
     }
     .lined-page-body[data-flow="inspection"] .continuous-prose,
     .lined-page-body[data-flow="inspection"] .section-head,
@@ -639,46 +647,43 @@ def _css() -> str:
         line-height: var(--line-h) !important;
     }
     .page-foot { display: none; }
-    .lined-page-body .auth-wrap,
-    .auth-wrap {
-        position: static;
-        width: 100%;
-        margin-top: var(--line-h) !important;
-    }
-    .auth-caption { font-size: 10pt; font-weight: 800; margin-bottom: 1mm; text-align: right; }
-    .auth-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-    .auth-table th, .auth-table td {
-        border: 1.3px solid #111; vertical-align: middle; text-align: center;
-        padding: 0; font-size: 9.4pt; font-weight: 700; background: #FFFFFF !important; color: #111;
-        height: calc(3 * var(--line-h));
-    }
-    .auth-table th { background: #FFFFFF !important; font-weight: 800; height: var(--line-h); }
-    .pen-space {
-        min-height: calc(3 * var(--line-h)); height: calc(3 * var(--line-h));
-        display: flex; align-items: center; justify-content: center; background: #FFFFFF;
-    }
     .qa-blank {
         display: block; width: 100%; height: var(--line-h); margin: 0; padding: 0;
         border-bottom: 1px dotted #222; line-height: var(--line-h);
     }
-    .decl-card { break-inside: avoid; page-break-inside: avoid; }
-    .pen-space img, .thumb-box img {
-        width: 100%; height: 2.8cm; object-fit: contain; display: block;
+    .decl-card { break-inside: avoid; page-break-inside: avoid; background: transparent; border: none; }
+    .sign-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        direction: rtl;
+        width: 100%;
+        margin: 0 !important;
+        line-height: var(--line-h) !important;
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
     }
-    .thumb-box {
-        width: 3.5cm; height: 3cm; margin: 0 auto;
-        border: 1.6px solid #111; box-sizing: border-box;
-        display: flex; align-items: flex-start; justify-content: center;
-        font-size: 9pt; font-weight: 800; padding-top: 1mm; overflow: hidden;
+    .sign-col { margin: 0 !important; }
+    .sign-col.right { text-align: right; }
+    .sign-col.center { text-align: center; }
+    .sign-col.left { text-align: left; }
+    .sign-col.left .sign-stack { display: inline-block; text-align: right; direction: rtl; }
+    .party-sign { width: 100%; margin: 0 !important; direction: rtl; }
+    .party-sign-line {
+        display: flex; direction: rtl; justify-content: space-between; align-items: flex-start;
+        width: 100%; min-height: var(--line-h); line-height: var(--line-h) !important;
+        margin: 0 !important; border: none !important; background: transparent !important;
     }
-    .thumb-box img { width: 3.3cm; height: 2.7cm; object-fit: contain; padding-top: 0; }
-    .sign-row {
-        position: static;
-        display: flex; flex-direction: row; direction: rtl;
-        justify-content: space-between; gap: 4mm;
-        margin-top: var(--line-h) !important; min-height: 18mm;
+    .party-right { text-align: right; font-weight: 700; }
+    .party-left { position: relative; text-align: left; font-weight: 700; min-width: 28mm; }
+    .party-left img, .sign-live {
+        position: absolute; inset-inline-start: 0; top: 0;
+        height: var(--line-h); width: auto; max-width: 34mm;
+        object-fit: contain; background: transparent !important; border: none !important;
+        box-shadow: none !important; padding: 0 !important;
     }
-    .sign-cell { flex: 1; text-align: center; font-size: 10pt; font-weight: 700; line-height: 1.35; }
+    .officer-left { text-align: left; direction: rtl; }
     .page-num { position: absolute; bottom: 4.2mm; font-size: 13pt; font-weight: 800; }
     .page-num.odd { left: 12mm; }
     .page-num.even { right: 12mm; }
@@ -863,25 +868,41 @@ def _signer_identity(rank: Any, name: Any) -> str:
     return "...................."
 
 
-def _signer_cells(settings: dict[str, Any], closing: dict[str, Any] | None = None) -> str:
+def _plain_sign_stack(job: str, rank: Any, name: Any) -> str:
+    rank_text = str(rank or "").strip()
+    name_text = str(name or "").strip()
+    if rank_text and name_text:
+        identity = f"{rank_text} / {name_text}"
+    elif rank_text:
+        identity = f"{rank_text} /"
+    elif name_text:
+        identity = name_text
+    else:
+        identity = "...................."
+    return (
+        "<div class='sign-stack'>"
+        f"<div class='sign-line'>{esc(job)}</div>"
+        f"<div class='sign-line'>{esc(identity)}</div>"
+        "<div class='sign-line'>التوقيع /</div>"
+        "</div>"
+    )
+
+
+def _signer_cells(settings: dict[str, Any], closing: dict[str, Any] | None = None, case: dict[str, Any] | None = None) -> str:
     closing = closing or {}
-    cells = []
+    meta = (case or {}).get("meta") or {}
     specs = [
-        (closing.get("show_investigator", True), settings.get("investigator_job") or "ضابط الخفر", settings.get("investigator_rank"), settings.get("investigator_name")),
-        (closing.get("show_unit_head", True), settings.get("unit_head_job") or "رئيس الحوادث", settings.get("unit_head_rank"), settings.get("unit_head_name")),
-        (closing.get("show_director", True), settings.get("director_job") or "مدير القسم", settings.get("director_rank"), settings.get("director_name")),
+        ("right", closing.get("show_investigator", True), settings.get("investigator_job") or meta.get("investigator_job") or "ضابط الخفر", meta.get("investigator_rank") or settings.get("investigator_rank"), meta.get("investigator_name") or settings.get("investigator_name")),
+        ("center", closing.get("show_unit_head", True), settings.get("unit_head_job") or "رئيس الحوادث", meta.get("unit_head_rank") or settings.get("unit_head_rank"), meta.get("unit_head_name") or settings.get("unit_head_name")),
+        ("left", closing.get("show_director", True), settings.get("director_job") or "مدير القسم", meta.get("director_rank") or settings.get("director_rank"), meta.get("director_name") or settings.get("director_name")),
     ]
-    for show, job, rank, name in specs:
-        if not show:
-            continue
-        cells.append(
-            "<div class='sign-cell'>"
-            f"{esc(job)}<br>{esc(_signer_identity(rank, name))}<br>التوقيع: ...................."
-            "</div>"
-        )
-    if not cells:
+    cells = []
+    for align, show, job, rank, name in specs:
+        body = _plain_sign_stack(str(job), rank, name) if show else ""
+        cells.append(f"<div class='sign-col {align}'>{body}</div>")
+    if not any(show for _align, show, *_rest in specs):
         return ""
-    return f"<div class='sign-row' data-sign-close='1' data-force-page='4'>{''.join(cells)}</div>"
+    return f"<div class='sign-grid' data-sign-close='1' data-force-page='4'>{''.join(cells)}</div>"
 
 
 def face_lined_shell(
@@ -1227,7 +1248,7 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
         _inspection_section_html("حالة الطقس :", weather_body, force_page4=True),
         _inspection_section_html("الرصد (ساهر) :", saher_body, force_page4=True),
         '<div class="closing-line" data-force-page="4">وحفظاً للواقع تم إعداد هذا المحضر وعليه جرى التوقيع ،،،</div>',
-        _signer_cells(settings, case.get("closing") or {}),
+        _signer_cells(settings, case.get("closing") or {}, case),
     ]
     return "".join(parts)
 
@@ -1328,53 +1349,36 @@ def live_auth_table(
     capture: dict[str, Any] | None = None,
 ) -> str:
     meta = case.get("meta") or {}
-    rank = meta.get("investigator_rank") or settings.get("investigator_rank") or "................"
-    name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
+    rank = str(meta.get("investigator_rank") or settings.get("investigator_rank") or "").strip()
+    name = str(meta.get("investigator_name") or settings.get("investigator_name") or "").strip()
     job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
     data = normalize_capture(capture)
     digital = data.get("auth_mode") != MODE_PAPER and data.get("auth_mode") != MODE_UNABLE
-    signature = _print_image(data.get("signature_png") if digital else "", "sign-img")
-    fingerprint = _print_image(data.get("fingerprint_png") if digital else "", "print-img")
+    signature = _print_image(data.get("signature_png") if digital else "", "sign-live")
     if data.get("auth_mode") == MODE_UNABLE:
-        signature = _print_image(data.get("witness_signature_png") or "", "sign-img")
-        fingerprint = ""
-    thumb = fingerprint or "بصمة الإبهام"
-    pen = signature or ""
-    return f"""
-    <div class="auth-wrap" data-sign-close="1">
-      <div class="auth-caption">{esc(caption)}</div>
-      <table class="auth-table">
-        <thead>
-          <tr>
-            <th>اسم المُقر رباعياً ورقم الهوية</th>
-            <th>التوقيع الحي (بالقلم)</th>
-            <th>بصمة الإبهام</th>
-            <th>ضابط الخفر مُجري التحقيق (الرتبة والاسم والتوقيع)</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>{esc(party_name or "................")}<br>{esc(party_id or "................")}</td>
-            <td><div class="pen-space">{pen}</div></td>
-            <td><div class="thumb-box">{thumb}</div></td>
-            <td>{esc(job)}<br>{esc(rank)} / {esc(name)}<br>التوقيع: ....................</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    """
+        signature = _print_image(data.get("witness_signature_png") or "", "sign-live")
+    if rank and name:
+        identity = f"{rank} / {name}"
+    elif rank:
+        identity = f"{rank} /"
+    elif name:
+        identity = name
+    else:
+        identity = "...................."
+    officer = f"{job} / {identity}"
+    return (
+        '<div class="party-sign" data-sign-close="1">'
+        '<div class="party-sign-line">'
+        f'<span class="party-right">المُقر بما فيه / {esc(party_name or "................")}</span>'
+        f'<span class="party-left">التوقيع /{signature}</span>'
+        "</div>"
+        f'<div class="sign-line officer-left">{esc(officer)}</div>'
+        "</div>"
+    )
 
 
 def _officer_only_sign(case: dict[str, Any], settings: dict[str, Any]) -> str:
-    meta = case.get("meta") or {}
-    rank = meta.get("investigator_rank") or settings.get("investigator_rank") or "................"
-    name = meta.get("investigator_name") or settings.get("investigator_name") or ""
-    job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
-    return (
-        '<div class="officer-sign" data-sign-close="1">'
-        f'<div class="duty-sign-line">{esc(f"توقيع {job}: {_signer_identity(rank, name)}")}</div>'
-        "</div>"
-    )
+    return _duty_officer_sign_html(case, settings)
 
 
 def _qa_lines_html(qa_items: list[Any]) -> list[str]:
@@ -1594,16 +1598,21 @@ def _opinion_referral_prose(case: dict[str, Any], settings: dict[str, Any]) -> s
 
 
 def _opinion_sign_html(settings: dict[str, Any]) -> str:
-    head = _signer_identity(settings.get("unit_head_rank"), settings.get("unit_head_name"))
-    director = _signer_identity(settings.get("director_rank"), settings.get("director_name"))
+    head = _plain_sign_stack(
+        str(settings.get("unit_head_job") or "رئيس الحوادث"),
+        settings.get("unit_head_rank"),
+        settings.get("unit_head_name"),
+    )
+    director = _plain_sign_stack(
+        str(settings.get("director_job") or "مدير القسم"),
+        settings.get("director_rank"),
+        settings.get("director_name"),
+    )
     return (
-        "<div class='sign-row' data-sign-close='1'>"
-        "<div class='sign-cell'>"
-        f"{esc(settings.get('unit_head_job') or 'رئيس الحوادث')}<br>{esc(head)}<br>التوقيع: ...................."
-        "</div>"
-        "<div class='sign-cell'>"
-        f"{esc(settings.get('director_job') or 'مدير القسم')}<br>{esc(director)}<br>الاعتماد: ...................."
-        "</div>"
+        "<div class='sign-grid' data-sign-close='1'>"
+        f"<div class='sign-col right'>{head}</div>"
+        "<div class='sign-col center'></div>"
+        f"<div class='sign-col left'>{director}</div>"
         "</div>"
     )
 
@@ -1924,7 +1933,7 @@ def _document(title: str, body: str, page_css_name: str) -> str:
         while (queue.length) {{
           var node = queue[0];
           var next = queue[1];
-          var closingPair = node.classList && node.classList.contains("closing-line") && next && next.classList && next.classList.contains("sign-row");
+          var closingPair = node.classList && node.classList.contains("closing-line") && next && next.getAttribute && next.getAttribute("data-sign-close") === "1";
           if (closingPair) {{
             body.appendChild(node);
             body.appendChild(next);
