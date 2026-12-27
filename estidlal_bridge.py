@@ -372,6 +372,9 @@ def settings_for_print() -> dict[str, Any]:
     settings["director_rank"] = str(
         st.session_state.get("manager_rank") or settings.get("director_rank") or ""
     )
+    branch = str(st.session_state.get("p1_dept_branch") or "").strip()
+    if branch:
+        settings["department_name"] = branch
     settings["investigator_job"] = str(
         st.session_state.get("officer_report_title") or settings.get("investigator_job") or "ضابط الخفر"
     )

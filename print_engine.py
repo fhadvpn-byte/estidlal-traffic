@@ -392,6 +392,30 @@ def _css() -> str:
         white-space: nowrap !important;
     }
     .closing-line { font-weight: 700; }
+    .duty-sign {
+        width: 75mm;
+        max-width: 75mm;
+        margin-top: var(--line-h);
+        margin-inline-start: auto;
+        margin-inline-end: 0;
+        text-align: right;
+        direction: rtl;
+    }
+    .duty-sign-line {
+        display: block;
+        width: 100%;
+        height: var(--line-h);
+        line-height: var(--line-h) !important;
+        margin: 0;
+        padding: 0;
+        text-align: right;
+        direction: rtl;
+        font-weight: 700;
+        font-size: 11.2pt;
+        color: #000000;
+        white-space: nowrap;
+        overflow: hidden;
+    }
     .lined-page-body[data-flow="inspection"] .continuous-prose,
     .lined-page-body[data-flow="inspection"] .section-head,
     .lined-page-body[data-flow="inspection"] .closing-line,
@@ -683,14 +707,57 @@ def _security_number(cover: dict[str, Any]) -> str:
     )
 
 
+def _plain_identity(value: Any) -> str:
+    text = str(value or "").strip()
+    if not text or all(char in ".…-‐–—" for char in text):
+        return ""
+    return text
+
+
+def _traffic_station_phrase(settings: dict[str, Any]) -> str:
+    raw = str(settings.get("department_name") or "").strip()
+    if not raw:
+        admin = str(settings.get("admin_line") or "").strip()
+        raw = admin.split("/")[-1].strip() if admin else ""
+    raw = re.split(r"\s*[-–—]\s*", raw, maxsplit=1)[0].strip()
+    place = raw
+    for prefix in (
+        "قسم مرور محافظة",
+        "شعبة مرور محافظة",
+        "إدارة مرور محافظة",
+        "مرور محافظة",
+        "قسم مرور",
+        "شعبة مرور",
+        "إدارة مرور",
+    ):
+        if place.startswith(prefix):
+            place = place[len(prefix):].strip()
+            break
+    place = re.sub(r"^(?:قسم|شعبة|إدارة|محافظة)\s+", "", place).strip()
+    if not place:
+        place = "العارضة"
+    return f"بمرور {place}"
+
+
+def _file_open_officer(case: dict[str, Any], settings: dict[str, Any]) -> tuple[str, str, str]:
+    meta = case.get("meta") or {}
+    rank = _plain_identity(meta.get("investigator_rank") or settings.get("investigator_rank"))
+    name = _plain_identity(meta.get("investigator_name") or settings.get("investigator_name"))
+    job = _plain_identity(meta.get("investigator_job") or settings.get("investigator_job")) or "ضابط الخفر"
+    return job, rank, name
+
+
 def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
     report = case.get("report") or {}
     cover = case.get("cover") or {}
     meta = case.get("meta") or {}
     parties = case.get("parties") or []
-    rank = meta.get("investigator_rank") or settings.get("investigator_rank") or ""
-    name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
-    job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
+    job, rank, name = _file_open_officer(case, settings)
+    opener = job
+    if rank:
+        opener = f"{opener} {rank}"
+    if name:
+        opener = f"{opener} / {name}"
     date = meta.get("opened_date") or report.get("accident_date") or "............"
     time = meta.get("opened_time") or report.get("accident_time") or "........"
     if parties:
@@ -702,7 +769,7 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
     else:
         parties_text = "ولم تُثبت بيانات الأطراف بعد"
     return join_prose(
-        f"إنه في يوم {date} الساعة {time} فُتح ملف الاستدلال من قِبل {job} {rank} / {name} وذلك لمباشرة إجراءات الاستدلال في الحادث المروري",
+        f"إنه في يوم {date} الساعة {time} فُتح ملف الاستدلال من قِبل {opener} وذلك لمباشرة إجراءات الاستدلال في الحادث المروري",
         f"ورقم الحادث المروري {ltr(cover.get('accident_number') or '...............')} ورقم الحالة الأمنية {ltr(_security_number(cover))}",
         (
             f"وموجز البلاغ الأولي أنه ورد البلاغ بتاريخ {ltr(report.get('report_date') or date)} "
@@ -715,7 +782,29 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
         ),
         parties_text,
         f"ووصف البلاغ الأولي {report.get('narrative') or report.get('inspection_notes') or ''}",
-        f"وتوقيع فاتح الملف ({job}) {rank} / {name}",
+    )
+
+
+def _duty_officer_sign_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
+    _job, rank, name = _file_open_officer(case, settings)
+    station = _traffic_station_phrase(settings)
+    rank_line = f"{rank} /" if rank else "/"
+    name_line = f"الاسم / {name}" if name else "الاسم /"
+    return (
+        '<div class="duty-sign">'
+        f'<div class="duty-sign-line">ضابط الخفر {esc(station)}</div>'
+        f'<div class="duty-sign-line">{esc(rank_line)}</div>'
+        f'<div class="duty-sign-line">{esc(name_line)}</div>'
+        "</div>"
+    )
+
+
+def _file_open_inner(case: dict[str, Any], settings: dict[str, Any]) -> str:
+    return (
+        '<div class="lined-title">محضر فتح ملف الاستدلال</div>'
+        f'<div class="continuous-prose">{esc(_file_open_prose(case, settings))}</div>'
+        '<div class="closing-line">وحفظاً للواقع تم فتح هذا الملف .</div>'
+        f"{_duty_officer_sign_html(case, settings)}"
     )
 
 
@@ -1197,7 +1286,7 @@ def _opinion_referral_prose(case: dict[str, Any], settings: dict[str, Any]) -> s
 def build_inner_pages(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
     pages_html: list[str] = []
     pages_html.append(
-        face_prose(1, "file-open", "محضر فتح ملف الاستدلال", _file_open_prose(case, settings))
+        face_lined_shell(1, "file-open", "source", _file_open_inner(case, settings))
     )
     pages_html.append(_sketch_page_html(case, settings))
 
@@ -1527,14 +1616,31 @@ def _document(title: str, body: str, page_css_name: str) -> str:
         var scale = Math.min(1, avail / sheet.getBoundingClientRect().width);
         document.body.style.zoom = String(scale);
       }}
+      function fitFileOpenPage() {{
+        var body = document.querySelector('[data-flow="file-open"]');
+        if (!body) return;
+        var prose = body.querySelector(".continuous-prose");
+        if (!prose) return;
+        var size = 15;
+        function apply(px) {{
+          prose.style.fontSize = px + "px";
+          prose.style.lineHeight = "var(--line-h)";
+        }}
+        apply(size);
+        while (body.scrollHeight > body.clientHeight + 1 && size > 8) {{
+          size = Math.round((size - 0.5) * 10) / 10;
+          apply(size);
+        }}
+      }}
       function bootPrint() {{
         document.body.style.zoom = "1";
+        fitFileOpenPage();
         flowLinedPages();
         fitInspectionPages();
         fitPreview();
       }}
       window.addEventListener("resize", fitPreview);
-      window.addEventListener("beforeprint", function () {{ document.body.style.zoom = "1"; flowLinedPages(); fitInspectionPages(); }});
+      window.addEventListener("beforeprint", function () {{ document.body.style.zoom = "1"; fitFileOpenPage(); flowLinedPages(); fitInspectionPages(); }});
       window.addEventListener("afterprint", fitPreview);
       window.addEventListener("load", bootPrint);
       if (document.readyState === "loading") {{
