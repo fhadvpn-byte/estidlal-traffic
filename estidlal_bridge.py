@@ -67,6 +67,34 @@ def _legend_keys() -> list[str]:
     return keys
 
 
+def _filtered_reasons_text(text: Any) -> str:
+    raw = str(text or "")
+    if _accident_is_stray_animal():
+        return raw
+    kept = [line for line in raw.splitlines() if line.strip() and not _line_is_stray_animal_statute(line)]
+    return "\n".join(kept).strip()
+
+
+def _accident_is_stray_animal() -> bool:
+    blob = " ".join(
+        str(_ss(key) or "")
+        for key in ("p1_acc_type_choice", "p1_acc_type", "p1_acc_cause", "saved_acc_cause")
+    )
+    return ("حيوان" in blob) or ("مواشي" in blob)
+
+
+def _line_is_stray_animal_statute(text: str) -> bool:
+    raw = str(text or "")
+    markers = (
+        "يحظر ترك هذه الحيوانات قرب الطريق",
+        "50/1/9",
+        "ترك الحيوانات قرب",
+    )
+    if any(marker in raw for marker in markers):
+        return True
+    return "حيوان" in raw and ("حرم الطريق" in raw or "سائب" in raw or "بدون حراسة" in raw)
+
+
 def _legal_texts() -> list[str]:
     texts: list[str] = []
     keys = (
@@ -78,16 +106,54 @@ def _legal_texts() -> list[str]:
         "_persisted_p2_reasons",
     )
     seen: set[str] = set()
+    animal_case = _accident_is_stray_animal()
     for key in keys:
         raw = str(_ss(key) or "").strip()
         if not raw:
             continue
         for line in raw.splitlines():
             line = line.strip()
-            if line and line not in seen:
-                seen.add(line)
-                texts.append(line)
+            if not line or line in seen:
+                continue
+            if not animal_case and _line_is_stray_animal_statute(line):
+                continue
+            seen.add(line)
+            texts.append(line)
     return texts
+
+
+def _response_minutes_from_session() -> int:
+    try:
+        value = int(_ss("p1_response_minutes", 10))
+    except (TypeError, ValueError):
+        value = 10
+    return value if value >= 0 else 10
+
+
+def _hospital_name_from_session() -> str:
+    declarations = st.session_state.get("est_declarations") or {}
+    if isinstance(declarations, dict):
+        for row in declarations.get("injured") or declarations.get("injuries") or []:
+            if isinstance(row, dict):
+                name = str(row.get("hospital") or "").strip()
+                if name:
+                    return name
+        body = declarations.get("body") or declarations.get("deceased") or {}
+        if isinstance(body, dict):
+            name = str(body.get("hospital_morgue") or body.get("hospital") or "").strip()
+            if name:
+                return name
+    for record in st.session_state.get("est_death_records") or []:
+        if isinstance(record, dict):
+            name = str(record.get("hospital_morgue") or record.get("hospital") or "").strip()
+            if name:
+                return name
+    for block in st.session_state.get("est_interrogations") or []:
+        if isinstance(block, dict):
+            name = str(block.get("hospital_name") or "").strip()
+            if name:
+                return name
+    return str(st.session_state.get("est_decl_body_place") or "").strip()
 
 
 def _investigation_context() -> dict[str, Any]:
@@ -156,6 +222,7 @@ def build_case_from_session() -> dict[str, Any]:
         parties.append(
             {
                 "role": str(row.get("المشاركة") or row.get("نوع المشاركة") or "طرف"),
+                "label": str(row.get("الطرف") or ""),
                 "name": str(row.get("الاسم") or ""),
                 "id_number": str(row.get("الهوية") or ""),
                 "nationality": "",
@@ -174,17 +241,17 @@ def build_case_from_session() -> dict[str, Any]:
             {
                 "plate": str(row.get("رقم اللوحة") or ""),
                 "vehicle_type": str(row.get("نوع المركبة") or ""),
-                "make": "",
-                "model": "",
-                "year": "",
-                "color": "",
+                "make": str(row.get("الشركة") or row.get("make") or ""),
+                "model": str(row.get("الموديل") or row.get("model") or ""),
+                "year": str(row.get("سنة الصنع") or row.get("year") or ""),
+                "color": str(row.get("اللون") or ""),
                 "owner": str(row.get("ملكية المركبة") or ""),
                 "insurance_company": "",
                 "insurance_policy": "",
                 "insurance_expiry": "",
                 "insurance_status": str(row.get("التأمين") or ""),
                 "registration_expiry": str(row.get("نوع الترخيص") or ""),
-                "damages": "",
+                "damages": str(row.get("التلفيات") or row.get("مواضع التلفيات") or row.get("damages") or ""),
                 "driver_name": "",
             }
         )
@@ -219,13 +286,13 @@ def build_case_from_session() -> dict[str, Any]:
             "party_name": p1_name or "الطرف الأول",
             "percent": p1_ratio,
             "cause_class": "تحديد المسؤولية ونسبتها",
-            "reasons": str(_ss("p1_reasons") or ""),
+            "reasons": _filtered_reasons_text(_ss("p1_reasons") or ""),
         },
         {
             "party_name": p2_name or "الطرف الثاني",
             "percent": p2_ratio,
             "cause_class": "تحديد المسؤولية ونسبتها",
-            "reasons": str(_ss("p2_reasons") or ""),
+            "reasons": _filtered_reasons_text(_ss("p2_reasons") or ""),
         },
     ]
     opinion_text = str(_ss("liability_html") or "")
@@ -249,6 +316,12 @@ def build_case_from_session() -> dict[str, Any]:
             "report_date": str(_ss("p1_report_date") or _ss("p1_acc_date") or _ss("hijri_date") or _ss("p1_hdr_date") or ""),
             "report_time": str(_ss("p1_report_time") or _ss("p1_acc_time") or ""),
             "dispatch_time": str(_ss("p1_dispatch_time") or _ss("p1_acc_time") or _ss("p1_report_time") or ""),
+            "response_minutes": _response_minutes_from_session(),
+            "vehicles_arrival": str(_ss("p1_vehicles_arrival") or ""),
+            "casualty_arrival": str(_ss("p1_casualty_arrival") or ""),
+            "hospital_name": _hospital_name_from_session(),
+            "scene_geometry": str(_ss("p1_scene_geometry") or ""),
+            "scene_clues": list(_ss("p1_scene_clues") or []) if isinstance(_ss("p1_scene_clues"), list) else [],
             "report_source": str(_ss("p1_report_source") or "مباشرة ميدانية"),
             "reporter_name": "",
             "reporter_phone": "",
@@ -263,7 +336,7 @@ def build_case_from_session() -> dict[str, Any]:
             "weather": [str(_ss("p1_acc_weather_choice") or _ss("p1_acc_weather") or "")],
             "road_condition": [],
             "lighting": [str(_ss("p1_acc_lighting") or "")] if str(_ss("p1_acc_lighting") or "").strip() else [],
-            "road_surface": "",
+            "road_surface": str(_ss("p1_road_surface") or ""),
             "injuries_count": int(sync_injury_count(parties, _ss("p1_acc_injuries", 0) or 0)),
             "deaths_count": int(sync_death_count(parties, synced_deaths or 0)),
             "narrative": str(_ss("technical_description") or _ss("p1_acc_cause") or ""),

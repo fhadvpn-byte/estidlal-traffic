@@ -140,7 +140,13 @@ html body .st-key-p1_scene_clues [data-baseweb="select"],
 html body .st-key-p1_scene_clues [data-baseweb="select"] *,
 html body .st-key-p1_inspection_notes textarea,
 html body .st-key-p1_inspection_style,
-html body .st-key-p1_inspection_style * {
+html body .st-key-p1_inspection_style *,
+html body .st-key-p1_response_minutes input,
+html body .st-key-p1_response_minutes [data-testid="stNumberInput"] input,
+html body .st-key-p1_vehicles_arrival [data-baseweb="select"],
+html body .st-key-p1_vehicles_arrival [data-baseweb="select"] *,
+html body .st-key-p1_casualty_arrival [data-baseweb="select"],
+html body .st-key-p1_casualty_arrival [data-baseweb="select"] * {
     background: #FFFFFF !important;
     background-color: #FFFFFF !important;
     color: #000000 !important;
@@ -694,6 +700,7 @@ def parse_hijri_string(raw: str) -> tuple[int, int, int] | None:
 from datetime_inputs import (
     default_report_date_text,
     default_report_time_text,
+    parse_time_string,
     render_hijri_date_input,
     render_time_input,
 )
@@ -1237,6 +1244,8 @@ def sync_party_conviction_lines_from_selection(selected_ids=None) -> None:
                 continue
             art = art_map.get(aid) if isinstance(art_map, dict) else None
             if not isinstance(art, dict):
+                continue
+            if aid in ANIMAL_ARTICLE_IDS and not _session_accident_is_stray_animal():
                 continue
             line = _literal_statute_line_for_article(art)
             if not line:
@@ -2387,6 +2396,9 @@ PAGE1_EXTRA_SYNC_KEYS = (
     "p1_report_date",
     "p1_report_time",
     "p1_dispatch_time",
+    "p1_response_minutes",
+    "p1_vehicles_arrival",
+    "p1_casualty_arrival",
     "p1_file_open_date",
     "p1_report_source",
     "p1_inspection_notes",
@@ -7962,7 +7974,7 @@ def sync_liability_reasons_to_selected_articles(selected_ids=None) -> None:
             current = _read_tab3_saved_text(field_id)
         except Exception:
             current = str(st.session_state.get(field_id) or "")
-        pruned = _prune_conviction_reasons_to_allowed(current, allowed)
+        pruned = _strip_stray_animal_statute_text(_prune_conviction_reasons_to_allowed(current, allowed))
         if pruned != str(current or "").strip():
             try:
                 manual = _tab3_text_is_manual(field_id)
@@ -8041,6 +8053,8 @@ def _literal_conviction_texts(selected_ids=None) -> list[str]:
         seen_ids.add(aid)
         art = art_map.get(aid) if isinstance(art_map, dict) else None
         if not isinstance(art, dict):
+            continue
+        if aid in ANIMAL_ARTICLE_IDS and not _session_accident_is_stray_animal():
             continue
         line = _literal_statute_line_for_article(art)
         if not line:
@@ -9194,6 +9208,7 @@ _BAYYINAH_JSON_DATA_WHITELIST = frozenset({
     "p1_acc_number", "p1_acc_location", "p1_acc_cause",
     "hijri_date", "p1_acc_date", "p1_acc_time", "hijri_manual_date",
     "p1_report_date", "p1_report_time", "p1_dispatch_time", "p1_file_open_date",
+    "p1_response_minutes", "p1_vehicles_arrival", "p1_casualty_arrival",
     "p1_acc_type", "p1_acc_weather", "p1_acc_injuries", "p1_acc_deaths",
     "p1_inspection_notes", "p1_saher_status", "p1_saher_notes",
     "p1_scene_geometry", "p1_road_surface", "p1_vehicles_position",
@@ -11045,7 +11060,7 @@ def generate_full_accident_narrative(selected_article_ids=None, **_kwargs) -> st
             line1_extra = "، وفي المقابل يتواجد عابر الطريق (المشاة)"
     elif acc_type == "اصطدام بجسم ثابت":
         line1_extra = "، وفي المقابل يوجد جسم ثابت في حرم الطريق"
-    elif any(x in acc_type for x in ("حيوان",)) or st.session_state.get(SAVED_HAS_ANIMALS):
+    elif _session_accident_is_stray_animal():
         line1_extra = "، وفي المقابل يتواجد حيوان سائب في حرم الطريق"
     elif len(drivers) >= 2 or acc_type in ("تصادم مركبتين", "تصادم متعدد"):
         p2_intro = _describe_party_vehicle_intro(2, counterpart=True)
@@ -11474,9 +11489,163 @@ def sync_selected_actions():
 
 flush_pending_casualty_actions()
 
+VEHICLE_ARRIVAL_OPTIONS = (
+    "مستقرة في موضعها النهائي داخل نهر الطريق",
+    "مستقرة خارج نهر الطريق على الكتف الترابي",
+    "إحدى المركبات مستقرة بالطريق والأخرى خارج المسار",
+    "منقلبة ومستقرة في موضعها النهائي بالموقع",
+    "تم تحريكها لكتف الطريق لتأمين الحركة المرورية",
+)
+CASUALTY_ARRIVAL_OPTIONS = (
+    "لا توجد إصابات بشرية والأطراف متواجدون بالموقع بحالة سليمة",
+    "المصابون في الموقع وجرى إسعافهم عبر الهلال الأحمر للمستشفى",
+    "تم إسعاف المصابين ونقلهم للمستشفى قبل وصول الدورية",
+    "وجود حالة وفاة في الموقع ومصابين جرى إسعافهم ونقلهم للمستشفى",
+    "وجود حالة وفاة في الموقع جرى التحفظ عليها واستكمال إجراءات النقل الرسمي",
+    "تم نقل المتوفى والمصابين من الموقع عبر الفرق الإسعافية للمستشفى",
+)
+ANIMAL_ARTICLE_IDS = frozenset({
+    "art_50_1_9_animals_away",
+    "art_60_animals",
+    "art_60_5_animal_liability",
+    "art_62_2_3_animals_road",
+})
+
+
+def _clock_minutes(raw) -> int | None:
+    parsed = parse_time_string(str(raw or ""))
+    if not parsed:
+        return None
+    hour, minute, period = parsed
+    try:
+        hour_i = int(hour)
+        minute_i = int(minute)
+    except (TypeError, ValueError):
+        return None
+    hour_i = hour_i % 12
+    if str(period) == "م":
+        hour_i += 12
+    return hour_i * 60 + minute_i
+
+
+def _suggested_response_minutes() -> int:
+    report_m = _clock_minutes(st.session_state.get("p1_report_time"))
+    dispatch_m = _clock_minutes(st.session_state.get("p1_dispatch_time"))
+    if report_m is None or dispatch_m is None:
+        return 10
+    diff = dispatch_m - report_m
+    if diff < 0:
+        diff += 24 * 60
+    if diff <= 0:
+        return 10
+    return int(diff)
+
+
+def _party_health_counts() -> tuple[int, int]:
+    injuries = 0
+    deaths = 0
+    rows = st.session_state.get("p1_parties_records") or st.session_state.get("parties") or []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        health = str(row.get("الحالة") or row.get("الحالة الصحية") or "").strip()
+        if any(token in health for token in ("متوف", "وفاة", "متوفى")):
+            deaths += 1
+        elif "مصاب" in health:
+            injuries += 1
+    return injuries, deaths
+
+
+def _suggested_casualty_arrival() -> str:
+    injuries, deaths = _party_health_counts()
+    if deaths and injuries:
+        return CASUALTY_ARRIVAL_OPTIONS[3]
+    if deaths:
+        return CASUALTY_ARRIVAL_OPTIONS[4]
+    if injuries:
+        return CASUALTY_ARRIVAL_OPTIONS[1]
+    return CASUALTY_ARRIVAL_OPTIONS[0]
+
+
+def _session_accident_is_stray_animal() -> bool:
+    blob = " ".join(
+        str(st.session_state.get(key) or "")
+        for key in (
+            "p1_acc_type_choice",
+            "p1_acc_type",
+            "p1_acc_cause",
+            "saved_acc_cause",
+        )
+    )
+    return ("حيوان" in blob) or ("مواشي" in blob)
+
+
+def _line_is_stray_animal_statute(text: str) -> bool:
+    raw = str(text or "")
+    markers = (
+        "يحظر ترك هذه الحيوانات قرب الطريق",
+        "50/1/9",
+        "ترك الحيوانات قرب",
+        "art_50_1_9_animals_away",
+    )
+    if any(marker in raw for marker in markers):
+        return True
+    return "حيوان" in raw and ("حرم الطريق" in raw or "سائب" in raw or "بدون حراسة" in raw)
+
+
+def _strip_stray_animal_statute_text(text: str) -> str:
+    if _session_accident_is_stray_animal():
+        return str(text or "")
+    kept = []
+    for line in str(text or "").splitlines():
+        if _line_is_stray_animal_statute(line):
+            continue
+        kept.append(line)
+    cleaned = "\n".join(kept).strip()
+    cleaned = cleaned.replace(
+        "يحظر ترك هذه الحيوانات قرب الطريق بدون حراسة إلا إذا كانت مقيدة بإحكام وبعيدة عن حرم الطريق.",
+        "",
+    )
+    return cleaned.strip()
+
+
+def _sync_dispatch_quick_fields() -> None:
+    time_sig = (
+        str(st.session_state.get("p1_report_time") or ""),
+        str(st.session_state.get("p1_dispatch_time") or ""),
+    )
+    if st.session_state.get("_p1_response_minutes_sig") != time_sig:
+        st.session_state["p1_response_minutes"] = _suggested_response_minutes()
+        st.session_state["_p1_response_minutes_sig"] = time_sig
+    elif "p1_response_minutes" not in st.session_state:
+        st.session_state["p1_response_minutes"] = 10
+    try:
+        current_minutes = int(st.session_state.get("p1_response_minutes"))
+    except (TypeError, ValueError):
+        current_minutes = 10
+    if current_minutes < 0:
+        st.session_state["p1_response_minutes"] = 10
+    if st.session_state.get("p1_vehicles_arrival") not in VEHICLE_ARRIVAL_OPTIONS:
+        st.session_state["p1_vehicles_arrival"] = VEHICLE_ARRIVAL_OPTIONS[0]
+    casualty_sig = _party_health_counts()
+    suggested = _suggested_casualty_arrival()
+    if st.session_state.get("_p1_casualty_arrival_sig") != casualty_sig:
+        if st.session_state.get("p1_casualty_arrival") not in CASUALTY_ARRIVAL_OPTIONS or not st.session_state.get("_p1_casualty_arrival_manual"):
+            st.session_state["p1_casualty_arrival"] = suggested
+        st.session_state["_p1_casualty_arrival_sig"] = casualty_sig
+        st.session_state["_p1_casualty_arrival_manual"] = False
+    elif st.session_state.get("p1_casualty_arrival") not in CASUALTY_ARRIVAL_OPTIONS:
+        st.session_state["p1_casualty_arrival"] = suggested
+
+
+def _mark_casualty_arrival_manual() -> None:
+    st.session_state["_p1_casualty_arrival_manual"] = True
+
+
 def _render_inspection_dispatch_fields() -> None:
     """حقول البلاغ والانتقال والطقس والإضاءة والمعاينة مع الإبقاء على مفاتيح الحفظ."""
     ensure_core_accident_fields_from_vault()
+    _sync_dispatch_quick_fields()
     st.subheader("البلاغ والانتقال والمعاينة الميدانية")
     _acc_weather_options = ["صحو", "غائم", "ممطر", "غبار / عوالق ترابية", "ضباب"]
     _lighting_options = ["نهار", "ليل مع إنارة", "ليل بدون إنارة", "غسق / فجر"]
@@ -11499,6 +11668,31 @@ def _render_inspection_dispatch_fields() -> None:
             st.session_state.p1_report_source = "مباشرة ميدانية"
         st.selectbox("مصدر البلاغ", _report_source_options, key="p1_report_source")
     render_time_input("وقت الانتقال للموقع", "p1_dispatch_time", default_report_time_text())
+    d1, d2, d3 = st.columns(3, gap="medium")
+    with d1:
+        st.number_input(
+            "الوقت المستغرق للوصول للموقع (بالدقائق)",
+            min_value=0,
+            max_value=24 * 60,
+            step=1,
+            key="p1_response_minutes",
+            persist_state="session",
+        )
+    with d2:
+        st.selectbox(
+            "وضع المركبات عند الوصول للموقع",
+            VEHICLE_ARRIVAL_OPTIONS,
+            key="p1_vehicles_arrival",
+            persist_state="session",
+        )
+    with d3:
+        st.selectbox(
+            "وضع المصابين والمتوفين عند الوصول",
+            CASUALTY_ARRIVAL_OPTIONS,
+            key="p1_casualty_arrival",
+            persist_state="session",
+            on_change=_mark_casualty_arrival_manual,
+        )
     w1, w2, w3 = st.columns(3, gap="medium")
     with w1:
         st.selectbox("الطقس", _acc_weather_options, key="p1_acc_weather_choice")

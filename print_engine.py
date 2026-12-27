@@ -141,7 +141,202 @@ def unique_place(*parts: Any) -> str:
             continue
         seen.add(key)
         ordered.append(text)
-    return " / ".join(ordered)
+    return " ".join(ordered)
+
+
+_PARTY_ORDINALS = (
+    "الأول",
+    "الثاني",
+    "الثالث",
+    "الرابع",
+    "الخامس",
+    "السادس",
+    "السابع",
+    "الثامن",
+    "التاسع",
+    "العاشر",
+)
+_ANIMAL_STATUTE_MARKERS = (
+    "يحظر ترك هذه الحيوانات قرب الطريق",
+    "50/1/9",
+    "ترك الحيوانات قرب",
+    "ترك حيوان سائب",
+)
+
+
+def format_print_time(value: Any) -> str:
+    """يعرض الوقت بالرقم أولاً ثم الفترة كاملة: 08:00 مساءً."""
+    raw = prose_piece(value)
+    if not raw:
+        return ""
+    eastern = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+    cleaned = raw.translate(eastern)
+    period = ""
+    if any(token in cleaned for token in ("مساء", "مساءً", "pm", "PM")) or re.search(r"(^|\s)م(\s|$)", cleaned):
+        period = "مساءً"
+    elif any(token in cleaned for token in ("صباح", "صباحاً", "am", "AM")) or re.search(r"(^|\s)ص(\s|$)", cleaned):
+        period = "صباحاً"
+    numbers = re.findall(r"\d+", cleaned)
+    if len(numbers) == 1 and len(numbers[0]) in (3, 4):
+        packed = numbers[0].zfill(4)
+        hour, minute = int(packed[:2]), int(packed[2:])
+    elif len(numbers) >= 2:
+        hour, minute = int(numbers[0]), int(numbers[1])
+    else:
+        return raw
+    if hour > 12:
+        period = period or "مساءً"
+        hour = hour % 12 or 12
+    elif hour == 0:
+        period = period or "صباحاً"
+        hour = 12
+    clock = f"{hour:02d}:{minute:02d}"
+    return f"{clock} {period}".strip()
+
+
+def accident_involves_stray_animal(case: dict[str, Any]) -> bool:
+    report = case.get("report") or {}
+    opinion = case.get("technical_opinion") or {}
+    blob = " ".join(
+        str(part or "")
+        for part in (
+            report.get("scenario_id"),
+            report.get("accident_class"),
+            report.get("cause"),
+            opinion.get("causes"),
+        )
+    )
+    return ("حيوان" in blob) or ("مواشي" in blob)
+
+
+def filter_legal_texts_for_cause(texts: Any, case: dict[str, Any]) -> list[str]:
+    rows = [str(item).strip() for item in (texts or []) if str(item).strip()]
+    if accident_involves_stray_animal(case):
+        return rows
+    kept: list[str] = []
+    for text in rows:
+        if any(marker in text for marker in _ANIMAL_STATUTE_MARKERS):
+            continue
+        if "حيوان" in text and ("حرم الطريق" in text or "سائب" in text or "بدون حراسة" in text):
+            continue
+        kept.append(text)
+    return kept
+
+
+def _party_ordinal(index: int, party: dict[str, Any]) -> str:
+    label = prose_piece(party.get("label") or party.get("الطرف") or "")
+    if label:
+        return label
+    if 1 <= index <= len(_PARTY_ORDINALS):
+        return f"الطرف {_PARTY_ORDINALS[index - 1]}"
+    return f"الطرف {to_arabic_digits(index)}"
+
+
+def _health_word(status: Any) -> str:
+    text = prose_piece(status)
+    if any(token in text for token in ("متوف", "وفاة", "متوفى")):
+        return "متوفى"
+    if "مصاب" in text:
+        return "مصاب"
+    if "سليم" in text or not text:
+        return "سليم"
+    return text
+
+
+def _party_role_kind(role: Any) -> str:
+    text = prose_piece(role)
+    if any(token in text for token in ("مشاة", "عابر", "ماشي", "ماشٍ")):
+        return "pedestrian"
+    if "مرافق" in text:
+        return "companion"
+    if any(token in text for token in ("سائق", "قائد")):
+        return "driver"
+    return "other"
+
+
+def _identity_bit(party: dict[str, Any]) -> str:
+    ident = prose_piece(party.get("id_number") or party.get("الهوية") or "")
+    if not ident:
+        return ""
+    return f" وهويته {ltr(ident)}"
+
+
+def party_inspection_clause(index: int, party: dict[str, Any]) -> str:
+    label = _party_ordinal(index, party)
+    name = prose_piece(party.get("name") or party.get("الاسم") or "")
+    role = prose_piece(party.get("role") or party.get("المشاركة") or "")
+    health = _health_word(party.get("health_status") or party.get("الحالة") or "")
+    who = f"{name}" if name else label
+    identity = _identity_bit(party)
+    kind = _party_role_kind(role)
+    if kind == "pedestrian":
+        return f"وعابر الطريق المشاة / {who}{identity} وحالته الصحية {health}"
+    if kind == "companion":
+        return f"ويرافقه {label} المرافق / {who}{identity} وحالته الصحية {health}"
+    if kind == "driver":
+        return f"بقيادة {label} السائق / {who}{identity} وحالته الصحية {health}"
+    role_bit = f" {role}" if role else ""
+    return f"و{label}{role_bit} / {who}{identity} وحالته الصحية {health}"
+
+
+def inferred_vehicle_damage(case: dict[str, Any]) -> str:
+    report = case.get("report") or {}
+    blob = " ".join(
+        str(part or "")
+        for part in (
+            report.get("scenario_id"),
+            report.get("accident_class"),
+            report.get("cause"),
+            report.get("narrative"),
+        )
+    )
+    if "انقلاب" in blob:
+        return "تضرر وانقلاب بهيكل المركبة واستقرارها في موضعها النهائي"
+    if any(token in blob for token in ("دهس", "مشاة")):
+        return "آثار ارتطام بالمقدمة أو الجانب المواجه لعابر الطريق"
+    if "جسم ثابت" in blob:
+        return "تضرر وانبعاج بالمقدمة جراء الارتطام بالجسم الثابت"
+    if "حيوان" in blob:
+        return "تضرر بمقدمة المركبة جراء الاصطدام بالحيوان السائب"
+    return "تضرر وانبعاج بمقدمة وهيكل المركبة جراء الارتطام"
+
+
+def vehicle_inspection_clause(index: int, vehicle: dict[str, Any], case: dict[str, Any]) -> str:
+    kind = prose_piece(vehicle.get("vehicle_type") or vehicle.get("نوع المركبة") or "مركبة")
+    model = prose_piece(vehicle.get("model") or "")
+    year = prose_piece(vehicle.get("year") or "")
+    plate = prose_piece(vehicle.get("plate") or vehicle.get("رقم اللوحة") or "")
+    damage = prose_piece(vehicle.get("damages") or vehicle.get("التلفيات") or vehicle.get("مواضع التلفيات") or "")
+    if not damage:
+        damage = inferred_vehicle_damage(case)
+    extras = []
+    if model and model not in kind:
+        extras.append(f"موديل {model}")
+    if year and year not in kind and year not in model:
+        extras.append(f"موديل {year}")
+    model_bit = (" " + " ".join(extras)) if extras else ""
+    plate_bit = f" ولوحتها {ltr(plate)}" if plate else ""
+    ordinal = _PARTY_ORDINALS[index - 1] if 1 <= index <= len(_PARTY_ORDINALS) else to_arabic_digits(index)
+    return f"المركبة {ordinal} نوعها {kind}{model_bit}{plate_bit} وقد لحق بها {damage}"
+
+
+def _clean_inspection_notes(value: Any) -> str:
+    text = dedupe_prose(value)
+    if not text:
+        return ""
+    banned = (
+        "وتلفياتها تثبت حسب المعاينة",
+        "وتلفياتها تُثبت حسب المعاينة",
+        "تلفياتها تثبت حسب المعاينة",
+        "تلفياتها تُثبت حسب المعاينة",
+        "تُثبت حسب المعاينة",
+        "تثبت حسب المعاينة",
+    )
+    for phrase in banned:
+        text = text.replace(phrase, "")
+    text = re.sub(r"السائق/الطرف\s*\([^)]*\)\s*", "", text)
+    text = re.sub(r"وهويته\s*(?=و|،|\.|$)", "", text)
+    return prose_piece(text)
 
 
 def dedupe_prose(value: Any) -> str:
@@ -200,11 +395,11 @@ def statement_opening(
     job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
     report = case.get("report") or {}
     date = meta.get("opened_date") or report.get("accident_date") or "............"
-    time = meta.get("opened_time") or report.get("accident_time") or "........"
+    time = format_print_time(meta.get("opened_time") or report.get("accident_time") or "")
     bed = str(data.get("bed_or_file") or "").strip()
     bed_text = f" رقم السرير أو الملف الطبي {bed}." if bed else ""
     text = (
-        f"إنه في يوم {date} الساعة {time}، انتقلتُ أنا {rank} / {name} بصفتي {job} "
+        f"إنه في يوم {date} الساعة {ltr(time)}، انتقلتُ أنا {rank} / {name} بصفتي {job} "
         f"إلى {data.get('hospital_name')} — {data.get('hospital_ward')} لسماع أقوال {title}، "
         f"وذلك انتقالاً ميدانياً لاستكمال إجراءات الاستدلال. وبعد معاينة المصاب والتأكد من قدرته "
         f"الصحية على الإدلاء بأقواله،{bed_text} أفتح هذا المحضر وأثبت ما يلي:"
@@ -218,11 +413,15 @@ def officer_opening(case: dict[str, Any], settings: dict[str, Any], title: str) 
     name = meta.get("investigator_name") or settings.get("investigator_name") or "................"
     job = meta.get("investigator_job") or settings.get("investigator_job") or "ضابط الخفر"
     date = meta.get("opened_date") or (case.get("report") or {}).get("accident_date") or "............... "
-    time = meta.get("opened_time") or (case.get("report") or {}).get("accident_time") or "........"
+    time = format_print_time(meta.get("opened_time") or (case.get("report") or {}).get("accident_time") or "")
     place = meta.get("place") or settings.get("department_name") or "قسم المرور"
     mandate = meta.get("mandate") or "مباشرة حادث مروري واستكمال إجراءات الاستدلال"
+    if name in {"", "................"}:
+        name = ""
+    identity = f"{rank} / {name}".strip(" /") if (rank or name) else "ضابط الخفر"
+    time_bit = f" الساعة {ltr(time)}" if time else ""
     text = (
-        f"إنه في يوم {date} الساعة {time} وبمقر/موقع {place}، أنا {rank} / {name} "
+        f"إنه في يوم {date}{time_bit} في موقع {place}، أنا {identity} "
         f"بصفتي {job}، وبناءً على {mandate}، أفتح هذا المحضر الخاص بـ {title}، وأثبت ما يلي:"
     )
     return prose_piece(text)
@@ -759,7 +958,7 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
     if name:
         opener = f"{opener} / {name}"
     date = meta.get("opened_date") or report.get("accident_date") or "............"
-    time = meta.get("opened_time") or report.get("accident_time") or "........"
+    time = format_print_time(meta.get("opened_time") or report.get("accident_time") or "")
     if parties:
         party_bits = [
             f"الطرف ({to_arabic_digits(index)}) {party.get('role') or ''} / {party.get('name') or '................'}"
@@ -769,15 +968,15 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
     else:
         parties_text = "ولم تُثبت بيانات الأطراف بعد"
     return join_prose(
-        f"إنه في يوم {date} الساعة {time} فُتح ملف الاستدلال من قِبل {opener} وذلك لمباشرة إجراءات الاستدلال في الحادث المروري",
+        f"إنه في يوم {date} الساعة {ltr(time)} فُتح ملف الاستدلال من قِبل {opener} وذلك لمباشرة إجراءات الاستدلال في الحادث المروري",
         f"ورقم الحادث المروري {ltr(cover.get('accident_number') or '...............')} ورقم الحالة الأمنية {ltr(_security_number(cover))}",
         (
             f"وموجز البلاغ الأولي أنه ورد البلاغ بتاريخ {ltr(report.get('report_date') or date)} "
-            f"الساعة {ltr(report.get('report_time') or time)} ومصدره {report.get('report_source') or 'مباشرة ميدانية'}"
+            f"الساعة {ltr(format_print_time(report.get('report_time') or time))} ومصدره {report.get('report_source') or 'مباشرة ميدانية'}"
         ),
         (
             f"وموقع الحادث {unique_place(report.get('city'), report.get('road_name'), report.get('location'))} "
-            f"وتاريخ الوقوع {ltr(report.get('accident_date') or '')} الساعة {ltr(report.get('accident_time') or '')} "
+            f"وتاريخ الوقوع {ltr(report.get('accident_date') or '')} الساعة {ltr(format_print_time(report.get('accident_time') or ''))} "
             f"والتصنيف {report.get('accident_class') or ''}"
         ),
         parties_text,
@@ -823,34 +1022,41 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
     opinion = case.get("technical_opinion") or {}
     sketch = case.get("sketch") or {}
     party_bits = [
-        (
-            f"السائق/الطرف ({to_arabic_digits(index)}) {party.get('role') or ''} / {party.get('name') or ''} "
-            f"وهويته {ltr(party.get('id_number') or '')} وحالته الصحية {party.get('health_status') or ''}"
-        )
+        party_inspection_clause(index, party)
         for index, party in enumerate(parties, start=1)
+        if isinstance(party, dict)
     ]
     vehicle_bits = [
-        (
-            f"المركبة ({to_arabic_digits(index)}) لوحتها {ltr(vehicle.get('plate') or '')} "
-            f"ونوعها {vehicle.get('vehicle_type') or ''} وتلفياتها {vehicle.get('damages') or 'تُثبت حسب المعاينة'}"
-        )
+        vehicle_inspection_clause(index, vehicle, case)
         for index, vehicle in enumerate(vehicles, start=1)
+        if isinstance(vehicle, dict)
     ]
     liability_bits = []
     for item in opinion.get("liability") or []:
+        reasons = " ".join(filter_legal_texts_for_cause(str(item.get("reasons") or "").splitlines(), case))
         liability_bits.append(
-            f"{item.get('party_name') or ''} بنسبة {to_arabic_digits(item.get('percent') or 0)}٪ {item.get('reasons') or ''}"
+            f"{item.get('party_name') or ''} بنسبة {to_arabic_digits(item.get('percent') or 0)}٪ {reasons}"
         )
-    inspection_notes = dedupe_prose(report.get("inspection_notes") or "")
-    if not inspection_notes:
-        inspection_notes = "تمت معاينة موقع الحادث والمركبات ميدانياً وإثبات الآثار والتلفيات الظاهرة."
+    inspection_notes = _clean_inspection_notes(report.get("inspection_notes") or "")
     narrative = dedupe_prose(report.get("narrative") or "")
     if narrative and narrative == inspection_notes:
         narrative = ""
     causes = dedupe_prose(opinion.get("causes") or report.get("cause") or "")
+    if causes and not accident_involves_stray_animal(case):
+        causes = prose_piece(
+            causes.replace(
+                "يحظر ترك هذه الحيوانات قرب الطريق بدون حراسة إلا إذا كانت مقيدة بإحكام وبعيدة عن حرم الطريق.",
+                "",
+            )
+        )
     how_occurred = dedupe_prose(opinion.get("how_occurred") or "")
     if how_occurred and how_occurred in {causes, inspection_notes, narrative}:
         how_occurred = ""
+    if how_occurred and not accident_involves_stray_animal(case):
+        how_occurred = how_occurred.replace(
+            "يحظر ترك هذه الحيوانات قرب الطريق بدون حراسة إلا إذا كانت مقيدة بإحكام وبعيدة عن حرم الطريق.",
+            "",
+        ).strip()
     results_text = dedupe_prose(report.get("results_text") or "")
     if results_text and ("الوفيات: 0" in results_text or "الوفيات : 0" in results_text):
         results_text = results_text.replace("الوفيات: 0", "").replace("الوفيات : 0", "")
@@ -859,26 +1065,106 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
     road_speed_digits = _digits_only(road_speed_raw)
     speed_unset = (not road_speed_raw) or road_speed_raw in {"0", "0.0", "......", "—"} or road_speed_digits in {"", "0"}
     weather = _join_list(report.get("weather")) or "صحو"
-    lighting = _join_list(report.get("lighting"))
-    road_nature = _join_list(report.get("road_condition")) or report.get("road_surface") or ""
-    report_body = join_prose(
-        f"ورد البلاغ بتاريخ {ltr(report.get('report_date') or '')} الساعة {ltr(report.get('report_time') or '')}",
-        f"ومصدر البلاغ {report.get('report_source') or 'مباشرة ميدانية'}",
-        f"وموقع البلاغ {place}" if place else "",
+    lighting = _join_list(report.get("lighting")) or "نهار"
+    geometry = prose_piece(report.get("scene_geometry") or "") or "طريق قائم المعالم"
+    surface = prose_piece(report.get("road_surface") or _join_list(report.get("road_condition")) or "") or "أسفلت جاف سليم المعالم"
+    clues = report.get("scene_clues") or []
+    if not isinstance(clues, list):
+        clues = [clues] if str(clues).strip() else []
+    clue_text = "، ".join(prose_piece(item) for item in clues if prose_piece(item))
+    impact = prose_piece(sketch.get("impact_point") or "")
+    accident_kind = prose_piece(report.get("scenario_id") or report.get("accident_class") or "حادث مروري")
+    report_time = format_print_time(report.get("report_time") or report.get("accident_time") or "")
+    report_date = prose_piece(report.get("report_date") or report.get("accident_date") or "")
+    meta = case.get("meta") or {}
+    rank = prose_piece(meta.get("investigator_rank") or settings.get("investigator_rank") or "")
+    officer_name = prose_piece(meta.get("investigator_name") or settings.get("investigator_name") or "")
+    if officer_name in {"................", "............"}:
+        officer_name = ""
+    officer_identity = f"{rank} / {officer_name}".strip(" /") if (rank or officer_name) else "المناوب"
+    source = prose_piece(report.get("report_source") or "مباشرة ميدانية")
+    report_body = (
+        f"جرى إبلاغي أنا ضابط الخفر {officer_identity} عن طريق {source} بوجود حادث مروري عبارة عن {accident_kind} "
+        f"على {place or 'موقع الحادث'} في تمام الساعة {ltr(report_time) if report_time else '........'} "
+        f"من يوم {ltr(report_date) if report_date else '............'}، "
+        f"وعلى الفور تم التعامل مع البلاغ وتمرير التوجيه الميداني والانتقال المباشر للموقع."
     )
-    dispatch_body = join_prose(
-        f"تم الانتقال إلى موقع الحادث الساعة {ltr(report.get('dispatch_time') or report.get('accident_time') or report.get('report_time') or '')}",
-        f"والموقع الجغرافي {place}" if place else "",
-        "وباشر ضابط الخفر إجراءات السلامة والمعاينة في الموقع",
+    try:
+        response_minutes = int(report.get("response_minutes") or 10)
+    except (TypeError, ValueError):
+        response_minutes = 10
+    if response_minutes < 0:
+        response_minutes = 10
+    vehicles_arrival = prose_piece(report.get("vehicles_arrival") or "") or "مستقرة في موضعها النهائي داخل نهر الطريق"
+    casualty_arrival = prose_piece(report.get("casualty_arrival") or "") or "لا توجد إصابات بشرية والأطراف متواجدون بالموقع بحالة سليمة"
+    hospital_name = prose_piece(report.get("hospital_name") or "")
+    if hospital_name and hospital_name not in casualty_arrival:
+        casualty_arrival = f"{casualty_arrival} إلى {hospital_name}"
+    dispatch_body = (
+        f"وبعد تلقي البلاغ جرى الانتقال الفوري لموقع الحادث واستغرق الوقت للوصول حوالي ({to_arabic_digits(response_minutes)}) دقائق، "
+        f"وعند الوصول للموقع وُجد الحادث عبارة عن ({accident_kind}) وكانت المركبات ({vehicles_arrival})، "
+        f"كما تبيّن ({casualty_arrival})، "
+        f"وعلى الفور جرى تأمين مسرح الحادث بوسائل السلامة التحذيرية وتنظيم حركة السير للمحافظة على معالم الموقع والآثار المادية."
     )
-    inspection_body = join_prose(
-        inspection_notes,
-        f"والإضاءة {lighting}" if lighting else "",
-        f"وطبيعة الطريق {road_nature}" if road_nature else "",
-        "والأطراف " + "، ".join(party_bits) if party_bits else "",
-        "والمركبات والتلفيات " + "، ".join(vehicle_bits) if vehicle_bits else "",
+    visibility = (
+        f"ومستوى الرؤية والإضاءة وقت المعاينة {lighting}"
+        if lighting
+        else "ومستوى الرؤية وقت المعاينة واضح"
     )
-    legal_texts = " ".join(str(item) for item in (opinion.get("legal_texts") or []) if str(item).strip())
+    road_pillar = (
+        f"بمعاينة مسرح الحادث تبيّن أن طبيعة الطريق وهندسته {geometry}، "
+        f"وأن حالة سطح الأسفلت {surface}، {visibility}"
+    )
+    if clue_text:
+        point_pillar = (
+            f"وحُدد مركز نقطة الالتقاء على الطريق"
+            f"{(' عند ' + impact) if impact else ''} "
+            f"استناداً إلى القرائن المادية المرصودة ومنها {clue_text}، "
+            f"مع مراعاة آثار الفرملة والاحتكاك وتناثر الأجزاء واتجاه الدفع الحركي بعد التصادم"
+        )
+    else:
+        point_pillar = (
+            f"وحُدد مركز نقطة الالتقاء على الطريق"
+            f"{(' عند ' + impact) if impact else ''} "
+            f"استناداً إلى القرائن المادية المرصودة من آثار الفرملة والاحتكاك وتناثر الأجزاء واتجاه الدفع الحركي بعد التصادم"
+        )
+    vehicles_pillar = "والمركبات المشتركة " + "، ".join(vehicle_bits) if vehicle_bits else ""
+    parties_pillar = "والأطراف " + "، ".join(party_bits) if party_bits else ""
+    kroky_pillar = (
+        "وقد استقرت المركبات في مواضعها النهائية الموقّعة بالأبعاد والاتجاهات في الرسم الكروكي الميداني بالصفحة رقم (٢)"
+    )
+    notes_blob = inspection_notes
+    merged_bits = []
+    if notes_blob:
+        merged_bits.append(notes_blob)
+        if geometry and geometry not in notes_blob:
+            merged_bits.append(road_pillar)
+        elif surface and surface not in notes_blob:
+            merged_bits.append(f"وحالة سطح الأسفلت {surface}، {visibility}")
+        if clue_text and clue_text not in notes_blob:
+            merged_bits.append(point_pillar)
+        elif "نقطة الالتقاء" not in notes_blob:
+            merged_bits.append(point_pillar)
+    else:
+        merged_bits.extend([road_pillar, point_pillar])
+    missing_vehicles = [
+        bit for bit, vehicle in zip(vehicle_bits, [row for row in vehicles if isinstance(row, dict)])
+        if prose_piece(vehicle.get("plate") or "") not in notes_blob
+    ] if notes_blob else vehicle_bits
+    if missing_vehicles:
+        merged_bits.append("والمركبات المشتركة " + "، ".join(missing_vehicles))
+    missing_parties = [
+        bit for bit, party in zip(party_bits, [row for row in parties if isinstance(row, dict)])
+        if prose_piece(party.get("name") or "") not in notes_blob
+    ] if notes_blob else party_bits
+    if missing_parties:
+        merged_bits.append("والأطراف " + "، ".join(missing_parties))
+    if "الصفحة رقم (٢)" not in notes_blob and "الصفحة رقم ٢" not in notes_blob and "الكروكي" not in notes_blob:
+        merged_bits.append(kroky_pillar)
+    elif not notes_blob:
+        merged_bits.append(kroky_pillar)
+    inspection_body = join_prose(*merged_bits)
+    legal_texts = " ".join(filter_legal_texts_for_cause(opinion.get("legal_texts") or [], case))
     causes_body = join_prose(
         causes or "تُحدد أسباب الحادث وفق المعاينة وأقوال الأطراف.",
         f"وكيفية الوقوع {how_occurred}" if how_occurred and how_occurred != causes else "",

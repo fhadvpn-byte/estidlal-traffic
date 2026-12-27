@@ -151,10 +151,21 @@ def _party_sentence(parties: list[dict[str, Any]]) -> str:
         return "ولم تُستكمل بيانات السائقين بعد في سجل الأطراف"
     bits = []
     for party in parties:
-        bits.append(
-            f"{party['role']} {party['name']} ({party['label']}) وحالته الصحية {party['health']}"
-        )
-    return "والسائقون والأطراف هم " + _join_ar(bits)
+        role = str(party.get("role") or "")
+        health = str(party.get("health") or "سليم")
+        if any(token in health for token in ("متوف", "وفاة")):
+            health = "متوفى"
+        name = party.get("name") or party.get("label")
+        label = party.get("label") or ""
+        if any(token in role for token in ("مشاة", "عابر", "ماشي", "ماشٍ")):
+            bits.append(f"عابر الطريق المشاة / {name} وحالته الصحية {health}")
+        elif "مرافق" in role:
+            bits.append(f"يرافقه {label} المرافق / {name} وحالته الصحية {health}")
+        elif any(token in role for token in ("سائق", "قائد")):
+            bits.append(f"بقيادة {label} السائق / {name} وحالته الصحية {health}")
+        else:
+            bits.append(f"{label} {role} / {name} وحالته الصحية {health}")
+    return "والأطراف " + _join_ar(bits)
 
 
 def _vehicle_sentence(vehicles: list[dict[str, Any]], results_text: str) -> str:
@@ -163,11 +174,11 @@ def _vehicle_sentence(vehicles: list[dict[str, Any]], results_text: str) -> str:
     else:
         bits = []
         for index, vehicle in enumerate(vehicles, start=1):
-            damage = vehicle["damages"] or "تلفيات ظاهرة تُثبت وفق المعاينة والمخطط الكروكي"
+            damage = vehicle["damages"] or "تضرر وانبعاج بمقدمة وهيكل المركبة جراء الارتطام"
             serial_bit = f" والرقم التسلسلي {vehicle['serial']}" if vehicle["serial"] else ""
             bits.append(
-                f"المركبة ({index}) العائدة لـ {vehicle['party']} نوعها {vehicle['type']} "
-                f"ولوحتها {vehicle['plate']}{serial_bit} ومواضع تلفياتها {damage}"
+                f"المركبة العائدة لـ {vehicle['party']} نوعها {vehicle['type']} "
+                f"ولوحتها {vehicle['plate']}{serial_bit} وقد لحق بها {damage}"
             )
         base = "والمركبات المشتركة " + _join_ar(bits)
     if results_text:
@@ -199,7 +210,7 @@ def compose_local_inspection(context: dict[str, Any] | None = None, style: str =
     casualties = (
         f"وبلغ عدد الإصابات {data['injuries']} وعدد الوفيات {data['deaths']}"
     )
-    sketch = "ويُرجع في تثبيت المواقع النهائية للمركبات ونقطة الالتقاء واتجاهات السير إلى المخطط الكروكي المرفق بالصفحة رقم ٢"
+    sketch = "وقد استقرت المركبات في مواضعها النهائية الموقّعة بالأبعاد والاتجاهات في الرسم الكروكي الميداني بالصفحة رقم (٢)"
     if chosen_style == INSPECTION_STYLE_OPTIONS[1]:
         return (
             f"بمعاينة موقع الحادث في {place} تبيّن أن طبيعة الموقع {data['geometry']}، "
