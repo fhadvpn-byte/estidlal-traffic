@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from road_terms import normalize_road_terms
 from traffic_law_db import (
     SPEED_BANDS_8A,
     SPEED_BANDS_8B,
@@ -384,7 +385,7 @@ def build_structured_opinion(payload: dict[str, Any]) -> str:
     lines.append(_taaddi_paragraph(speed_rows, taaddi_selected, road_speed))
     lines.append(f"ويُحال هذا الملف إلى {target} لاستكمال ما يلزم نظاماً.")
     text = "\n".join(line for line in lines if _text(line))
-    return text.replace("إدانة", "تحديد المسؤولية")
+    return normalize_road_terms(text.replace("إدانة", "تحديد المسؤولية"))
 
 
 def _taaddi_paragraph(speed_rows: list[dict[str, Any]], forms: list[str], road_speed: int) -> str:
@@ -434,4 +435,4 @@ def _taaddi_paragraph(speed_rows: list[dict[str, Any]], forms: list[str], road_s
 
 
 def opinion_print_lines(text: str) -> list[str]:
-    return [line.strip() for line in str(text or "").splitlines() if line.strip()]
+    return [normalize_road_terms(line.strip()) for line in str(text or "").splitlines() if line.strip()]

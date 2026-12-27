@@ -8,6 +8,7 @@ from typing import Any
 import streamlit as st
 
 from database import FILE_STATUS_DRAFT, get_settings
+from road_terms import normalize_road_terms
 from investigation_engine import (
     empty_chief_review,
     generate_interrogations,
@@ -392,7 +393,7 @@ def build_case_from_session() -> dict[str, Any]:
             f"تحديد المسؤولية ونسبتها: {p1_name} بنسبة {p1_ratio}٪، "
             f"و{p2_name} بنسبة {p2_ratio}٪."
         )
-    return {
+    return normalize_road_terms({
         "cover": {
             "security_registry": cover.get("security_registry", ""),
             "agency_code": cover.get("agency_code") or settings.get("agency_code") or "",
@@ -513,7 +514,7 @@ def build_case_from_session() -> dict[str, Any]:
         },
         "include_sketch": bool(st.session_state.get("include_sketch", True)) and not bool(st.session_state.get("_omit_sketch_page")),
         "omit_sketch_page": bool(st.session_state.get("_omit_sketch_page")) or st.session_state.get("include_sketch") is False,
-    }
+    })
 
 
 def _staff_fallback() -> dict[str, Any]:

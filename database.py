@@ -14,6 +14,8 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+from road_terms import normalize_road_terms
+
 FILE_STATUS_DRAFT = "مسودة — قيد استدلال ضابط الخفر"
 FILE_STATUS_REFERRED = "محال إلى رئيس الحوادث — بانتظار الرأي والمسؤولية"
 FILE_STATUS_APPROVED = "معتمد ومُقفل — جاهز للرفع"
@@ -140,7 +142,7 @@ def get_settings() -> dict[str, Any]:
             settings[row["key"]] = json.loads(row["value"])
         except json.JSONDecodeError:
             settings[row["key"]] = row["value"]
-    return settings
+    return normalize_road_terms(settings)
 
 
 def _purge_expired_sessions(conn: sqlite3.Connection) -> None:
@@ -344,10 +346,13 @@ def save_case(payload: dict[str, Any], case_id: int | None = None) -> int:
     cover = payload.get("cover") or {}
     accident_number = str(cover.get("accident_number") or "").strip()
     security_number = compose_security_number(cover)
+    payload = persist_sketch_copy(normalize_road_terms(dict(payload)))
+    cover = payload.get("cover") or {}
+    accident_number = str(cover.get("accident_number") or "").strip()
+    security_number = compose_security_number(cover)
     party_names = collect_party_names(payload)
     title = case_title(payload)
     status = case_status(payload)
-    payload = persist_sketch_copy(dict(payload))
     workflow = dict(payload.get("workflow") or {})
     workflow["status"] = status
     payload["workflow"] = workflow
@@ -402,7 +407,7 @@ def get_case(case_id: int) -> dict[str, Any] | None:
         row = conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
     if row is None:
         return None
-    payload = restore_sketch_copy(json.loads(row["payload"]))
+    payload = normalize_road_terms(restore_sketch_copy(json.loads(row["payload"])))
     payload["id"] = int(row["id"])
     payload["_meta_db"] = {
         "created_at": row["created_at"],
@@ -432,7 +437,7 @@ def list_cases(limit: int = 200) -> list[dict[str, Any]]:
             """,
             (limit,),
         ).fetchall()
-    return [dict(row) for row in rows]
+    return [normalize_road_terms(dict(row)) for row in rows]
 
 
 def count_cases_by_status(status: str) -> int:
@@ -459,7 +464,7 @@ def list_cases_by_status(status: str, limit: int = 100) -> list[dict[str, Any]]:
             """,
             (status, limit),
         ).fetchall()
-    return [dict(row) for row in rows]
+    return [normalize_road_terms(dict(row)) for row in rows]
 
 
 def search_cases(query: str, limit: int = 200) -> list[dict[str, Any]]:
@@ -484,7 +489,7 @@ def search_cases(query: str, limit: int = 200) -> list[dict[str, Any]]:
             """,
             (like, like, like, like, like, limit),
         ).fetchall()
-    return [dict(row) for row in rows]
+    return [normalize_road_terms(dict(row)) for row in rows]
 
 
 def empty_assignment_row() -> dict[str, str]:

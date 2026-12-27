@@ -269,6 +269,8 @@ def _seed_assignment_date_widgets(assignments: list) -> None:
 def apply_saved_case(payload: dict) -> None:
     if not payload:
         return
+    from road_terms import normalize_road_terms
+    payload = normalize_road_terms(payload)
     st.session_state.est_case_id = payload.get("id")
     cover = dict(payload.get("cover") or {})
     while len(cover.get("assignments") or []) < 5:

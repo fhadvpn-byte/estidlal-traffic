@@ -24,6 +24,7 @@ from estidlal_branding import (
     prepare_app_branding,
     sidebar_brand_html,
 )
+from road_terms import normalize_road_terms, normalize_road_terms_in_mapping
 
 _ESTIDLAL_BRAND = prepare_app_branding()
 logo_img = _ESTIDLAL_BRAND["page_icon"]
@@ -3710,13 +3711,13 @@ def init_and_restore_page1_state():
                 loaded_draft = {}
         if not isinstance(loaded_draft, dict):
             loaded_draft = {}
-        loaded_draft = _filter_loaded_mapping(loaded_draft)
+        loaded_draft = normalize_road_terms(_filter_loaded_mapping(loaded_draft))
         st.session_state["_p1_loaded_keys"] = set(loaded_draft)
         st.session_state["_p1_vault"] = {**ALL_PAGE1_DEFAULTS, **loaded_draft}
     if st.session_state.get("_p1_pending_load") is not None:
         pending = st.session_state.pop("_p1_pending_load")
         if isinstance(pending, dict):
-            pending = _filter_loaded_mapping(pending)
+            pending = normalize_road_terms(_filter_loaded_mapping(pending))
             st.session_state["_p1_loaded_keys"] = set(pending)
             for key, value in pending.items():
                 if key in SIDEBAR_SESSION_KEYS or not _is_assignable_data_key(key):
@@ -7497,7 +7498,7 @@ def _seed_araq_accident_memory() -> None:
     """يملأ حادث طريق عرق في الذاكرة فقط، دون لمس active_tab ودون rerun ودون كتابة قرص."""
     hijri = "1448/06/20"
     acc_time = "08:00 م"
-    cause = "عدم إعطاء الأفضلية للمركبات القادمة من طريق رئيسة في حالة تقاطعها مع طريق فرعية"
+    cause = "عدم إعطاء الأفضلية للمركبات القادمة من طريق رئيسي في حالة تقاطعها مع طريق فرعي"
     how = ""
     p1_reasons = "\n".join((
         "المادة (50) من نظام المرور.",
@@ -10358,6 +10359,22 @@ if 'parties' not in st.session_state:
     st.session_state.parties = _clone_page1_value(st.session_state.get("p1_parties_records") or _blank_parties())
 if 'vehicles' not in st.session_state:
     st.session_state.vehicles = _clone_page1_value(st.session_state.get("p1_vehicles_records") or _blank_vehicles())
+if st.session_state.pop("_open_estidlal_print_tab", False):
+    st.session_state.active_tab = MAIN_TAB_OPTIONS[5]
+_pending_case = st.session_state.pop("_est_pending_open_case", None)
+if _pending_case:
+    from database import get_case
+    from estidlal_sections import apply_saved_case
+    _pending_payload = get_case(int(_pending_case))
+    if _pending_payload:
+        apply_saved_case(_pending_payload)
+    _pending_tab = str(st.session_state.pop("_est_pending_tab", "") or "").strip()
+    if _pending_tab:
+        st.session_state.active_tab = _pending_tab
+if "active_tab" not in st.session_state:
+    st.session_state.active_tab = MAIN_TAB_OPTIONS[0]
+_normalize_active_tab()
+normalize_road_terms_in_mapping(st.session_state)
 with st.sidebar:
     st.markdown(BRAND_CSS, unsafe_allow_html=True)
     st.markdown(
@@ -10380,21 +10397,6 @@ with st.sidebar:
     render_public_security_sidebar_settings()
     render_estidlal_install_sidebar()
 header_slot = st.container()
-if st.session_state.pop("_open_estidlal_print_tab", False):
-    st.session_state.active_tab = MAIN_TAB_OPTIONS[5]
-_pending_case = st.session_state.pop("_est_pending_open_case", None)
-if _pending_case:
-    from database import get_case
-    from estidlal_sections import apply_saved_case
-    _pending_payload = get_case(int(_pending_case))
-    if _pending_payload:
-        apply_saved_case(_pending_payload)
-    _pending_tab = str(st.session_state.pop("_est_pending_tab", "") or "").strip()
-    if _pending_tab:
-        st.session_state.active_tab = _pending_tab
-if "active_tab" not in st.session_state:
-    st.session_state.active_tab = MAIN_TAB_OPTIONS[0]
-_normalize_active_tab()
 # قيم افتراضية آمنة لحقول A4 قبل أي تبويب (لا تعتمد على متغيرات محلية)
 for _a4_key, _a4_default in (
     ("accident_nature", DEFAULT_REPORT_STATE.get("accident_nature", "")),
@@ -10913,7 +10915,7 @@ def _scrub_regulation_phrasing(text: str) -> str:
 # عبارات فعلية جازمة لبنود المحرك (بلا تخيير بـ«أو»)
 _ARTICLE_NARRATIVE_ACTIONS = {
     "art_8_c": "عدم وجود تأمين سارٍ يغطي المسؤولية المدنية للمركبة وقت الحادث",
-    "art_50_sub_to_main": "عدم إعطاء أفضلية المرور للمركبات القادمة من طريق رئيسة عند تقاطعها مع طريق فرعية",
+    "art_50_sub_to_main": "عدم إعطاء أفضلية المرور للمركبات القادمة من طريق رئيسي عند تقاطعها مع طريق فرعي",
     "art_28": "نقله أحمالاً مخالفة للأوزان والأبعاد مع عدم تغطية الحمولة المنقولة وتثبيتها وفق قواعد السلامة",
     "art_32": "قيادته المركبة قبل الحصول على رخصة القيادة اللازمة نظاماً",
     "art_77": "سماح مالك المركبة والمسؤول عنها لشخص غير حاصل على رخصة القيادة بقيادتها",

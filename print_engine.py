@@ -35,6 +35,7 @@ from investigation_engine import (
     purge_ineligible_statements,
 )
 from public_security_logo import resolve_print_logo_data_uri
+from road_terms import normalize_road_terms
 
 ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 LINES_PER_PAGE = 24
@@ -642,6 +643,10 @@ def _css() -> str:
         justify-content: stretch; text-align: right; text-align-last: right;
     }
     .sheet-line.sheet-line-duty { justify-content: flex-end; text-align: left; text-align-last: left; }
+    .sheet-line.sheet-line-duty-right {
+        direction: rtl; justify-content: flex-start !important; text-align: right !important;
+        text-align-last: right !important; margin-inline-start: 0 !important; margin-inline-end: auto !important;
+    }
     .sheet-sign-grid {
         width: 100%; display: grid; grid-template-columns: 1fr 1fr 1fr;
         direction: rtl; align-items: center;
@@ -764,6 +769,13 @@ def _css() -> str:
         text-align: right;
         direction: rtl;
         line-height: var(--line-h) !important;
+    }
+    .duty-sign.duty-sign-right {
+        direction: rtl;
+        justify-content: flex-start !important;
+        text-align: right !important;
+        margin-inline-start: 0 !important;
+        margin-inline-end: auto !important;
     }
     .duty-sign-line, .sign-line, .officer-left {
         display: block;
@@ -1255,18 +1267,20 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
             f"والتصنيف {report.get('accident_class') or ''}"
         ),
         parties_text,
-        f"ووصف البلاغ الأولي {report.get('cause') or 'وفق بيانات البلاغ المسجلة'}",
+        f"ووصف البلاغ الأولي {normalize_road_terms(report.get('cause') or report.get('narrative') or (case.get('technical_opinion') or {}).get('causes') or 'وفق بيانات البلاغ المسجلة')}",
+        "وحفظاً للواقع تم فتح هذا الملف.",
     )
 
 
-def _duty_officer_sign_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
+def _duty_officer_sign_html(case: dict[str, Any], settings: dict[str, Any], align_right: bool = False) -> str:
     job, rank, name = _file_open_officer(case, settings)
     if not name:
         name = _plain_identity(settings.get("investigator_name"))
     if not rank:
         rank = _plain_identity(settings.get("investigator_rank"))
+    align = " duty-sign-right" if align_right else ""
     return (
-        '<div class="duty-sign" data-sign-close="1">'
+        f'<div class="duty-sign{align}" data-sign-close="1">'
         f'<div class="duty-sign-line">{esc(_duty_job_title(settings, job))}</div>'
         f'<div class="duty-sign-line">{esc(_signer_identity(rank, name))}</div>'
         '<div class="duty-sign-line">التوقيع /</div>'
@@ -1278,8 +1292,7 @@ def _file_open_inner(case: dict[str, Any], settings: dict[str, Any]) -> str:
     return (
         '<div class="lined-title">محضر فتح ملف الاستدلال</div>'
         f'<div class="continuous-prose">{esc(_file_open_prose(case, settings))}</div>'
-        '<div class="closing-line">وحفظاً للواقع تم فتح هذا الملف .</div>'
-        f"{_duty_officer_sign_html(case, settings)}"
+        f"{_duty_officer_sign_html(case, settings, align_right=True)}"
     )
 
 
@@ -2145,7 +2158,8 @@ def _assignment_rank_name(row: dict[str, Any], index: int, settings: dict[str, A
 
 
 def build_faces(case: dict[str, Any], settings: dict[str, Any]) -> list[str]:
-    settings = _with_saved_signers(settings)
+    case = normalize_road_terms(case)
+    settings = normalize_road_terms(_with_saved_signers(settings))
     inner = build_inner_pages(case, settings)
     return [
         face_front_cover(case, settings),
@@ -2715,8 +2729,9 @@ def _document(title: str, body: str, page_css_name: str, print_group: str = "ful
           if (!node) return items;
           if (node.classList.contains("duty-sign") || node.querySelector(".duty-sign")) {{
             var duty = node.classList.contains("duty-sign") ? node : node.querySelector(".duty-sign");
+            var dutyCls = duty.classList.contains("duty-sign-right") ? "sheet-line-sign sheet-line-duty-right" : "sheet-line-sign sheet-line-duty";
             stackLines(duty).forEach(function (text) {{
-              items.push({{kind: "sign", cls: "sheet-line-sign sheet-line-duty", text: text, close: false}});
+              items.push({{kind: "sign", cls: dutyCls, text: text, close: false}});
             }});
           }} else if (node.classList.contains("party-sign") || node.querySelector(".party-sign")) {{
             var party = node.classList.contains("party-sign") ? node : node.querySelector(".party-sign");

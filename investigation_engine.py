@@ -6,6 +6,8 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+from road_terms import normalize_road_terms
+
 INVESTIGATION_SCENARIOS = [
     "تصادم مركبتين — انحراف وتغيير مسار",
     "تصادم مركبتين — تقاطع وأولوية مرور",
@@ -670,7 +672,7 @@ def death_proof_prose(
     if ident:
         identity_bits.append(f"حامل الهوية رقم ({ident})")
     identity = f" ({' — '.join(identity_bits)})" if identity_bits else ""
-    return (
+    return normalize_road_terms(
         f"إنه في يوم {date} الساعة {time}، وبمقر قسم مرور محافظة العارضة، أنا ضابط الخفر {officer}، "
         f"وبناءً على مباشرتنا الميدانية لإجراءات الاستدلال في الحادث المروري رقم ({accident_no}) "
         f"الواقع على ({road})، والذي اشتركت فيه المركبة ({vehicle})؛ "
@@ -682,7 +684,6 @@ def death_proof_prose(
         f"وجرى استكمال إجراءات إشعار ذويه وولي دمه وتوثيق إقرار القناعة بسبب الوفاة وسند استلام الجثمان ضمن أوراق هذا الملف. "
         f"وحفظاً للواقع وإثباتاً لحالة الوفاة وتعذر الاستجواب جرى تحرير هذا المحضر والتوقيع عليه في حينه ،،،"
     )
-
 
 def fleeing_proof_prose(party: dict[str, Any]) -> str:
     name = party_display_name(party) or "مجهول البيانات"
@@ -1214,7 +1215,7 @@ def generate_interrogations(
                     len(blocks),
                 )
             )
-    return blocks
+    return normalize_road_terms(blocks)
 
 
 _DIGIT_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")

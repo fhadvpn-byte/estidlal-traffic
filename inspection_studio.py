@@ -8,6 +8,8 @@ from typing import Any
 import requests
 import streamlit as st
 
+from road_terms import normalize_road_terms
+
 SCENE_GEOMETRY_OPTIONS = (
     "طريق مزدوج مفصول بجزيرة وسطية",
     "طريق مفرد باتجاهين",
@@ -633,6 +635,21 @@ def sync_direction_from_geometry() -> None:
 
 
 def _ensure_studio_defaults() -> None:
+    for key in (
+        "p1_scene_geometry",
+        "narrative_travel_direction",
+        "p1_scene_clues",
+        "p1_inspection_style",
+    ):
+        if key not in st.session_state:
+            continue
+        current = st.session_state.get(key)
+        normalized = normalize_road_terms(current)
+        if normalized != current:
+            try:
+                st.session_state[key] = normalized
+            except Exception:
+                pass
     if st.session_state.get("p1_scene_geometry") not in SCENE_GEOMETRY_OPTIONS:
         st.session_state["p1_scene_geometry"] = SCENE_GEOMETRY_OPTIONS[0]
     if st.session_state.get("p1_road_surface") not in ROAD_SURFACE_OPTIONS:
