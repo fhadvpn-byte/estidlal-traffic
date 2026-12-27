@@ -445,6 +445,47 @@ html body [data-testid="stMain"] .st-key-generate_unified_inspection button * {
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
 }
+/* نص الشريط الكحلي يبقى فاتحاً فوق الخلفية الداكنة رغم قاعدة النص الأسود */
+html body [data-testid="stMarkdownContainer"] .estidlal-hero,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-text,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-title,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-sub,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-brand,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-text,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-title,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-sub,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-ver,
+html body .estidlal-hero-title,
+html body .estidlal-hero-sub,
+html body .estidlal-side-title,
+html body .estidlal-side-sub,
+html body .estidlal-side-ver {
+    color: #F8FAFC !important;
+    -webkit-text-fill-color: #F8FAFC !important;
+}
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-sub,
+html body .estidlal-hero-sub {
+    color: #CBD5E1 !important;
+    -webkit-text-fill-color: #CBD5E1 !important;
+}
+html body [data-testid="stMarkdownContainer"] .estidlal-side-sub,
+html body [data-testid="stMarkdownContainer"] .estidlal-side-ver,
+html body .estidlal-side-sub,
+html body .estidlal-side-ver {
+    color: #E2E8F0 !important;
+    -webkit-text-fill-color: #E2E8F0 !important;
+}
+html body [data-testid="stMarkdownContainer"] .estidlal-hero,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-text,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-title,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-sub,
+html body .estidlal-hero,
+html body .estidlal-hero-text,
+html body .estidlal-hero-title,
+html body .estidlal-hero-sub {
+    direction: rtl !important;
+    text-align: right !important;
+}
 </style>
 """
 st.markdown(_ESTIDLAL_BLACK_TEXT_CSS, unsafe_allow_html=True)
@@ -9400,71 +9441,114 @@ def _render_department_login_gate() -> None:
     traffic_logo = _APP_DIR / "traffic_logo.png"
     st.markdown(
         """
-        <style>
+        <style id="estidlal-login-gate">
+        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap');
         /* بوابة الدخول فقط: إخفاء القائمة أثناء شاشة PIN */
         [data-testid="stSidebar"] { display: none !important; }
-        .estidlal-login-wrap {
-            max-width: 460px; margin: 4vh auto 0 auto; text-align: center;
-            padding: 28px 24px 32px; border-radius: 18px;
-            background: #FFFFFF;
-            border: 1px solid #64748B;
-            box-shadow: 0 12px 28px rgba(15, 37, 55, 0.12);
-            color: #000000;
+        html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"],
+        [data-testid="stMain"] .block-container {
+            direction: rtl !important;
+            text-align: right !important;
+            font-family: 'Tajawal', 'Segoe UI', sans-serif !important;
         }
-        .estidlal-login-wrap h1 {
-            font-size: 1.45rem; margin: 12px 0 6px; color: #000000; font-weight: 800;
+        [data-testid="stMain"] .block-container {
+            max-width: 520px !important;
+            width: 100% !important;
+            margin-left: auto !important;
+            margin-right: auto !important;
+            padding-top: 1.15rem !important;
+            padding-left: 0.9rem !important;
+            padding-right: 0.9rem !important;
+            padding-bottom: 2rem !important;
         }
-        .estidlal-login-wrap p { color: #000000; margin: 0 0 8px; font-size: 0.95rem; }
+        .estidlal-login-lead {
+            color: #000000 !important;
+            -webkit-text-fill-color: #000000 !important;
+            margin: 12px 0 10px !important;
+            font-size: 0.98rem !important;
+            font-weight: 700 !important;
+            line-height: 1.55 !important;
+            text-align: right !important;
+        }
+        [data-testid="stForm"] {
+            background: #FFFFFF !important;
+            border: 1px solid #64748B !important;
+            border-radius: 16px !important;
+            padding: 14px 14px 16px !important;
+        }
+        [data-testid="stTextInput"] input {
+            direction: rtl !important;
+            text-align: right !important;
+        }
+        [data-testid="stWidgetLabel"],
+        [data-testid="stWidgetLabel"] p,
+        [data-testid="stAlert"],
+        [data-testid="stAlert"] *,
+        [data-testid="stNotification"],
+        [data-testid="stNotification"] * {
+            direction: rtl !important;
+            text-align: right !important;
+        }
+        [data-testid="stHeaderActionElements"],
+        h1 a, h2 a, [data-testid="stHeading"] a {
+            display: none !important;
+        }
+        @media screen and (max-width: 768px) {
+            [data-testid="stMain"] .block-container {
+                padding-top: 0.7rem !important;
+                padding-left: 0.7rem !important;
+                padding-right: 0.7rem !important;
+            }
+            .estidlal-login-lead { font-size: 0.92rem !important; }
+        }
         </style>
         """,
         unsafe_allow_html=True,
     )
-    left, center, right = st.columns([1, 1.35, 1])
-    with center:
-        st.markdown('<div class="estidlal-login-wrap">', unsafe_allow_html=True)
-        st.markdown(BRAND_CSS, unsafe_allow_html=True)
-        if _ESTIDLAL_BRAND.get("data_uri"):
-            st.markdown(hero_html(str(_ESTIDLAL_BRAND.get("data_uri") or "")), unsafe_allow_html=True)
-        elif traffic_logo.is_file():
-            try:
-                st.image(str(traffic_logo), width=120)
-            except OSError:
-                pass
-        st.markdown("<h1>استدلال — منظومة محاضر الاستدلال المروري</h1>", unsafe_allow_html=True)
-        st.markdown("<p>بوابة الدخول الرسمية — أدخل رمز القسم المعتمد</p>", unsafe_allow_html=True)
-        with st.form("dept_pin_login_form", clear_on_submit=False):
-            pin_value = st.text_input(
-                "رمز الدخول الخاص بالقسم (PIN)",
-                type="password",
-            )
-            submitted = st.form_submit_button("دخول", use_container_width=True)
-        if submitted:
-            _pin_digits_map = str.maketrans(
-                "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹",
-                "01234567890123456789",
-            )
-            entered = str(pin_value or "").strip().translate(_pin_digits_map)
-            entered = entered.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
-            matched = None
-            for dept_id, cfg in DEPARTMENTS_CONFIG.items():
-                expected_pin = str(cfg.get("pin") or "")
-                if len(entered) == len(expected_pin) and hmac.compare_digest(expected_pin, entered):
-                    matched = dept_id
-                    break
-            if matched:
-                cid = ensure_browser_cid()
-                from database import create_active_session
-                sid = create_active_session(matched, cid)
-                st.session_state["active_dept_id"] = matched
-                st.session_state["browser_cid"] = cid
-                st.session_state["_auth_verified_ok"] = True
-                st.session_state["_session_sid"] = sid
-                _set_short_session_query(sid)
-                configure_department_workspace(matched, cid)
-                st.rerun()
-            else:
-                st.error("رمز الدخول غير صحيح. تحقق من PIN الخاص بقسمك.")
-        st.markdown("</div>", unsafe_allow_html=True)
+    st.markdown(BRAND_CSS, unsafe_allow_html=True)
+    if _ESTIDLAL_BRAND.get("data_uri"):
+        st.markdown(hero_html(str(_ESTIDLAL_BRAND.get("data_uri") or "")), unsafe_allow_html=True)
+    elif traffic_logo.is_file():
+        try:
+            st.image(str(traffic_logo), width=120)
+        except OSError:
+            pass
+    st.markdown(
+        '<p class="estidlal-login-lead">بوابة الدخول الرسمية — أدخل رمز القسم المعتمد</p>',
+        unsafe_allow_html=True,
+    )
+    with st.form("dept_pin_login_form", clear_on_submit=False):
+        pin_value = st.text_input(
+            "رمز الدخول الخاص بالقسم (PIN)",
+            type="password",
+        )
+        submitted = st.form_submit_button("دخول", use_container_width=True)
+    if submitted:
+        _pin_digits_map = str.maketrans(
+            "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹",
+            "01234567890123456789",
+        )
+        entered = str(pin_value or "").strip().translate(_pin_digits_map)
+        entered = entered.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+        matched = None
+        for dept_id, cfg in DEPARTMENTS_CONFIG.items():
+            expected_pin = str(cfg.get("pin") or "")
+            if len(entered) == len(expected_pin) and hmac.compare_digest(expected_pin, entered):
+                matched = dept_id
+                break
+        if matched:
+            cid = ensure_browser_cid()
+            from database import create_active_session
+            sid = create_active_session(matched, cid)
+            st.session_state["active_dept_id"] = matched
+            st.session_state["browser_cid"] = cid
+            st.session_state["_auth_verified_ok"] = True
+            st.session_state["_session_sid"] = sid
+            _set_short_session_query(sid)
+            configure_department_workspace(matched, cid)
+            st.rerun()
+        else:
+            st.error("رمز الدخول غير صحيح. تحقق من PIN الخاص بقسمك.")
 
 
 def logout_department_session() -> None:
@@ -9580,6 +9664,37 @@ if not _active_login_dept:
         unsafe_allow_html=True,
     )
     st.markdown(_ESTIDLAL_BLACK_TEXT_CSS, unsafe_allow_html=True)
+    st.markdown(
+        """
+<style id="estidlal-login-contrast-final">
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-title,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-sub,
+html body .estidlal-hero-title,
+html body .estidlal-hero-sub {
+    color: #F8FAFC !important;
+    -webkit-text-fill-color: #F8FAFC !important;
+}
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-sub,
+html body .estidlal-hero-sub {
+    color: #CBD5E1 !important;
+    -webkit-text-fill-color: #CBD5E1 !important;
+}
+html body [data-testid="stMarkdownContainer"] .estidlal-hero,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-text,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-title,
+html body [data-testid="stMarkdownContainer"] .estidlal-hero-sub {
+    direction: rtl !important;
+    text-align: right !important;
+}
+html body [data-testid="stMarkdownContainer"] .estidlal-login-lead,
+html body .estidlal-login-lead {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+}
+</style>
+        """,
+        unsafe_allow_html=True,
+    )
     notify_estidlal_ready()
     st.stop()
 configure_department_workspace(_active_login_dept, ensure_browser_cid())
