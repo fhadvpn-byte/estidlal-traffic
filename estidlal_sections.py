@@ -931,8 +931,8 @@ def render_estidlal_investigation_section() -> None:
             generated,
             st.session_state.get("est_declarations") or {},
         )
-        if not declarations.get("convictions"):
-            declarations["convictions"] = seed_convictions(parties_now)
+        declarations["convictions"] = []
+        declarations["conviction_enabled"] = False
         st.session_state.est_interrogations = generated
         st.session_state.est_declarations = declarations
         st.session_state.est_qa_rev = int(st.session_state.get("est_qa_rev") or 0) + 1
@@ -1132,45 +1132,8 @@ def render_estidlal_investigation_section() -> None:
         _smart_context(),
         death_records,
     )
-    convictions = list(declarations.get("convictions") or [])
-    for index, row in enumerate(convictions):
-        with st.container(border=True):
-            st.markdown(f"**{PROCEDURE_RECEIPT_TITLE}**")
-            st.caption(
-                f"{row.get('role') or 'طرف'} / {row.get('party_name') or ''} — "
-                f"الهوية {row.get('party_id') or 'غير مدخلة'} — "
-                f"المركبة {row.get('vehicle_type') or 'غير محددة'} — "
-                f"اللوحة {row.get('plate') or 'غير مدخلة'}"
-            )
-            if row.get("liability_approved") and row.get("liability_percent") is not None:
-                st.caption(f"نسبة المسؤولية المعتمدة: {row.get('liability_percent')}٪")
-            row["status"] = st.selectbox(
-                "موقف القناعة من الإجراء المروري",
-                CONVICTION_OPTIONS,
-                index=CONVICTION_OPTIONS.index(row.get("status")) if row.get("status") in CONVICTION_OPTIONS else 0,
-                key=f"est_smart_conv_status_{index}",
-            )
-            if row["status"] == CONVICTION_OPTIONS[1]:
-                row["reason"] = st.text_area(
-                    "أسباب الاعتراض بالتفصيل",
-                    value=row.get("reason") or "",
-                    key=f"est_smart_conv_reason_{index}",
-                )
-            row["received_items"] = st.multiselect(
-                "ما استلمه الطرف بموجب السند",
-                PROCEDURE_RECEIPT_ITEMS,
-                default=[item for item in (row.get("received_items") or []) if item in PROCEDURE_RECEIPT_ITEMS],
-                key=f"est_smart_conv_items_{index}",
-            )
-            _render_live_text(
-                row,
-                f"est_smart_conv_text_{index}",
-                f"est_smart_conv_manual_{index}",
-                build_procedure_receipt_text,
-            )
-            row["capture"] = _render_receipt_auth(row.get("capture") or {}, f"est_smart_conv_auth_{index}")
-    declarations["convictions"] = convictions
-    declarations["conviction_enabled"] = True
+    declarations["convictions"] = []
+    declarations["conviction_enabled"] = False
 
     st.markdown("**إقرار تنازل مصاب**")
     waivers = list(declarations.get("injured_waivers") or [])
@@ -1268,11 +1231,6 @@ def render_estidlal_investigation_section() -> None:
                 f"الجنسية: {body.get('nationality') or 'غير مدخلة'} — الحادث: {body.get('accident_number') or ''} — "
                 f"التاريخ: {body.get('accident_date') or ''} — الطريق: {body.get('road_name') or ''}"
             )
-            officer = " / ".join(
-                part for part in (str(body.get("officer_rank") or ""), str(body.get("officer_name") or "")) if part
-            )
-            if officer:
-                st.caption(f"ضابط الخفر: {officer}")
             body["hospital_morgue"] = st.text_input(
                 "ثلاجة الموتى بالمستشفى",
                 value=body.get("hospital_morgue") or "مستشفى العارضة العام",
@@ -1406,28 +1364,45 @@ def render_estidlal_investigation_section() -> None:
                         f"est_smart_body_permit_date_{party_index}",
                         body.get("burial_permit_date") or "",
                     )
-            show_identifier = st.checkbox(
-                "إضافة اسم وهوية المعرّف / الشاهد",
-                value=bool(body.get("identifier_name") or body.get("identifier_id")),
-                key=f"est_smart_body_ident_on_{party_index}",
-            )
-            if show_identifier:
-                i1, i2 = st.columns(2)
-                with i1:
-                    body["identifier_name"] = st.text_input(
-                        "اسم المعرّف / الشاهد",
-                        value=body.get("identifier_name") or "",
-                        key=f"est_smart_body_ident_name_{party_index}",
-                    )
-                with i2:
-                    body["identifier_id"] = st.text_input(
-                        "هوية المعرّف / الشاهد",
-                        value=body.get("identifier_id") or "",
-                        key=f"est_smart_body_ident_id_{party_index}",
-                    )
-            else:
-                body["identifier_name"] = ""
-                body["identifier_id"] = ""
+            st.markdown("**الشاهدان المواطنان**")
+            w1, w2, w3 = st.columns(3)
+            with w1:
+                body["witness_1_name"] = st.text_input(
+                    "اسم الشاهد الأول",
+                    value=body.get("witness_1_name") or "",
+                    key=f"est_smart_body_w1_name_{party_index}",
+                )
+            with w2:
+                body["witness_1_id"] = st.text_input(
+                    "رقم هوية الشاهد الأول",
+                    value=body.get("witness_1_id") or "",
+                    key=f"est_smart_body_w1_id_{party_index}",
+                )
+            with w3:
+                body["witness_1_phone"] = st.text_input(
+                    "جوال الشاهد الأول",
+                    value=body.get("witness_1_phone") or "",
+                    key=f"est_smart_body_w1_phone_{party_index}",
+                )
+            w4, w5, w6 = st.columns(3)
+            with w4:
+                body["witness_2_name"] = st.text_input(
+                    "اسم الشاهد الثاني",
+                    value=body.get("witness_2_name") or "",
+                    key=f"est_smart_body_w2_name_{party_index}",
+                )
+            with w5:
+                body["witness_2_id"] = st.text_input(
+                    "رقم هوية الشاهد الثاني",
+                    value=body.get("witness_2_id") or "",
+                    key=f"est_smart_body_w2_id_{party_index}",
+                )
+            with w6:
+                body["witness_2_phone"] = st.text_input(
+                    "جوال الشاهد الثاني",
+                    value=body.get("witness_2_phone") or "",
+                    key=f"est_smart_body_w2_phone_{party_index}",
+                )
             _render_live_text(
                 body,
                 f"est_smart_body_text_{party_index}",

@@ -262,6 +262,12 @@ def empty_body_receipt() -> dict[str, Any]:
         "document_place": BODY_PLACE_OPTIONS[0],
         "identifier_name": "",
         "identifier_id": "",
+        "witness_1_name": "",
+        "witness_1_id": "",
+        "witness_1_phone": "",
+        "witness_2_name": "",
+        "witness_2_id": "",
+        "witness_2_phone": "",
         "text_manual": False,
         "receipt_text": "",
         "capture": empty_capture(),
@@ -288,7 +294,7 @@ def empty_conviction_row(party_name: str = "", party_id: str = "", role: str = "
 
 def empty_declarations() -> dict[str, Any]:
     return {
-        "conviction_enabled": True,
+        "conviction_enabled": False,
         "convictions": [],
         "injured_waivers": [],
         "heirs_waiver": empty_heirs_waiver(),
@@ -1173,20 +1179,17 @@ def build_body_receipt_text(record: dict[str, Any] | None) -> str:
             f"وتاريخه {_blank(row.get('delivery_letter_date'))}، "
             f"وتصريح الدفن رقم {_blank(row.get('burial_permit_no'))} "
             f"وتاريخه {_blank(row.get('burial_permit_date'))}، "
-            f"من ثلاجة الموتى لدى {hospital} لاستكمال إجراءات الدفن."
+            f"من ثلاجة الموتى لدى {hospital} لاستكمال إجراءات الغسل والصلاة والدفن وفق الأنظمة المتبعة."
         )
-    identifier = str(row.get("identifier_name") or "").strip()
-    if identifier:
-        parts.append(
-            f"وقد حضر التعريف المعرّف / الشاهد {identifier} "
-            f"حامل الهوية رقم {_blank(row.get('identifier_id'))}."
-        )
-    officer_rank = str(row.get("officer_rank") or "").strip()
-    officer_name = str(row.get("officer_name") or "").strip()
-    if officer_rank or officer_name:
-        officer = " / ".join(part for part in (officer_rank, officer_name) if part)
-        parts.append(f"وقد جرى توثيق هذا الإقرار والسند أمام ضابط الخفر {officer}.")
-    parts.append("وعليه جرى التوقيع بعد تلاوة هذا الإقرار والسند.")
+    parts.append(
+        "الشاهد الأول / "
+        f"{_blank(row.get('witness_1_name'))} حامل الهوية رقم {_blank(row.get('witness_1_id'))} "
+        f"وجوال رقم {_blank(row.get('witness_1_phone'))}، "
+        "والشاهد الثاني / "
+        f"{_blank(row.get('witness_2_name'))} حامل الهوية رقم {_blank(row.get('witness_2_id'))} "
+        f"وجوال رقم {_blank(row.get('witness_2_phone'))}."
+    )
+    parts.append("وعلى ذلك جرى الإقرار والاستلام والتوقيع بحضور الشهود أدناه.")
     return " ".join(parts)
 
 
@@ -1296,51 +1299,8 @@ def sync_smart_declarations(
     data["body_receipts"] = receipts
     data["body_receipt"] = receipts[0] if receipts else empty_body_receipt()
 
-    existing_convictions = [dict(item) for item in (data.get("convictions") or []) if isinstance(item, dict)]
-    convictions: list[dict[str, Any]] = []
-    liability_rows = [item for item in (info.get("liability") or []) if isinstance(item, dict)]
-    approved = bool(info.get("liability_approved"))
-    for index, party in enumerate(rows):
-        if not is_party_eligible_for_interrogation(party):
-            continue
-        name = party_display_name(party)
-        ident = party_display_id(party)
-        previous = next(
-            (
-                item
-                for item in existing_convictions
-                if _same_person(str(item.get("party_name") or ""), str(item.get("party_id") or ""), party)
-            ),
-            {},
-        )
-        row = empty_conviction_row(name, ident, party_display_role(party))
-        row.update(previous)
-        row["party_name"] = name or row.get("party_name") or ""
-        row["party_id"] = ident or row.get("party_id") or ""
-        row["role"] = party_display_role(party) or row.get("role") or ""
-        vehicle = _vehicle_for_party(vehicles, index)
-        row["vehicle_type"] = str(
-            vehicle.get("vehicle_type") or vehicle.get("نوع المركبة") or row.get("vehicle_type") or ""
-        )
-        row["plate"] = str(vehicle.get("plate") or vehicle.get("رقم اللوحة") or row.get("plate") or "")
-        matched_liability = next(
-            (item for item in liability_rows if str(item.get("party_name") or "") == name),
-            liability_rows[index] if index < len(liability_rows) else {},
-        )
-        if "liability_approved" in info:
-            row["liability_approved"] = approved
-            row["liability_percent"] = matched_liability.get("percent") if approved else None
-        status = LEGACY_CONVICTION_MAP.get(str(row.get("status") or ""), str(row.get("status") or ""))
-        row["status"] = status if status in CONVICTION_OPTIONS else CONVICTION_OPTIONS[0]
-        row["received_items"] = [
-            item for item in (row.get("received_items") or []) if item in PROCEDURE_RECEIPT_ITEMS
-        ]
-        row["capture"] = normalize_capture(row.get("capture"))
-        if not row.get("text_manual") or not str(row.get("receipt_text") or "").strip():
-            row["receipt_text"] = build_procedure_receipt_text(row)
-        convictions.append(row)
-    data["convictions"] = convictions
-    data["conviction_enabled"] = True
+    data["convictions"] = []
+    data["conviction_enabled"] = False
     return data
 
 
@@ -1351,23 +1311,6 @@ def seed_convictions(parties: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[str, Any]]:
     data = declarations or empty_declarations()
     blocks: list[dict[str, Any]] = []
-    if data.get("conviction_enabled", True):
-        for row in data.get("convictions") or []:
-            name = str(row.get("party_name") or "المقر")
-            text = str(row.get("receipt_text") or "").strip() or build_procedure_receipt_text(row)
-            capture = normalize_capture(row.get("capture"))
-            blocks.append(
-                {
-                    "kind": "conviction",
-                    "title": PROCEDURE_RECEIPT_TITLE,
-                    "party_name": name,
-                    "party_id": str(row.get("party_id") or ""),
-                    "lines": [text],
-                    "body_text": text,
-                    "signer_label": "المُقر والمستلم",
-                    "capture": capture,
-                }
-            )
     for index, row in enumerate(data.get("injured_waivers") or [], start=1):
         if not row or row.get("enabled") is False:
             continue
@@ -1437,7 +1380,11 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
     for body in receipts:
         if body.get("enabled") is False:
             continue
-        text = str(body.get("receipt_text") or "").strip() or build_body_receipt_text(body)
+        text = build_body_receipt_text(body)
+        if body.get("text_manual") and str(body.get("receipt_text") or "").strip():
+            manual = str(body.get("receipt_text") or "").strip()
+            if ".............." not in manual:
+                text = manual
         capture = normalize_capture(body.get("capture"))
         blocks.append(
             {
@@ -1448,6 +1395,10 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
                 "lines": [text],
                 "body_text": text,
                 "signer_label": "المُقر والمستلم",
+                "witness_1_name": str(body.get("witness_1_name") or ""),
+                "witness_1_id": str(body.get("witness_1_id") or ""),
+                "witness_2_name": str(body.get("witness_2_name") or ""),
+                "witness_2_id": str(body.get("witness_2_id") or ""),
                 "capture": capture,
             }
         )
@@ -1457,11 +1408,8 @@ def declaration_print_blocks(declarations: dict[str, Any] | None) -> list[dict[s
 def normalize_declarations(raw: dict[str, Any] | None, parties: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     data = empty_declarations()
     incoming = dict(raw or {})
-    data["conviction_enabled"] = bool(incoming.get("conviction_enabled", True))
-    convictions = list(incoming.get("convictions") or [])
-    if not convictions and parties:
-        convictions = seed_convictions(parties)
-    data["convictions"] = [_with_capture(item) for item in convictions]
+    data["conviction_enabled"] = False
+    data["convictions"] = []
     data["injured_waivers"] = [_with_capture(item) for item in (incoming.get("injured_waivers") or [])]
     heirs = empty_heirs_waiver()
     heirs.update(dict(incoming.get("heirs_waiver") or {}))
