@@ -544,12 +544,10 @@ def settings_for_print() -> dict[str, Any]:
     settings["admin_line"] = cover.get("admin_line") or settings.get("admin_line") or (
         "للمرور / مرور منطقة جازان / قسم مرور العارضة"
     )
-    if cover.get("logo_data_uri"):
-        settings["logo_data_uri"] = cover.get("logo_data_uri")
-    if "logo_grayscale" in cover:
-        settings["logo_grayscale"] = bool(cover.get("logo_grayscale"))
-    elif "logo_grayscale" not in settings:
-        settings["logo_grayscale"] = True
+    from public_security_logo import default_emblem_data_uri
+
+    settings["logo_data_uri"] = default_emblem_data_uri()
+    settings["logo_grayscale"] = True
     settings["investigator_name"] = str(
         st.session_state.get("officer_1_name")
         or settings.get("investigator_name")

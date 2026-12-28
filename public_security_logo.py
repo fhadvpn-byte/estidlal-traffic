@@ -214,11 +214,5 @@ def custom_emblem_data_uri() -> str:
 
 
 def resolve_print_logo_data_uri(settings: dict | None = None) -> str:
-    settings = settings or {}
-    uploaded = str(settings.get("logo_data_uri") or "").strip()
-    if uploaded.startswith("data:image"):
-        return uploaded
-    custom = custom_emblem_data_uri()
-    if custom:
-        return custom
+    """شعار الغلاف ثابت من ملف المشروع، ولا يُستبدل برفع يدوي أو بقيمة فارغة."""
     return default_emblem_data_uri()

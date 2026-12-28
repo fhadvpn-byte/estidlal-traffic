@@ -89,7 +89,7 @@ from investigation_engine import (
 )
 from print_engine import build_preview_html, to_arabic_digits
 from signature_component import signature_pad
-from public_security_logo import custom_emblem_data_uri, save_uploaded_emblem
+from public_security_logo import default_emblem_data_uri
 
 ACTION_OPTIONS = [
     "إحالة لتقدير الخسائر",
@@ -117,23 +117,8 @@ def _file_to_data_uri(uploaded) -> str:
     return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
 
 
-def _persist_uploaded_public_security_logo(uploaded) -> str:
-    if uploaded is None:
-        return ""
-    raw = uploaded.getvalue()
-    data_uri = save_uploaded_emblem(raw, uploaded.name or "public_security_custom.png", uploaded.type or "")
-    settings = get_settings()
-    settings["logo_data_uri"] = data_uri
-    save_settings(settings)
-    return data_uri
-
-
-def _current_custom_logo_uri(settings: dict | None = None) -> str:
-    settings = settings or get_settings()
-    stored = str(settings.get("logo_data_uri") or "").strip()
-    if stored.startswith("data:image"):
-        return stored
-    return custom_emblem_data_uri()
+def _official_logo_uri() -> str:
+    return default_emblem_data_uri()
 
 
 def _ensure_est_state() -> None:
@@ -154,8 +139,8 @@ def _ensure_est_state() -> None:
             "accident_number": "",
             "criminal_case_number": "",
             "assignments": [empty_assignment_row() for _ in range(5)],
-            "logo_data_uri": _current_custom_logo_uri(settings),
-            "logo_grayscale": bool(settings.get("logo_grayscale", True)),
+            "logo_data_uri": _official_logo_uri(),
+            "logo_grayscale": True,
         },
     )
     st.session_state.setdefault("est_interrogations", [])
@@ -205,7 +190,6 @@ def _ensure_est_state() -> None:
 
 def render_public_security_sidebar_settings() -> None:
     _ensure_est_state()
-    cover = dict(st.session_state.est_cover)
     pin_settings = get_settings()
     pin_value = st.text_input(
         "رمز اعتماد رئيس الحوادث (اختياري)",
@@ -218,16 +202,6 @@ def render_public_security_sidebar_settings() -> None:
         pin_settings["chief_approval_pin"] = pin_value
         save_settings(pin_settings)
     render_referred_cases_filter("sidebar")
-    st.markdown("**شعار الأمن العام للغلاف المطبوع**")
-    logo = st.file_uploader(
-        "رفع شعار الأمن العام",
-        type=["png", "jpg", "jpeg", "webp", "svg"],
-        key="est_sidebar_logo_uploader",
-    )
-    if logo is not None:
-        cover["logo_data_uri"] = _persist_uploaded_public_security_logo(logo)
-        st.session_state.est_cover = cover
-        st.caption("حُفظ الشعار في مجلد assets ويظهر مباشرة على الغلاف.")
 
 
 def _today_label() -> str:
@@ -667,23 +641,8 @@ def _render_estidlal_cover_fields(cover: dict) -> None:
         value=cover.get("admin_line") or "للمرور / مرور منطقة جازان / قسم مرور العارضة",
         key="est_admin_line",
     )
-    logo = st.file_uploader(
-        "رفع شعار الأمن العام",
-        type=["png", "jpg", "jpeg", "webp", "svg"],
-        key="est_logo_uploader",
-    )
-    if logo is not None:
-        cover["logo_data_uri"] = _persist_uploaded_public_security_logo(logo)
-    cover["logo_grayscale"] = st.checkbox(
-        "طباعة شعار الأمن العام بالتدرج الرمادي الرسمي (مطابق للمطابع)",
-        value=bool(cover.get("logo_grayscale", True)),
-        key="est_logo_grayscale",
-    )
-    stored_gray = bool(get_settings().get("logo_grayscale", True))
-    if bool(cover["logo_grayscale"]) != stored_gray:
-        settings = get_settings()
-        settings["logo_grayscale"] = bool(cover["logo_grayscale"])
-        save_settings(settings)
+    cover["logo_data_uri"] = _official_logo_uri()
+    cover["logo_grayscale"] = True
 
     st.markdown("**رقم الحالة الأمنية**")
     s1, s2, s3, s4, s5 = st.columns(5)
@@ -799,9 +758,8 @@ def _render_estidlal_cover_fields(cover: dict) -> None:
         settings["region_police_3"] = cover.get("region_police_3", "")
         settings["admin_line"] = cover.get("admin_line", "")
         settings["agency_code"] = cover.get("agency_code", "")
-        if cover.get("logo_data_uri"):
-            settings["logo_data_uri"] = cover.get("logo_data_uri")
-        settings["logo_grayscale"] = bool(cover.get("logo_grayscale", True))
+        settings["logo_data_uri"] = _official_logo_uri()
+        settings["logo_grayscale"] = True
         save_settings(settings)
         st.success("تم حفظ إعدادات الغلاف.")
 

@@ -943,9 +943,7 @@ def _logo_html(settings: dict[str, Any]) -> str:
     data_uri = resolve_print_logo_data_uri(settings)
     if not data_uri.startswith("data:image"):
         return ""
-    grayscale = settings.get("logo_grayscale", True)
-    if isinstance(grayscale, str):
-        grayscale = grayscale.strip().lower() not in {"0", "false", "no", ""}
+    grayscale = True
     css_class = "ps-emblem grayscale" if grayscale else "ps-emblem"
     return f'<img class="{css_class}" src="{esc(data_uri)}" alt="شعار الأمن العام">'
 
