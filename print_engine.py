@@ -4,17 +4,34 @@
 from __future__ import annotations
 
 import html
+import importlib
 import json
 import re
 from pathlib import Path
 from typing import Any
 
-from opinion_engine import (
-    companion_opinion_paragraphs,
-    liability_case_kind,
-    opinion_print_lines,
-    real_vehicle_rows,
+_OPINION_PRINT_EXPORTS = (
+    "companion_opinion_paragraphs",
+    "liability_case_kind",
+    "opinion_print_lines",
+    "real_vehicle_rows",
 )
+
+
+def _load_opinion_engine():
+    import opinion_engine as module
+
+    missing = [name for name in _OPINION_PRINT_EXPORTS if not hasattr(module, name)]
+    if missing:
+        module = importlib.reload(module)
+    return module
+
+
+_opinion_engine = _load_opinion_engine()
+companion_opinion_paragraphs = _opinion_engine.companion_opinion_paragraphs
+liability_case_kind = _opinion_engine.liability_case_kind
+opinion_print_lines = _opinion_engine.opinion_print_lines
+real_vehicle_rows = _opinion_engine.real_vehicle_rows
 from investigation_engine import (
     FILE_STATUS_APPROVED,
     INJURED_UNABLE,
