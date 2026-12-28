@@ -1399,8 +1399,18 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
         response_minutes = 10
     vehicles_arrival = prose_piece(report.get("vehicles_arrival") or "") or "مستقرة في موضعها النهائي داخل نهر الطريق"
     from investigation_engine import sync_death_count, sync_injury_count
-    injuries_n = sync_injury_count(parties, report.get("injuries_count") or 0)
-    deaths_n = sync_death_count(parties, report.get("deaths_count") or 0)
+
+    def _report_count(key: str, fallback) -> int:
+        raw = report.get(key)
+        if raw in (None, ""):
+            return int(fallback or 0)
+        try:
+            return max(0, int(raw))
+        except (TypeError, ValueError):
+            return int(fallback or 0)
+
+    injuries_n = _report_count("injuries_count", sync_injury_count(parties, report.get("injuries_count") or 0))
+    deaths_n = _report_count("deaths_count", sync_death_count(parties, report.get("deaths_count") or 0))
     casualty_arrival = prose_piece(report.get("casualty_arrival") or "")
     no_injury_default = "لا توجد إصابات بشرية والأطراف متواجدون بالموقع بحالة سليمة"
     if (not casualty_arrival) or (casualty_arrival == no_injury_default and (deaths_n or injuries_n)):

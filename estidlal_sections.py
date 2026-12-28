@@ -844,12 +844,11 @@ def _render_live_text(record: dict, text_key: str, manual_key: str, builder) -> 
 def render_estidlal_investigation_section() -> None:
     _ensure_est_state()
     _purge_deceased_statement_state()
-    synced_deaths = sync_death_count(
-        _investigation_party_rows(),
-        st.session_state.get("p1_acc_deaths") or 0,
-    )
-    if int(st.session_state.get("p1_acc_deaths") or 0) != synced_deaths:
-        st.session_state.p1_acc_deaths = synced_deaths
+    try:
+        from dossier_sync import sync_casualty_counts_if_health_changed
+        sync_casualty_counts_if_health_changed()
+    except Exception:
+        pass
     workflow = dict(st.session_state.get("est_workflow") or {})
     st.subheader("حالة الملف")
     st.caption(str(workflow.get("status") or FILE_STATUS_DRAFT))
