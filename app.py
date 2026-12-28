@@ -7,7 +7,9 @@ import io
 import base64
 import hashlib
 import hmac
+import importlib
 import os
+import sys
 import json
 import re
 import math
@@ -25,22 +27,71 @@ from estidlal_branding import (
     sidebar_brand_html,
 )
 from road_terms import normalize_road_terms, normalize_road_terms_in_mapping
-from dossier_sync import (
-    PARTY_TEXT_FIELDS,
-    VEHICLE_TEXT_FIELDS,
-    as_text,
-    coerce_party_row,
-    coerce_vehicle_row,
-    commit_and_save_dossier,
-    flush_widgets_to_session_state,
-    load_dossier_into_session,
-    persist_dossier_to_sqlite,
-    register_flush_hook,
-    rerun_app,
-    sync_dependent_engines,
-    apply_deferred_session_updates,
-    sync_casualty_counts_if_health_changed,
-    casualty_count_mismatch_note,
+
+# Streamlit Cloud may rerun app.py while an older dossier_sync stays imported.
+_APP_ROOT = str(Path(__file__).resolve().parent)
+if _APP_ROOT not in sys.path:
+    sys.path.insert(0, _APP_ROOT)
+
+_DOSSIER_EXPORTS = (
+    "PARTY_TEXT_FIELDS",
+    "VEHICLE_TEXT_FIELDS",
+    "as_text",
+    "coerce_party_row",
+    "coerce_vehicle_row",
+    "commit_and_save_dossier",
+    "flush_widgets_to_session_state",
+    "load_dossier_into_session",
+    "persist_dossier_to_sqlite",
+    "register_flush_hook",
+    "rerun_app",
+    "sync_dependent_engines",
+    "apply_deferred_session_updates",
+    "sync_casualty_counts_if_health_changed",
+    "casualty_count_mismatch_note",
+)
+
+
+def _load_dossier_sync():
+    import dossier_sync as module
+
+    missing = [name for name in _DOSSIER_EXPORTS if not hasattr(module, name)]
+    if missing:
+        module = importlib.reload(module)
+    return module
+
+
+def _fallback_sync_casualty_counts_if_health_changed(ss=None, *, force=False):
+    return False
+
+
+def _fallback_casualty_count_mismatch_note(ss=None):
+    return ""
+
+
+_dossier_sync = _load_dossier_sync()
+PARTY_TEXT_FIELDS = _dossier_sync.PARTY_TEXT_FIELDS
+VEHICLE_TEXT_FIELDS = _dossier_sync.VEHICLE_TEXT_FIELDS
+as_text = _dossier_sync.as_text
+coerce_party_row = _dossier_sync.coerce_party_row
+coerce_vehicle_row = _dossier_sync.coerce_vehicle_row
+commit_and_save_dossier = _dossier_sync.commit_and_save_dossier
+flush_widgets_to_session_state = _dossier_sync.flush_widgets_to_session_state
+load_dossier_into_session = _dossier_sync.load_dossier_into_session
+persist_dossier_to_sqlite = _dossier_sync.persist_dossier_to_sqlite
+register_flush_hook = _dossier_sync.register_flush_hook
+rerun_app = _dossier_sync.rerun_app
+sync_dependent_engines = _dossier_sync.sync_dependent_engines
+apply_deferred_session_updates = _dossier_sync.apply_deferred_session_updates
+sync_casualty_counts_if_health_changed = getattr(
+    _dossier_sync,
+    "sync_casualty_counts_if_health_changed",
+    _fallback_sync_casualty_counts_if_health_changed,
+)
+casualty_count_mismatch_note = getattr(
+    _dossier_sync,
+    "casualty_count_mismatch_note",
+    _fallback_casualty_count_mismatch_note,
 )
 
 _ESTIDLAL_BRAND = prepare_app_branding()
