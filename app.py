@@ -36,7 +36,9 @@ from dossier_sync import (
     load_dossier_into_session,
     persist_dossier_to_sqlite,
     register_flush_hook,
+    rerun_app,
     sync_dependent_engines,
+    apply_deferred_session_updates,
 )
 
 _ESTIDLAL_BRAND = prepare_app_branding()
@@ -47,6 +49,7 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+apply_deferred_session_updates()
 
 _ESTIDLAL_BLACK_TEXT_CSS = """
 <style id="estidlal-black-text">
@@ -5621,7 +5624,12 @@ def _render_companion_vehicle_pickers(rows) -> None:
     choices = _actual_driver_vehicle_choices(rows)
     labels = [label for _number, label in choices]
     by_label = {label: number for number, label in choices}
-    st.markdown("##### المرافق تابع لأي مركبة؟")
+    with st.container(key="companion_vehicle_card"):
+        st.markdown("##### المرافق تابع لأي مركبة؟")
+        _render_companion_vehicle_picker_rows(rows, companions, choices, labels, by_label)
+
+
+def _render_companion_vehicle_picker_rows(rows, companions, choices, labels, by_label) -> None:
     for row in companions:
         label = _canonical_party_label(row.get("الطرف")) or str(row.get("الطرف") or "طرف").strip()
         name = str(row.get("الاسم") or "").strip() or label
@@ -5649,6 +5657,12 @@ def _render_vehicle_owner_fields(vehicles) -> None:
     if not non_owners:
         _remember_vehicle_ownership_rows(rows)
         return
+    with st.container(key="vehicle_owner_card"):
+        _render_vehicle_owner_fields_body(vehicles, non_owners)
+
+
+def _render_vehicle_owner_fields_body(vehicles, non_owners) -> None:
+    rows = [v for v in (vehicles or []) if isinstance(v, dict)]
     st.markdown("##### بيانات مالك المركبة (اختياري — عندما يكون السائق غير المالك)")
     saved = dict(st.session_state.get(PERSISTED_VEHICLE_OWNERSHIP) or {})
     if not isinstance(saved, dict):
@@ -7422,7 +7436,7 @@ def render_compact_command_header(on_save_callback=None, on_reset_callback=None,
             if st.button("🖨️ معاينة وطباعة", key="_top_cmd_print_estidlal", width="stretch"):
                 commit_and_save_dossier("print_preview", persist_db=False)
                 st.session_state["_open_estidlal_print_tab"] = True
-                st.rerun()
+                rerun_app()
         with col_new:
             if st.button("➕ جديد", key="_top_cmd_reset", width="stretch"):
                 _clear_estidlal_saved_state()
@@ -7561,6 +7575,7 @@ register_flush_hook(_capture_persisted_tab_fields)
 def _quick_save_from_header():
     commit_and_save_dossier("header_archive", persist_db=True)
     perform_manual_save(show_toast=True)
+    rerun_app()
 
 VIDEO_MARKER_START = "[بداية القرائن المرئية]"
 VIDEO_MARKER_END = "[نهاية القرائن المرئية]"
@@ -11503,6 +11518,7 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
     if st.session_state.pop("_p1_save_requested", False):
         commit_and_save_dossier("tab1_requested", persist_db=True)
         perform_manual_save(show_toast=True)
+        rerun_app()
     _vehicle_rows = list(st.session_state.get("vehicles") or [])
 
     def _vehicle_type_at(index):
@@ -11537,7 +11553,7 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
             st.session_state["_p1_submit_saved_ok"] = True
         else:
             sync_page1_to_vault(extra_keys=list(PAGE1_EXTRA_SYNC_KEYS), write_disk=True)
-        st.rerun()
+        rerun_app()
 from traffic_law_db import (
     TRAFFIC_LAW_ARTICLES,
     TRAFFIC_LAW_BY_ID,
@@ -13794,6 +13810,7 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[1]:
     if st.button("حفظ/اعتماد الكروكي", key="est_save_sketch", width="stretch"):
         commit_and_save_dossier("tab2_sketch", persist_db=True)
         st.success("تم حفظ واعتماد الكروكي.")
+        rerun_app()
 
 
 
@@ -14045,6 +14062,67 @@ input, textarea, select,
     unsafe_allow_html=True,
 )
 st.markdown(_ESTIDLAL_BLACK_TEXT_CSS, unsafe_allow_html=True)
+st.markdown(
+    """
+<style id="estidlal-owner-companion-contrast">
+html body .st-key-companion_vehicle_card,
+html body .st-key-vehicle_owner_card {
+    background: #F8FAFC !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 12px !important;
+    padding: 12px 14px 10px 14px !important;
+    margin: 8px 0 12px 0 !important;
+}
+html body .st-key-companion_vehicle_card h1,
+html body .st-key-companion_vehicle_card h2,
+html body .st-key-companion_vehicle_card h3,
+html body .st-key-companion_vehicle_card h4,
+html body .st-key-companion_vehicle_card h5,
+html body .st-key-companion_vehicle_card h6,
+html body .st-key-companion_vehicle_card p,
+html body .st-key-companion_vehicle_card span,
+html body .st-key-companion_vehicle_card label,
+html body .st-key-companion_vehicle_card [data-testid="stMarkdownContainer"],
+html body .st-key-companion_vehicle_card [data-testid="stMarkdownContainer"] *,
+html body .st-key-companion_vehicle_card [data-testid="stWidgetLabel"],
+html body .st-key-companion_vehicle_card [data-testid="stWidgetLabel"] *,
+html body .st-key-companion_vehicle_card [data-testid="stCaptionContainer"],
+html body .st-key-companion_vehicle_card [data-testid="stCaptionContainer"] *,
+html body .st-key-vehicle_owner_card h1,
+html body .st-key-vehicle_owner_card h2,
+html body .st-key-vehicle_owner_card h3,
+html body .st-key-vehicle_owner_card h4,
+html body .st-key-vehicle_owner_card h5,
+html body .st-key-vehicle_owner_card h6,
+html body .st-key-vehicle_owner_card p,
+html body .st-key-vehicle_owner_card span,
+html body .st-key-vehicle_owner_card label,
+html body .st-key-vehicle_owner_card [data-testid="stMarkdownContainer"],
+html body .st-key-vehicle_owner_card [data-testid="stMarkdownContainer"] *,
+html body .st-key-vehicle_owner_card [data-testid="stWidgetLabel"],
+html body .st-key-vehicle_owner_card [data-testid="stWidgetLabel"] *,
+html body .st-key-vehicle_owner_card [data-testid="stCaptionContainer"],
+html body .st-key-vehicle_owner_card [data-testid="stCaptionContainer"] * {
+    color: #0F172A !important;
+    -webkit-text-fill-color: #0F172A !important;
+    font-weight: 700 !important;
+}
+html body .st-key-companion_vehicle_card input,
+html body .st-key-companion_vehicle_card textarea,
+html body .st-key-companion_vehicle_card [data-baseweb="select"],
+html body .st-key-companion_vehicle_card [data-baseweb="select"] *,
+html body .st-key-vehicle_owner_card input,
+html body .st-key-vehicle_owner_card textarea,
+html body .st-key-vehicle_owner_card [data-baseweb="select"],
+html body .st-key-vehicle_owner_card [data-baseweb="select"] * {
+    color: #0F172A !important;
+    -webkit-text-fill-color: #0F172A !important;
+    font-weight: 600 !important;
+}
+</style>
+    """,
+    unsafe_allow_html=True,
+)
 st.markdown(
     """
 <style id="estidlal-icon-font">

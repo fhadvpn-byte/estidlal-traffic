@@ -1408,6 +1408,9 @@ def render_estidlal_investigation_section() -> None:
 
         commit_and_save_dossier("tab4_investigation", persist_db=True)
         st.success("تم حفظ التحقيق والإقرارات وسند الاستلام.")
+        from dossier_sync import rerun_app
+
+        rerun_app()
     if st.button(
         "📤 إنهاء التحقيق وإحالة الملف إلى رئيس الحوادث",
         key="est_refer_to_chief",
@@ -1418,7 +1421,9 @@ def render_estidlal_investigation_section() -> None:
         commit_and_save_dossier("tab4_refer", persist_db=True)
         _refer_case_to_chief()
         st.success("أُحيل الملف إلى رئيس الحوادث، وسُجّل التكليف في جدول الغلاف.")
-        st.rerun()
+        from dossier_sync import rerun_app
+
+        rerun_app()
 
 
 def render_estidlal_inspection_closing() -> None:
@@ -1464,6 +1469,9 @@ def render_estidlal_inspection_closing() -> None:
 
         commit_and_save_dossier("tab3_inspection", persist_db=True)
         st.success("تم حفظ واعتماد المعاينة والبلاغ.")
+        from dossier_sync import rerun_app
+
+        rerun_app()
 
 
 def _opinion_party_rows() -> list[dict]:
@@ -1687,13 +1695,18 @@ def render_estidlal_chief_section() -> None:
 
             commit_and_save_dossier("tab5_opinion", persist_db=True)
             st.success("تم اعتماد وحفظ الرأي والمسؤولية.")
+            from dossier_sync import rerun_app
+
+            rerun_app()
         if st.button("✅ اعتماد رئيس الحوادث وإقفال الملف للرفع", key="est_chief_approve", width="stretch"):
             from dossier_sync import commit_and_save_dossier
 
             commit_and_save_dossier("tab5_chief", persist_db=True)
             _approve_chief_review()
             st.success("اعتُمد الملف وأُقفل للرفع، وسُجّل تاريخ إنجاز رئيس الحوادث في الغلاف.")
-            st.rerun()
+            from dossier_sync import rerun_app
+
+            rerun_app()
 
 
 def render_estidlal_file_tab() -> None:
@@ -1743,6 +1756,9 @@ def render_estidlal_print_tab() -> None:
             commit_and_save_dossier("archive_save", persist_db=True)
             case_id = st.session_state.get("active_record_id") or st.session_state.get("est_case_id")
             st.success(f"تم حفظ الملف برقم الأرشيف {case_id}.")
+            from dossier_sync import rerun_app
+
+            rerun_app()
     with c2:
         st.download_button(
             "تنزيل ملف الطباعة",
@@ -1771,7 +1787,9 @@ def render_estidlal_print_tab() -> None:
         choice = st.selectbox("فتح ملف محفوظ من الأرشيف", labels, key="est_archive_open_choice")
         if st.button("فتح الملف المحدد من الأرشيف", key="est_archive_open_btn", width="stretch"):
             request_open_case(mapping[choice])
-            st.rerun()
+            from dossier_sync import rerun_app
+
+            rerun_app()
 
 
 ESTIDLAL_THEME_CSS = """

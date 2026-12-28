@@ -184,6 +184,39 @@ def _session():
     return st.session_state
 
 
+def safe_set_ss(ss, key: str, value) -> None:
+    """اكتب مفتاح جلسة حتى لو كان الودجت المرسوم يمنع التعيين في هذه الدورة."""
+    from streamlit.errors import StreamlitAPIException
+
+    try:
+        ss[key] = value
+    except StreamlitAPIException:
+        pending = ss.setdefault("_deferred_ss_updates", {})
+        if not isinstance(pending, dict):
+            pending = {}
+            ss["_deferred_ss_updates"] = pending
+        pending[key] = value
+
+
+def apply_deferred_session_updates() -> None:
+    """طبّق التحديثات المؤجلة قبل رسم أي ودجت في دورة التشغيل."""
+    ss = _session()
+    deferred = ss.pop("_deferred_ss_updates", None)
+    if not isinstance(deferred, dict):
+        return
+    for key, value in deferred.items():
+        ss[key] = value
+
+
+def rerun_app() -> None:
+    import streamlit as st
+
+    try:
+        st.rerun(scope="app")
+    except TypeError:
+        st.rerun()
+
+
 def _editor_rows(editor_value: Any, base_rows: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
     try:
         import pandas as pd
@@ -249,7 +282,7 @@ def _apply_owner_widgets(vehicles: list[dict[str, Any]]) -> list[dict[str, Any]]
                 "auth_status": item["auth_status"],
             }
         updated.append(item)
-    ss["_persisted_vehicle_ownership"] = saved
+    safe_set_ss(ss, "_persisted_vehicle_ownership", saved)
     return updated
 
 
@@ -298,7 +331,7 @@ def _apply_companion_links(parties: list[dict[str, Any]]) -> list[dict[str, Any]
                     saved[name] = ordinal
             item["المركبة التابع لها"] = item["vehicle_index"]
         updated.append(item)
-    ss["_persisted_companion_vehicles"] = saved
+    safe_set_ss(ss, "_persisted_companion_vehicles", saved)
     return updated
 
 
@@ -326,18 +359,18 @@ def flush_widgets_to_session_state() -> None:
         vehicles = [coerce_vehicle_row(row) for row in extracted_vehicles]
     parties = _apply_companion_links(parties)
     vehicles = _apply_owner_widgets(vehicles)
-    ss["parties"] = parties
-    ss["p1_parties_records"] = [dict(row) for row in parties]
-    ss["vehicles"] = vehicles
-    ss["p1_vehicles_records"] = [dict(row) for row in vehicles]
+    safe_set_ss(ss, "parties", parties)
+    safe_set_ss(ss, "p1_parties_records", [dict(row) for row in parties])
+    safe_set_ss(ss, "vehicles", vehicles)
+    safe_set_ss(ss, "p1_vehicles_records", [dict(row) for row in vehicles])
     preview = as_text(ss.get("est_structured_opinion_preview"))
     if preview:
-        ss["structured_opinion_text"] = preview
+        safe_set_ss(ss, "structured_opinion_text", preview)
     opinion = as_text(ss.get("est_chief_opinion"))
     if opinion:
         review = dict(ss.get("est_chief_review") or {})
         review["opinion_text"] = opinion
-        ss["est_chief_review"] = review
+        safe_set_ss(ss, "est_chief_review", review)
 
 
 def sync_dependent_engines() -> dict[str, Any]:
@@ -346,16 +379,22 @@ def sync_dependent_engines() -> dict[str, Any]:
     from investigation_engine import sync_death_count, sync_injury_count
 
     parties = [party_session_to_bridge(row) for row in (ss.get("parties") or []) if isinstance(row, dict)]
-    ss["p1_acc_deaths"] = int(sync_death_count(parties, ss.get("p1_acc_deaths") or 0) or 0)
-    ss["p1_acc_injuries"] = int(sync_injury_count(parties, ss.get("p1_acc_injuries") or 0) or 0)
+    synced_deaths = int(sync_death_count(parties, ss.get("p1_acc_deaths") or 0) or 0)
+    synced_injuries = int(sync_injury_count(parties, ss.get("p1_acc_injuries") or 0) or 0)
+    safe_set_ss(ss, "p1_acc_deaths", synced_deaths)
+    safe_set_ss(ss, "p1_acc_injuries", synced_injuries)
     previous_interrogations = ss.get("est_interrogations")
     previous_declarations = ss.get("est_declarations")
     previous_deaths = ss.get("est_death_records")
     from estidlal_bridge import build_case_from_session
 
     case = build_case_from_session()
+    report = dict(case.get("report") or {})
+    report["deaths_count"] = synced_deaths
+    report["injuries_count"] = synced_injuries
+    case["report"] = report
     if previous_interrogations:
-        ss["est_interrogations"] = previous_interrogations
+        safe_set_ss(ss, "est_interrogations", previous_interrogations)
         case["interrogations"] = previous_interrogations
     if isinstance(previous_declarations, dict) and previous_declarations:
         merged = dict(case.get("declarations") or {})
@@ -378,11 +417,11 @@ def sync_dependent_engines() -> dict[str, Any]:
             receipts.append(item)
         if receipts:
             merged["body_receipts"] = receipts
-        ss["est_declarations"] = merged
+        safe_set_ss(ss, "est_declarations", merged)
         case["declarations"] = merged
     if previous_deaths:
-        ss["est_death_records"] = previous_deaths
-    ss["_bridge_case"] = case
+        safe_set_ss(ss, "est_death_records", previous_deaths)
+    safe_set_ss(ss, "_bridge_case", case)
     return case
 
 
@@ -401,23 +440,23 @@ def persist_dossier_to_sqlite() -> int | None:
     except (TypeError, ValueError):
         case_id = None
     saved_id = save_case(case, case_id)
-    ss["est_case_id"] = saved_id
-    ss["active_record_id"] = saved_id
+    safe_set_ss(ss, "est_case_id", saved_id)
+    safe_set_ss(ss, "active_record_id", saved_id)
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ss["last_saved_at"] = stamp
-    ss["last_saved_time"] = stamp
+    safe_set_ss(ss, "last_saved_at", stamp)
+    safe_set_ss(ss, "last_saved_time", stamp)
     return saved_id
 
 
 def commit_and_save_dossier(trigger_source: str, persist_db: bool = True) -> dict[str, Any]:
     """أنبوب الحفظ الموحّد: تفريغ الحقول، مزامنة المحركات، ثم الأرشيف عند الطلب."""
     ss = _session()
-    ss["_save_trigger"] = str(trigger_source or "")
+    safe_set_ss(ss, "_save_trigger", str(trigger_source or ""))
     flush_widgets_to_session_state()
     case = sync_dependent_engines()
     if persist_db:
         persist_dossier_to_sqlite()
-    ss["_bridge_case"] = case
+    safe_set_ss(ss, "_bridge_case", case)
     return case
 
 
@@ -458,49 +497,49 @@ def load_dossier_into_session(payload: dict[str, Any] | None) -> None:
             "auth_status": vehicle.get("auth_status") or "",
         }
         safe = "_".join(label.split())
-        ss[f"veh_owner_name_{safe}"] = vehicle.get("owner_name") or ""
-        ss[f"veh_owner_id_{safe}"] = vehicle.get("owner_id") or ""
+        safe_set_ss(ss, f"veh_owner_name_{safe}", vehicle.get("owner_name") or "")
+        safe_set_ss(ss, f"veh_owner_id_{safe}", vehicle.get("owner_id") or "")
         if vehicle.get("auth_status"):
-            ss[f"veh_owner_auth_{safe}"] = vehicle.get("auth_status")
+            safe_set_ss(ss, f"veh_owner_auth_{safe}", vehicle.get("auth_status"))
     if parties:
-        ss["parties"] = parties
-        ss["p1_parties_records"] = [dict(row) for row in parties]
-        ss["_live_parties_records"] = [dict(row) for row in parties]
+        safe_set_ss(ss, "parties", parties)
+        safe_set_ss(ss, "p1_parties_records", [dict(row) for row in parties])
+        safe_set_ss(ss, "_live_parties_records", [dict(row) for row in parties])
     if vehicles:
-        ss["vehicles"] = vehicles
-        ss["p1_vehicles_records"] = [dict(row) for row in vehicles]
-        ss["_live_vehicles_records"] = [dict(row) for row in vehicles]
+        safe_set_ss(ss, "vehicles", vehicles)
+        safe_set_ss(ss, "p1_vehicles_records", [dict(row) for row in vehicles])
+        safe_set_ss(ss, "_live_vehicles_records", [dict(row) for row in vehicles])
     if companion_map:
-        ss["_persisted_companion_vehicles"] = companion_map
+        safe_set_ss(ss, "_persisted_companion_vehicles", companion_map)
     if owner_map:
-        ss["_persisted_vehicle_ownership"] = owner_map
+        safe_set_ss(ss, "_persisted_vehicle_ownership", owner_map)
     ss.pop("p1_parties_editor", None)
     ss.pop("p1_vehicles_editor", None)
     report = data.get("report") or {}
     cover = data.get("cover") or {}
     if cover.get("accident_number") or report.get("accident_number"):
-        ss["p1_acc_number"] = cover.get("accident_number") or report.get("accident_number")
+        safe_set_ss(ss, "p1_acc_number", cover.get("accident_number") or report.get("accident_number"))
     if report.get("location"):
-        ss["p1_acc_location"] = report.get("location")
+        safe_set_ss(ss, "p1_acc_location", report.get("location"))
     if report.get("inspection_notes"):
-        ss["p1_inspection_notes"] = report.get("inspection_notes")
+        safe_set_ss(ss, "p1_inspection_notes", report.get("inspection_notes"))
     if report.get("cause"):
-        ss["p1_acc_cause"] = report.get("cause")
+        safe_set_ss(ss, "p1_acc_cause", report.get("cause"))
     if report.get("narrative"):
-        ss["technical_description"] = report.get("narrative")
+        safe_set_ss(ss, "technical_description", report.get("narrative"))
     if report.get("results_text"):
-        ss["accident_results"] = report.get("results_text")
+        safe_set_ss(ss, "accident_results", report.get("results_text"))
     if "deaths_count" in report:
-        ss["p1_acc_deaths"] = report.get("deaths_count") or 0
+        safe_set_ss(ss, "p1_acc_deaths", report.get("deaths_count") or 0)
     if "injuries_count" in report:
-        ss["p1_acc_injuries"] = report.get("injuries_count") or 0
+        safe_set_ss(ss, "p1_acc_injuries", report.get("injuries_count") or 0)
     sketch = data.get("sketch") or {}
     sketch_uri = as_text(sketch.get("image_data_uri"))
     if sketch_uri.startswith("data:image"):
-        ss["sketch_data_url"] = sketch_uri
+        safe_set_ss(ss, "sketch_data_url", sketch_uri)
     sketch_svg = as_text(sketch.get("svg_markup"))
     if "<svg" in sketch_svg.lower():
-        ss["sketch_svg"] = sketch_svg
+        safe_set_ss(ss, "sketch_svg", sketch_svg)
     scene = sketch.get("kroky_scene_json")
     if isinstance(scene, str) and scene.strip():
         try:
@@ -510,40 +549,40 @@ def load_dossier_into_session(payload: dict[str, Any] | None) -> None:
         except Exception:
             scene = {}
     if isinstance(scene, dict) and scene:
-        ss["kroky_scene_json"] = scene
-        ss["_saved_asphalt_state"] = dict(scene)
-        ss["saved_asphalt_state"] = dict(scene)
+        safe_set_ss(ss, "kroky_scene_json", scene)
+        safe_set_ss(ss, "_saved_asphalt_state", dict(scene))
+        safe_set_ss(ss, "saved_asphalt_state", dict(scene))
     if data.get("interrogations") is not None:
-        ss["est_interrogations"] = data.get("interrogations") or []
+        safe_set_ss(ss, "est_interrogations", data.get("interrogations") or [])
     if data.get("declarations") is not None:
-        ss["est_declarations"] = data.get("declarations") or {}
-        ss["est_death_records"] = (data.get("declarations") or {}).get("death_records") or data.get("death_records") or []
+        safe_set_ss(ss, "est_declarations", data.get("declarations") or {})
+        safe_set_ss(ss, "est_death_records", (data.get("declarations") or {}).get("death_records") or data.get("death_records") or [])
     opinion = data.get("technical_opinion") or {}
     if opinion.get("structured_opinion") or opinion.get("opinion_text"):
-        ss["structured_opinion_text"] = opinion.get("structured_opinion") or opinion.get("opinion_text")
+        safe_set_ss(ss, "structured_opinion_text", opinion.get("structured_opinion") or opinion.get("opinion_text"))
     liability = opinion.get("liability") or []
     if isinstance(liability, list) and liability:
         if isinstance(liability[0], dict) and "percent" in liability[0]:
-            ss["p1_ratio"] = liability[0].get("percent") or 0
+            safe_set_ss(ss, "p1_ratio", liability[0].get("percent") or 0)
         if len(liability) > 1 and isinstance(liability[1], dict):
-            ss["p2_ratio"] = liability[1].get("percent") or 0
+            safe_set_ss(ss, "p2_ratio", liability[1].get("percent") or 0)
     meta = data.get("meta") or {}
     if meta.get("investigator_name"):
-        ss["officer_1_name"] = meta.get("investigator_name")
+        safe_set_ss(ss, "officer_1_name", meta.get("investigator_name"))
     if meta.get("investigator_rank"):
-        ss["officer_1_rank"] = meta.get("investigator_rank")
+        safe_set_ss(ss, "officer_1_rank", meta.get("investigator_rank"))
     if meta.get("unit_head_name"):
-        ss["officer_2_name"] = meta.get("unit_head_name")
+        safe_set_ss(ss, "officer_2_name", meta.get("unit_head_name"))
     if meta.get("unit_head_rank"):
-        ss["officer_2_rank"] = meta.get("unit_head_rank")
+        safe_set_ss(ss, "officer_2_rank", meta.get("unit_head_rank"))
     if meta.get("director_name"):
-        ss["manager_name"] = meta.get("director_name")
+        safe_set_ss(ss, "manager_name", meta.get("director_name"))
     if meta.get("director_rank"):
-        ss["manager_rank"] = meta.get("director_rank")
+        safe_set_ss(ss, "manager_rank", meta.get("director_rank"))
     if data.get("id"):
-        ss["est_case_id"] = data.get("id")
-        ss["active_record_id"] = data.get("id")
-    ss["_loaded_dossier"] = data
+        safe_set_ss(ss, "est_case_id", data.get("id"))
+        safe_set_ss(ss, "active_record_id", data.get("id"))
+    safe_set_ss(ss, "_loaded_dossier", data)
     for hook in list(_LOAD_HOOKS):
         try:
             hook(data)
