@@ -27,17 +27,34 @@ from estidlal_branding import (
     sidebar_brand_html,
 )
 from road_terms import normalize_road_terms, normalize_road_terms_in_mapping
-from opinion_engine import (
-    SINGLE_RATIO_FULL,
-    SINGLE_RATIO_NONE,
-    companion_opinion_paragraphs,
-    liability_case_kind,
-)
 
-# Streamlit Cloud may rerun app.py while an older dossier_sync stays imported.
+# Streamlit Cloud may rerun app.py while an older module stays imported.
 _APP_ROOT = str(Path(__file__).resolve().parent)
 if _APP_ROOT not in sys.path:
     sys.path.insert(0, _APP_ROOT)
+
+_OPINION_EXPORTS = (
+    "SINGLE_RATIO_FULL",
+    "SINGLE_RATIO_NONE",
+    "companion_opinion_paragraphs",
+    "liability_case_kind",
+)
+
+
+def _load_opinion_engine():
+    import opinion_engine as module
+
+    missing = [name for name in _OPINION_EXPORTS if not hasattr(module, name)]
+    if missing:
+        module = importlib.reload(module)
+    return module
+
+
+_opinion_engine = _load_opinion_engine()
+SINGLE_RATIO_FULL = _opinion_engine.SINGLE_RATIO_FULL
+SINGLE_RATIO_NONE = _opinion_engine.SINGLE_RATIO_NONE
+companion_opinion_paragraphs = _opinion_engine.companion_opinion_paragraphs
+liability_case_kind = _opinion_engine.liability_case_kind
 
 _DOSSIER_EXPORTS = (
     "PARTY_TEXT_FIELDS",
