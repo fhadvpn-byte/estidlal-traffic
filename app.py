@@ -27,6 +27,12 @@ from estidlal_branding import (
     sidebar_brand_html,
 )
 from road_terms import normalize_road_terms, normalize_road_terms_in_mapping
+from opinion_engine import (
+    SINGLE_RATIO_FULL,
+    SINGLE_RATIO_NONE,
+    companion_opinion_paragraphs,
+    liability_case_kind,
+)
 
 # Streamlit Cloud may rerun app.py while an older dossier_sync stays imported.
 _APP_ROOT = str(Path(__file__).resolve().parent)
@@ -1576,17 +1582,25 @@ def render_traffic_law_engine_ui():
                 st.markdown(f"**{art.get('label') or aid}**")
                 st.caption(full_line)
             with c_party:
-                party_opts = ["الطرف الأول", "الطرف الثاني", "مشترك"]
-                inv = {"p1": "الطرف الأول", "p2": "الطرف الثاني", "both": "مشترك"}
-                cur = inv.get(parties.get(aid, "both"), "مشترك")
+                if _session_liability_case_kind() == "single":
+                    party_opts = ["الطرف الأول"]
+                    inv = {"p1": "الطرف الأول", "p2": "الطرف الأول", "both": "الطرف الأول"}
+                    cur = "الطرف الأول"
+                    parties[aid] = "p1"
+                    if st.session_state.get(f"law_party_select_{aid}") not in party_opts:
+                        st.session_state[f"law_party_select_{aid}"] = "الطرف الأول"
+                else:
+                    party_opts = ["الطرف الأول", "الطرف الثاني", "مشترك"]
+                    inv = {"p1": "الطرف الأول", "p2": "الطرف الثاني", "both": "مشترك"}
+                    cur = inv.get(parties.get(aid, "both"), "مشترك")
                 new_label = st.selectbox(
                     "الطرف",
                     options=party_opts,
-                    index=party_opts.index(cur) if cur in party_opts else 2,
+                    index=party_opts.index(cur) if cur in party_opts else 0,
                     key=f"law_party_select_{aid}",
                     label_visibility="collapsed",
                 )
-                parties[aid] = {"الطرف الأول": "p1", "الطرف الثاني": "p2", "مشترك": "both"}[new_label]
+                parties[aid] = {"الطرف الأول": "p1", "الطرف الثاني": "p2", "مشترك": "both"}.get(new_label, "p1")
             with c_del:
                 if st.button("✖", key=f"law_remove_{aid}", help="إزالة المادة", use_container_width=True):
                     st.session_state.selected_articles = [x for x in master if x != aid]
@@ -1675,23 +1689,33 @@ def render_legal_articles_inserter(selected_articles: list, p1_reasons_key: str 
         else:
             st.session_state[target_key] = joined
 
-    ins_c1, ins_c2 = st.columns(2)
-    with ins_c1:
-        if st.button("➕ إدراج المواد المختارة في أسباب تحديد المسؤولية ونسبتها للطرف الأول", key="btn_ins_art_p1", use_container_width=True):
+    single_vehicle = _session_liability_case_kind() == "single"
+    if single_vehicle:
+        if st.button("➕ إدراج المواد المختارة في أسباب تحديد المسؤولية ونسبتها لقائد المركبة", key="btn_ins_art_p1", use_container_width=True):
             _append_articles(p1_reasons_key)
             try:
                 apply_full_accident_narrative(force=True)
             except Exception:
                 st.session_state["_pending_full_narrative_force"] = True
             st.rerun()
-    with ins_c2:
-        if st.button("➕ إدراج المواد المختارة في أسباب تحديد المسؤولية ونسبتها للطرف الثاني", key="btn_ins_art_p2", use_container_width=True):
-            _append_articles(p2_reasons_key)
-            try:
-                apply_full_accident_narrative(force=True)
-            except Exception:
-                st.session_state["_pending_full_narrative_force"] = True
-            st.rerun()
+    else:
+        ins_c1, ins_c2 = st.columns(2)
+        with ins_c1:
+            if st.button("➕ إدراج المواد المختارة في أسباب تحديد المسؤولية ونسبتها للطرف الأول", key="btn_ins_art_p1", use_container_width=True):
+                _append_articles(p1_reasons_key)
+                try:
+                    apply_full_accident_narrative(force=True)
+                except Exception:
+                    st.session_state["_pending_full_narrative_force"] = True
+                st.rerun()
+        with ins_c2:
+            if st.button("➕ إدراج المواد المختارة في أسباب تحديد المسؤولية ونسبتها للطرف الثاني", key="btn_ins_art_p2", use_container_width=True):
+                _append_articles(p2_reasons_key)
+                try:
+                    apply_full_accident_narrative(force=True)
+                except Exception:
+                    st.session_state["_pending_full_narrative_force"] = True
+                st.rerun()
 
 SAVED_PROCEDURES_TEXT = "saved_procedures_text"
 PROCEDURES_IS_MANUAL = "procedures_is_manual"
@@ -2091,15 +2115,16 @@ def build_driver_party_title(party_index: int, parties=None, vehicles=None) -> s
     parties = parties if parties is not None else (st.session_state.get("parties") or [])
     vehicles = vehicles if vehicles is not None else (st.session_state.get("vehicles") or [])
     party_row = _party_row_for_index(parties, int(party_index) or 1) or {}
+    single_vehicle = _session_liability_case_kind(parties, vehicles) == "single"
     if _is_pedestrian_party(party_row):
         name = _clean_party_text(party_row.get("الاسم"))
-        base = "عابر الطريق (المشاة)"
+        base = "الطرف الثاني — المشاة" if int(party_index or 1) != 1 else "المشاة"
         return f"{base} / {name}" if name else base
     if _is_fleeing_unknown_party(party_row):
-        base = f"قائد المركبة {ordinal} (مجهول / هارب)"
+        base = "قائد المركبة (مجهول / هارب)" if single_vehicle else f"قائد المركبة {ordinal} (مجهول / هارب)"
         name = _clean_party_text(party_row.get("الاسم")) or FLEEING_UNKNOWN_NAME
         return f"{base} / {name}"
-    base = f"قائد المركبة {ordinal}"
+    base = "قائد المركبة" if single_vehicle else f"قائد المركبة {ordinal}"
     name = _driver_name_for_party_index(parties, party_index)
     veh_type = _vehicle_type_for_party_index(vehicles, party_index)
     if name and veh_type:
@@ -2131,7 +2156,7 @@ def _is_auto_managed_party_title(current: str, party_index: int) -> bool:
     last_auto = _clean_title_fragment(st.session_state.get(f"_last_auto_party_title_{party_index}"))
     if last_auto and text == last_auto:
         return True
-    if text.startswith(base):
+    if text.startswith(base) or text.startswith("قائد المركبة"):
         return True
     return False
 
@@ -2720,7 +2745,7 @@ QUALIFICATION_OPTIONS = [
 HEALTH_OPTIONS = ["", "سليم", "مصاب", "متوفي", "غير معروف"]
 VEHICLE_REG_OPTIONS = ["", "خصوصي", "نقل خاص", "نقل عام", "دراجة آلية", "غير معروف", "لا ينطبق"]
 VEHICLE_INS_OPTIONS = ["", "ساري", "مؤمنة", "غير مؤمنة", "غير معروف", "لا ينطبق"]
-NON_DRIVER_ROLES = {"راكب", "مرافق", "مشاة", "غير سائق"}
+NON_DRIVER_ROLES = {"راكب", "مرافق", "مشاة", "غير سائق", "شاهد", "صاحب ممتلكات"}
 FLEEING_UNKNOWN_NAME = "لاذ بالفرار من موقع الحادث"
 FLEEING_UNKNOWN_VEHICLE_TYPE = "غير معروف (مركبة هاربة)"
 FLEEING_DAMAGE_TEXT = "غير معروفة لفرار المركبة من موقع الحادث"
@@ -2757,6 +2782,8 @@ def _is_non_driver_role(role) -> bool:
         return True
     lowered = text.replace("أ", "ا")
     if "راكب" in text or "مرافق" in text or "مشاة" in text or "عابر" in text:
+        return True
+    if "شاهد" in text or "ممتلكات" in text:
         return True
     if "غير سائق" in text or "غير سائق" in lowered:
         return True
@@ -3010,12 +3037,31 @@ def _normalize_party_qualification_rows(rows):
         cleaned.append(item)
     return cleaned, changed
 
+def _session_liability_case_kind(parties=None, vehicles=None) -> str:
+    parties = parties if parties is not None else (st.session_state.get("parties") or [])
+    vehicles = vehicles if vehicles is not None else (st.session_state.get("vehicles") or [])
+    try:
+        return liability_case_kind(parties, vehicles)
+    except Exception:
+        return "multi"
+
+
 def _party_rows_for_liability(rows):
-    """أطراف توزيع المسؤولية ومخالفات الرخصة: السائقون فقط (استبعاد راكب/مشاة)."""
+    """أطراف توزيع نسب الخطأ: السائقون، والمشاة في حادث الدهس. يُستبعد المرافق والراكب والشاهد وصاحب الممتلكات."""
+    kind = _session_liability_case_kind(rows, st.session_state.get("vehicles") or [])
     out = []
     for row in rows or []:
         item = _sanitize_party_row(row)
-        if _is_non_driver_role(item.get("المشاركة")):
+        role = item.get("المشاركة")
+        if _is_companion_role(role) or "شاهد" in str(role or "") or "ممتلكات" in str(role or ""):
+            continue
+        if _is_pedestrian_party(item):
+            if kind == "pedestrian":
+                out.append(item)
+            continue
+        if _is_non_driver_role(role):
+            continue
+        if not (_clean_party_text(item.get("الاسم")) or _clean_party_text(item.get("الهوية")) or _clean_party_text(role)):
             continue
         out.append(item)
     return out
@@ -3023,7 +3069,7 @@ def _party_rows_for_liability(rows):
 def _unqualified_driver_parties(rows):
     return [
         item for item in _party_rows_for_liability(rows)
-        if item.get("التأهيل") == "غير مؤهل للقيادة"
+        if item.get("التأهيل") == "غير مؤهل للقيادة" and not _is_pedestrian_party(item)
     ]
 
 def _is_unqualified_driver_party(party) -> bool:
@@ -5235,9 +5281,16 @@ def _render_speed_taaddi_card() -> None:
     with st.container(border=True):
         st.markdown("##### ⚖️ قاعدة السرعة والتكييف النظامي للتعدي والتفريط (المادة 62)")
         st.caption("جزء أ — إثبات السرعة المحددة والفعلية (اختياري لكل طرف)")
+        speed_scope_options = list(SPEED_SCOPE_OPTIONS)
+        if _session_liability_case_kind() == "single":
+            speed_scope_options = [SPEED_SCOPE_NONE, SPEED_SCOPE_P1]
+            if str(ss.get("speed_scope_sel") or "") not in speed_scope_options:
+                ss["speed_scope_sel"] = SPEED_SCOPE_NONE
+            if str(ss.get(PERSISTED_SPEED_SCOPE) or "") not in speed_scope_options:
+                ss[PERSISTED_SPEED_SCOPE] = SPEED_SCOPE_NONE
         st.selectbox(
             "الطرف الذي سُجّل عليه تجاوز سرعة",
-            options=list(SPEED_SCOPE_OPTIONS),
+            options=speed_scope_options,
             key="speed_scope_sel",
             on_change=_on_speed_inputs_change,
         )
@@ -5251,7 +5304,7 @@ def _render_speed_taaddi_card() -> None:
             c2.number_input("سرعة مركبة الطرف الأول (كم/س)", min_value=0, max_value=400, step=1, key="speed_p1_actual", on_change=_on_speed_inputs_change)
             c3.selectbox("مستند الإثبات — الطرف الأول", options=list(SPEED_PROOF_OPTIONS), key="speed_p1_proof", on_change=_on_speed_inputs_change)
             st.caption(_speed_slot_caption(1))
-        if scope in (SPEED_SCOPE_P2, SPEED_SCOPE_BOTH):
+        if scope in (SPEED_SCOPE_P2, SPEED_SCOPE_BOTH) and _session_liability_case_kind() != "single":
             _prime_shadow_widget("speed_p2_limit", PERSISTED_SPEED_P2_LIMIT, 0)
             _prime_shadow_widget("speed_p2_actual", PERSISTED_SPEED_P2_ACTUAL, 0)
             _prime_shadow_widget("speed_p2_proof", PERSISTED_SPEED_P2_PROOF, SPEED_PROOF_STATEMENT)
@@ -7784,12 +7837,20 @@ def render_compact_sketch_legends(key_prefix: str = "sketch_legend_"):
         "<div style='font-size:14.5px; font-weight:800; color:#e0f2fe; margin:8px 0 6px 0; text-align:right;'>📌 مدلولات ومفاتيح الرسم الكروكي</div>",
         unsafe_allow_html=True,
     )
-    defaults = {
-        1: "المركبة الأولى (الطرف الأول)",
-        2: "المركبة الثانية (الطرف الثاني)",
-        3: "نقطة الاصطدام والالتقاء (X)",
-        4: "اتجاه سير المركبات قبل الحادث",
-    }
+    if _session_liability_case_kind() == "single":
+        defaults = {
+            1: "المركبة (قائد المركبة)",
+            2: "موضع الانحراف أو الانقلاب أو الاصطدام",
+            3: "اتجاه سير المركبة قبل الحادث",
+            4: "موضع استقرار المركبة النهائي",
+        }
+    else:
+        defaults = {
+            1: "المركبة الأولى (الطرف الأول)",
+            2: "المركبة الثانية (الطرف الثاني)",
+            3: "نقطة الاصطدام والالتقاء (X)",
+            4: "اتجاه سير المركبات قبل الحادث",
+        }
     r1_c1, r1_c2 = st.columns(2)
     for idx, col in [(1, r1_c1), (2, r1_c2)]:
         key_name = f"{key_prefix}{idx}"
@@ -9438,10 +9499,16 @@ def build_liability_section_html(p1_title, p1_ratio, p1_reasons, p2_title, p2_ra
                 f"وذلك للمخالفات النظامية الآتية:"
             )
         else:
-            party_first_line = (
-                f"{ordinal}: لا تقع مسؤولية في الحادث على {party_info} (بنسبة 0%)، "
-                f"وتُخلى مسؤوليته من الحادث لعدم ثبوت خطأ أو إهمال من جانبه."
-            )
+            if _session_liability_case_kind() == "single":
+                party_first_line = (
+                    f"{ordinal}: عدم تحميل {party_info} أي نسبة من مسؤولية وقوع الحادث (0%)؛ "
+                    "لثبوت أن سبب الحادث عارض مفاجئ أو سبب خارجي لا يد لقائد المركبة فيه."
+                )
+            else:
+                party_first_line = (
+                    f"{ordinal}: لا تقع مسؤولية في الحادث على {party_info} (بنسبة 0%)، "
+                    f"وتُخلى مسؤوليته من الحادث لعدم ثبوت خطأ أو إهمال من جانبه."
+                )
         return (
             "<div class='liability-block liability-innocent-wrap'>"
             f"<div class='liability-heading liability-innocent'>{html.escape(party_first_line)}</div>"
@@ -9464,7 +9531,8 @@ def build_liability_section_html(p1_title, p1_ratio, p1_reasons, p2_title, p2_ra
         _idv = str(_pr.get("الهوية") or "").strip()
         if _nm or _idv:
             _actual_party_count += 1
-    _solo_single_party = (_actual_party_count <= 1) and (p2_ratio == 0)
+    _case_kind = _session_liability_case_kind()
+    _solo_single_party = _case_kind == "single" or ((_actual_party_count <= 1) and (p2_ratio == 0))
     intro_text = (
         "بعد المعاينة واستكمال إجراءات الاستدلال، واستناداً إلى المادة (60) من نظام المرور "
         "والفقرة (60/2) من لائحته التنفيذية، تتحدد مسؤولية الحادث على النحو الآتي:"
@@ -9491,7 +9559,23 @@ def build_liability_section_html(p1_title, p1_ratio, p1_reasons, p2_title, p2_ra
             + "<hr class='liability-divider' />"
             + "".join(party_blocks[1:])
         )
-    inner_content = preamble + joined_parties + _taaddi_closing_html()
+    companion_html = ""
+    try:
+        companion_lines = companion_opinion_paragraphs(
+            st.session_state.get("parties") or [],
+            st.session_state.get("vehicles") or [],
+            st.session_state.get("est_declarations") if isinstance(st.session_state.get("est_declarations"), dict) else {},
+        )
+    except Exception:
+        companion_lines = []
+    if companion_lines:
+        companion_html = "".join(
+            "<div class='liability-block liability-companion'>"
+            f"<div class='liability-heading'>{html.escape(line)}</div>"
+            "</div>"
+            for line in companion_lines
+        )
+    inner_content = preamble + joined_parties + companion_html + _taaddi_closing_html()
     return (
         '<div class="a4-keep-together liability-section">'
         f'<div class="section-badge">الرأي والمسؤولية</div>'
@@ -9502,13 +9586,50 @@ def build_liability_section_html(p1_title, p1_ratio, p1_reasons, p2_title, p2_ra
 
 
 
-_LIABILITY_RATIO_LOOKUP = {"100% الطرف الأول | 0% الطرف الثاني": (100, 0), "75% الطرف الأول | 25% الطرف الثاني": (75, 25), "50% الطرف الأول | 50% الطرف الثاني": (50, 50), "25% الطرف الأول | 75% الطرف الثاني": (25, 75), "0% الطرف الأول | 100% الطرف الثاني": (0, 100)}
+_LIABILITY_RATIO_LOOKUP = {
+    "100% الطرف الأول | 0% الطرف الثاني": (100, 0),
+    "75% الطرف الأول | 25% الطرف الثاني": (75, 25),
+    "50% الطرف الأول | 50% الطرف الثاني": (50, 50),
+    "25% الطرف الأول | 75% الطرف الثاني": (25, 75),
+    "0% الطرف الأول | 100% الطرف الثاني": (0, 100),
+    SINGLE_RATIO_FULL: (100, 0),
+    SINGLE_RATIO_NONE: (0, 0),
+}
+_TWO_PARTY_RATIO_OPTIONS = (
+    "100% الطرف الأول | 0% الطرف الثاني",
+    "75% الطرف الأول | 25% الطرف الثاني",
+    "50% الطرف الأول | 50% الطرف الثاني",
+    "25% الطرف الأول | 75% الطرف الثاني",
+    "0% الطرف الأول | 100% الطرف الثاني",
+)
+_SINGLE_RATIO_OPTIONS = (SINGLE_RATIO_FULL, SINGLE_RATIO_NONE)
+
+
+def _active_liability_ratio_options() -> list[str]:
+    if _session_liability_case_kind() == "single":
+        return list(_SINGLE_RATIO_OPTIONS)
+    return list(_TWO_PARTY_RATIO_OPTIONS)
+
+
+def _coerce_liability_ratio_choice(selected: str) -> str:
+    opts = _active_liability_ratio_options()
+    value = str(selected or "").strip()
+    if value in opts:
+        return value
+    p1, _p2 = _LIABILITY_RATIO_LOOKUP.get(value, (100, 0))
+    if _session_liability_case_kind() == "single":
+        return SINGLE_RATIO_NONE if int(p1 or 0) <= 0 else SINGLE_RATIO_FULL
+    if value == SINGLE_RATIO_NONE:
+        return "0% الطرف الأول | 100% الطرف الثاني"
+    if value == SINGLE_RATIO_FULL:
+        return "100% الطرف الأول | 0% الطرف الثاني"
+    return opts[0]
 
 
 def _persist_liability_ratio_selection(selected: str, *, mark_manual: bool | None = True) -> None:
     """احفظ نسبة المسؤولية في متغير دائم محمي لا يُفقد عند التنقل بين التبويبات."""
-    opts = list(_LIABILITY_RATIO_LOOKUP.keys())
-    value = str(selected or "").strip()
+    opts = _active_liability_ratio_options()
+    value = _coerce_liability_ratio_choice(selected)
     if value not in opts:
         value = opts[0]
     st.session_state[SAVED_LIABILITY_RATIO_SELECT] = value
@@ -9539,12 +9660,14 @@ def _on_liability_ratio_select_change() -> None:
 
 
 def _ensure_liability_ratio_defaults() -> None:
-    opts = list(_LIABILITY_RATIO_LOOKUP.keys())
-    saved = str(st.session_state.get(SAVED_LIABILITY_RATIO_SELECT) or "").strip()
-    current = str(st.session_state.get("liability_ratio_select") or "").strip()
+    opts = _active_liability_ratio_options()
+    saved = _coerce_liability_ratio_choice(st.session_state.get(SAVED_LIABILITY_RATIO_SELECT) or "")
+    current = _coerce_liability_ratio_choice(st.session_state.get("liability_ratio_select") or "")
     if saved in opts:
         st.session_state["liability_ratio_select"] = saved
+        st.session_state[SAVED_LIABILITY_RATIO_SELECT] = saved
     elif current in opts:
+        st.session_state["liability_ratio_select"] = current
         st.session_state[SAVED_LIABILITY_RATIO_SELECT] = current
     else:
         default = opts[0]
@@ -9554,6 +9677,8 @@ def _ensure_liability_ratio_defaults() -> None:
         st.session_state[LIABILITY_RATIO_IS_MANUAL] = False
     value = str(st.session_state.get("liability_ratio_select") or opts[0])
     p1, p2 = _LIABILITY_RATIO_LOOKUP.get(value, (100, 0))
+    if _session_liability_case_kind() == "single":
+        p2 = 0
     st.session_state["p1_ratio"] = int(p1)
     st.session_state["p2_ratio"] = int(p2)
 
@@ -9562,7 +9687,7 @@ def restore_liability_ratio_automatic() -> None:
     """استعادة تلقائية صريحة لنسبة المسؤولية (زر استعادة / حادث جديد)."""
     st.session_state[LIABILITY_RATIO_IS_MANUAL] = False
     st.session_state[LIABILITY_RATIO_RESTORE_FLAG] = True
-    default = list(_LIABILITY_RATIO_LOOKUP.keys())[0]
+    default = _active_liability_ratio_options()[0]
     _persist_liability_ratio_selection(default, mark_manual=False)
 
 
@@ -9577,16 +9702,21 @@ def resolve_liability_ratios_from_session(*, update_widget_state: bool = True):
         or get_form_value("liability_ratio_select")
         or "100% الطرف الأول | 0% الطرف الثاني"
     )
-    # نسب الفقرة (60/2) فقط: 100 و75 و50 و25 و0 دون قيم وسيطة
+    selected = _coerce_liability_ratio_choice(selected)
+    # نسب الفقرة (60/2) فقط: 100 و75 و50 و25 و0 دون قيم وسيطة، أو خيارا الطرف الواحد
     if selected not in _LIABILITY_RATIO_LOOKUP:
-        selected = "100% الطرف الأول | 0% الطرف الثاني"
+        selected = _active_liability_ratio_options()[0]
         if update_widget_state and not st.session_state.get(LIABILITY_RATIO_IS_MANUAL):
             st.session_state.liability_ratio_select = selected
             st.session_state[SAVED_LIABILITY_RATIO_SELECT] = selected
     elif update_widget_state:
         # لا تُعدّل اختيار المستخدم اليدوي؛ فقط زامن المحفوظ
         st.session_state[SAVED_LIABILITY_RATIO_SELECT] = selected
+        if st.session_state.get("liability_ratio_select") != selected:
+            st.session_state["liability_ratio_select"] = selected
     p1_ratio, p2_ratio = _LIABILITY_RATIO_LOOKUP.get(selected, (100, 0))
+    if _session_liability_case_kind() == "single":
+        p2_ratio = 0
     p1_title = str(
         get_form_value("p1_title_input")
         or st.session_state.get("party_role_title_1")
@@ -10692,8 +10822,9 @@ st.components.v1.html("""
       function placeMenuButton() {
         var mobile = window.parent.innerWidth <= 768;
         if (mobile) {
-          btn.style.cssText = 'position:fixed;top:8px;right:10px;z-index:9999999;display:inline-flex;align-items:center;margin:0;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#1E3A5F;color:#FFFFFF;border:1px solid rgba(255,255,255,0.35);box-shadow:0 4px 12px rgba(0,0,0,0.35);max-width:calc(100vw - 20px);';
-          if (btn.parentElement !== doc.body) doc.body.appendChild(btn);
+          btn.style.cssText = 'position:relative;top:auto;right:auto;z-index:20;display:flex;align-items:center;justify-content:center;margin:8px 10px 10px auto;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#1E3A5F;color:#FFFFFF;border:1px solid rgba(255,255,255,0.35);box-shadow:0 4px 12px rgba(0,0,0,0.35);max-width:calc(100vw - 20px);width:max-content;';
+          var host = doc.querySelector('[data-testid="stMain"] .block-container') || doc.querySelector('[data-testid="stMain"]') || doc.body;
+          if (btn.parentElement !== host) host.insertBefore(btn, host.firstChild);
         } else {
           btn.style.cssText = 'position:fixed;top:8px;right:10px;z-index:9999999;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#1E3A5F;color:#FFFFFF;border:1px solid rgba(255,255,255,0.35);box-shadow:0 4px 12px rgba(0,0,0,0.35);max-width:calc(100vw - 20px);';
           if (btn.parentElement !== doc.body) doc.body.appendChild(btn);
@@ -12235,7 +12366,15 @@ def _narrative_party_clause(slot: int, parties: list[dict]) -> str:
         companion_name = str(companion.get("الاسم") or "").strip()
         companions.append(f"المرافق / {companion_name}" if companion_name else "المرافق")
     companion_bit = (" وبرفقته " + "، و".join(companions)) if companions else ""
-    return f"المركبة {ordinal} {label} {driver}{companion_bit}"
+    driver_count = len([
+        row for row in parties
+        if isinstance(row, dict) and not _is_non_driver_role(row.get("المشاركة"))
+        and (str(row.get("الاسم") or "").strip() or str(row.get("المشاركة") or "").strip())
+    ])
+    vehicle_word = "المركبة" if driver_count <= 1 else f"المركبة {ordinal}"
+    if driver_count <= 1 and name:
+        driver = f"بقيادة السائق / {name}"
+    return f"{vehicle_word} {label} {driver}{companion_bit}"
 
 
 def _narrative_outcome(parties: list[dict]) -> str:
@@ -12307,7 +12446,12 @@ def generate_full_accident_narrative(selected_article_ids=None, **_kwargs) -> st
     cause = str(st.session_state.get("p1_acc_cause") or "").strip()
     road = _narrative_road_phrase(location)
     first_vehicle = _narrative_party_clause(1, parties)
-    second_vehicle = _narrative_party_clause(2, parties) if len([p for p in parties if not _is_non_driver_role(p.get("المشاركة"))]) >= 2 or acc_type in ("تصادم مركبتين", "تصادم متعدد") else ""
+    _driver_n = len([
+        p for p in parties
+        if isinstance(p, dict) and not _is_non_driver_role(p.get("المشاركة"))
+        and (str(p.get("الاسم") or "").strip() or str(p.get("المشاركة") or "").strip())
+    ])
+    second_vehicle = _narrative_party_clause(2, parties) if _driver_n >= 2 else ""
     pedestrian = next((p for p in parties if _is_pedestrian_party(p)), None)
     pedestrian_name = str((pedestrian or {}).get("الاسم") or "").strip()
     pedestrian_who = f"عابر الطريق المشاة / {pedestrian_name}" if pedestrian_name else "عابر الطريق المشاة"
@@ -12397,7 +12541,13 @@ def generate_full_accident_narrative(selected_article_ids=None, **_kwargs) -> st
     else:
         motion = f"{road}، كانت {first_vehicle} سائرة في مسارها"
         result = f"فوقع الحادث{impact_bit}"
-    if ratio_1 > 0 and ratio_2 <= 0:
+    if not second_vehicle and ratio_1 > 0:
+        fault = (
+            f"ونشأ الخطر في المسافة الحرجة بسبب {primary or 'انحراف المركبة أو فقد السيطرة عليها'} من قائد المركبة"
+        )
+    elif not second_vehicle and ratio_1 <= 0:
+        fault = "ونشأ الحادث عن عارض مفاجئ أو سبب خارجي لا يد لقائد المركبة فيه"
+    elif ratio_1 > 0 and ratio_2 <= 0:
         fault = (
             f"ونشأ الخطر في المسافة الحرجة بسبب {primary or 'اعتراض المركبة الأولى للمسار'} من قائد المركبة الأولى، "
             "ففوجئ قائد المركبة الثانية وهو سالك مساره النظامي باعتراض المركبة الأولى دون تمكنه من تلافي الاصطدام"
@@ -12416,10 +12566,16 @@ def generate_full_accident_narrative(selected_article_ids=None, **_kwargs) -> st
         fault = f"ونشأ الخطر في المسافة الحرجة بسبب {primary}"
     else:
         fault = "ونشأ الخطر في المسافة الحرجة قبيل نقطة الالتقاء"
-    settle = (
-        "وبعد الارتطام استمرت حركة المركبات وفق محصلة الدفع الحركي وزاوية الاصطدام حتى استقرارها "
-        "في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)"
-    )
+    if second_vehicle:
+        settle = (
+            "وبعد الارتطام استمرت حركة المركبات وفق محصلة الدفع الحركي وزاوية الاصطدام حتى استقرارها "
+            "في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)"
+        )
+    else:
+        settle = (
+            "وبعد وقوع الحادث استقرت المركبة في موضعها النهائي الموقّع بالأبعاد والاتجاهات "
+            "في الرسم الكروكي المعتمد بالصفحة رقم (٢)"
+        )
     outcome = _narrative_outcome(parties)
     admin_tail = ""
     if administrative:
@@ -13228,9 +13384,10 @@ if st.session_state.active_tab in (MAIN_TAB_OPTIONS[2], MAIN_TAB_OPTIONS[4]):
     _role_titles = refresh_party_role_titles(force=False)
     if st.session_state.active_tab == MAIN_TAB_OPTIONS[4]:
         st.markdown("### ⚖️ الرأي وتوزيع نسب المسؤولية")
+        _liability_case_kind = _session_liability_case_kind()
         _liability_party_rows = _party_rows_for_liability(st.session_state.get("parties") or [])
         _license_violation_parties = _unqualified_driver_parties(st.session_state.get("parties") or [])
-        # استبعاد الراكب/المشاة من قوائم توزيع المسؤولية ومخالفات رخصة القيادة
+        # استبعاد المرافق والراكب والشاهد وصاحب الممتلكات من أطراف توزيع نسب الخطأ
         if _liability_party_rows:
             _liab_labels = []
             for _idx, p in enumerate(_liability_party_rows, start=1):
@@ -13239,10 +13396,25 @@ if st.session_state.active_tab in (MAIN_TAB_OPTIONS[2], MAIN_TAB_OPTIONS[4]):
                     or build_driver_party_title(_idx)
                     or (p.get("الطرف") or "طرف")
                 )
-                _liab_labels.append(
-                    f"{_role_title} — {(p.get('الاسم') or 'بدون اسم')} | {(p.get('التأهيل') or '')}"
-                )
-            st.caption("أطراف توزيع المسؤولية (السائقون فقط — الراكب/المشاة مستبعدون): " + " · ".join(_liab_labels))
+                if _is_pedestrian_party(p):
+                    _ped_name = p.get("الاسم") or "بدون اسم"
+                    _role_title = f"الطرف الثاني — المشاة / {_ped_name}"
+                _party_name = str(p.get("الاسم") or "").strip()
+                _qual = str(p.get("التأهيل") or "").strip()
+                if _party_name and _party_name in str(_role_title):
+                    _label = str(_role_title)
+                else:
+                    _label = f"{_role_title} / {_party_name or 'بدون اسم'}"
+                if _qual and _qual not in _label:
+                    _label = f"{_label} | {_qual}"
+                _liab_labels.append(_label)
+            if _liability_case_kind == "single":
+                _caption_head = "أطراف توزيع المسؤولية (قائد المركبة فقط — المرافق مستبعد): "
+            elif _liability_case_kind == "pedestrian":
+                _caption_head = "أطراف توزيع المسؤولية (قائد المركبة والمشاة): "
+            else:
+                _caption_head = "أطراف توزيع المسؤولية (قادة المركبات المسجلون): "
+            st.caption(_caption_head + " · ".join(_liab_labels))
         _expired_license_parties = [p for p in _liability_party_rows if _is_expired_license_driver(p)]
         if _expired_license_parties:
             _exp_labels = [
@@ -13263,7 +13435,9 @@ if st.session_state.active_tab in (MAIN_TAB_OPTIONS[2], MAIN_TAB_OPTIONS[4]):
             if "art_32" in _sel and "art_77" not in _sel:
                 st.caption("إن سمح المالك لغير المرخص بالقيادة، أدرج المادة (77) لتضامن المالك في المسؤولية المادية.")
         _ensure_liability_ratio_defaults()
-        ratio_options = list(_LIABILITY_RATIO_LOOKUP.keys())
+        ratio_options = _active_liability_ratio_options()
+        if str(st.session_state.get("liability_ratio_select") or "") not in ratio_options:
+            st.session_state["liability_ratio_select"] = ratio_options[0]
         _ratio_head_l, _ratio_head_r = st.columns([4, 1.2])
         with _ratio_head_r:
             if st.session_state.get(LIABILITY_RATIO_IS_MANUAL):
@@ -13285,6 +13459,8 @@ if st.session_state.active_tab in (MAIN_TAB_OPTIONS[2], MAIN_TAB_OPTIONS[4]):
         p1_ratio, p2_ratio = _LIABILITY_RATIO_LOOKUP[selected_ratio]
         p1_ratio = int(p1_ratio)
         p2_ratio = int(p2_ratio)
+        if _liability_case_kind == "single":
+            p2_ratio = 0
         st.session_state["p1_ratio"] = p1_ratio
         st.session_state["p2_ratio"] = p2_ratio
         _p2_driver_title = (
@@ -13292,39 +13468,54 @@ if st.session_state.active_tab in (MAIN_TAB_OPTIONS[2], MAIN_TAB_OPTIONS[4]):
             or st.session_state.get("party_role_title_2")
             or build_driver_party_title(2)
         )
-        c_t1, c_t2 = st.columns(2)
-        with c_t1:
+        if _liability_case_kind == "pedestrian":
+            _ped_row = next((row for row in _liability_party_rows if _is_pedestrian_party(row)), {})
+            _ped_name = str((_ped_row or {}).get("الاسم") or "").strip()
+            _p2_driver_title = f"الطرف الثاني — المشاة / {_ped_name}" if _ped_name else "الطرف الثاني — المشاة"
+        if _liability_case_kind == "single":
             p1_title = st.text_input(
-                "صفة الطرف الأول في التقرير:",
+                "صفة قائد المركبة في التقرير:",
                 key="p1_title_input"
             )
-        with c_t2:
-            p2_role_options = [
-                _p2_driver_title,
-                "عابر الطريق (المشاة)",
-                "قائد الدراجة النارية / الهوائية",
-                "تحديد صفة مخصصة",
-            ]
-            # ترحيل القيمة القديمة لصفة الطرف الثاني إلى الصيغة الجديدة باسم السائق
-            _cur_p2 = str(st.session_state.get("p2_role_select") or "")
-            if _cur_p2 not in p2_role_options:
-                if _is_auto_managed_party_title(_cur_p2, 2) or _cur_p2.startswith("قائد المركبة الثانية"):
-                    st.session_state.p2_role_select = _p2_driver_title
-                else:
-                    st.session_state.p2_role_select = p2_role_options[0]
-            p2_role_type = st.selectbox(
-                "نوع وصفة الطرف الثاني:",
-                options=p2_role_options,
-                key="p2_role_select"
-            )
-            if p2_role_type == "تحديد صفة مخصصة":
-                p2_title = st.text_input(
-                    "اكتب صفة الطرف الثاني:",
-                    key="p2_custom_title"
+            p2_title = ""
+            st.session_state["p2_title"] = ""
+        else:
+            c_t1, c_t2 = st.columns(2)
+            with c_t1:
+                p1_title = st.text_input(
+                    "صفة الطرف الأول في التقرير:",
+                    key="p1_title_input"
                 )
-            else:
-                p2_title = p2_role_type
-            st.session_state["p2_title"] = p2_title
+            with c_t2:
+                if _liability_case_kind == "pedestrian":
+                    p2_role_options = [_p2_driver_title, "تحديد صفة مخصصة"]
+                else:
+                    p2_role_options = [
+                        _p2_driver_title,
+                        "عابر الطريق (المشاة)",
+                        "قائد الدراجة النارية / الهوائية",
+                        "تحديد صفة مخصصة",
+                    ]
+                # ترحيل القيمة القديمة لصفة الطرف الثاني إلى الصيغة الجديدة باسم السائق
+                _cur_p2 = str(st.session_state.get("p2_role_select") or "")
+                if _cur_p2 not in p2_role_options:
+                    if _liability_case_kind == "pedestrian" or _is_auto_managed_party_title(_cur_p2, 2) or _cur_p2.startswith("قائد المركبة الثانية"):
+                        st.session_state.p2_role_select = _p2_driver_title
+                    else:
+                        st.session_state.p2_role_select = p2_role_options[0]
+                p2_role_type = st.selectbox(
+                    "نوع وصفة الطرف الثاني:",
+                    options=p2_role_options,
+                    key="p2_role_select"
+                )
+                if p2_role_type == "تحديد صفة مخصصة":
+                    p2_title = st.text_input(
+                        "اكتب صفة الطرف الثاني:",
+                        key="p2_custom_title"
+                    )
+                else:
+                    p2_title = p2_role_type
+                st.session_state["p2_title"] = p2_title
         # عند 0% امسح أسباب ذلك الطرف فوراً من الحقل ومن A4
         _clear_zero_ratio_liability_reasons(p1_ratio, p2_ratio)
         try:
@@ -13347,7 +13538,7 @@ if st.session_state.active_tab in (MAIN_TAB_OPTIONS[2], MAIN_TAB_OPTIONS[4]):
             )
         else:
             p1_reasons = ""
-        if p2_ratio > 0:
+        if _liability_case_kind != "single" and p2_ratio > 0:
             p2_reasons = render_tab3_locked_text_area(
                 "p2_reasons",
                 f"المواد النظامية وأسباب تحديد المسؤولية ونسبتها على {p2_title} ({p2_ratio}%) — (كل سبب في سطر جديد):",
@@ -14583,12 +14774,16 @@ div[data-testid="stElementContainer"]:has(iframe[height="0px"]) {
     min-width: 46px !important;
     max-width: 46px !important;
   }
+  [data-testid="stMultiSelect"],
+  [data-testid="stMultiSelect"] > div,
+  [data-testid="stMultiSelect"] [data-baseweb="select"],
   [data-testid="stMultiSelect"] [data-baseweb="select"] > div,
   [data-testid="stMultiSelect"] [data-baseweb="select"] span {
     white-space: normal !important;
     overflow: visible !important;
     text-overflow: unset !important;
     height: auto !important;
+    min-height: 44px !important;
     max-width: 100% !important;
   }
   [data-testid="stMultiSelect"] [data-baseweb="tag"],
@@ -14596,6 +14791,13 @@ div[data-testid="stElementContainer"]:has(iframe[height="0px"]) {
     max-width: 100% !important;
     white-space: normal !important;
     height: auto !important;
+    overflow: visible !important;
+  }
+  [data-testid="stMultiSelect"] .react-aria-ComboBox,
+  [data-testid="stMultiSelect"] .react-aria-ComboBox > [role="group"],
+  [data-testid="stMultiSelect"] [role="group"] {
+    height: auto !important;
+    max-height: none !important;
     overflow: visible !important;
   }
   [data-testid="stMultiSelectTagsContainer"] {
@@ -14607,6 +14809,12 @@ div[data-testid="stElementContainer"]:has(iframe[height="0px"]) {
     height: auto !important;
     max-height: none !important;
     width: 100% !important;
+  }
+  [data-testid="stMultiSelectTagsContainer"] span {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    white-space: normal !important;
   }
   [data-testid="stMultiSelectTagsContainer"] > span,
   [data-testid="stMultiSelectTagsContainer"] span {
@@ -14667,6 +14875,23 @@ st.markdown(
   header[data-testid="stHeader"] {
     height: 0 !important;
     min-height: 0 !important;
+  }
+  [data-testid="stSidebarCollapseButton"],
+  [data-testid="stSidebarCollapsedControl"],
+  [data-testid="collapsedControl"],
+  [data-testid="stExpandSidebarButton"],
+  [data-testid="stBaseButton-headerNoPadding"],
+  header[data-testid="stHeader"] button {
+    display: none !important;
+    visibility: hidden !important;
+    width: 0 !important;
+    height: 0 !important;
+    overflow: hidden !important;
+  }
+  #bayanah-right-menu-toggle {
+    position: relative !important;
+    top: auto !important;
+    right: auto !important;
   }
   [data-testid="stMain"] .block-container,
   [data-testid="stMainBlockContainer"] {

@@ -9,7 +9,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-from opinion_engine import opinion_print_lines
+from opinion_engine import (
+    companion_opinion_paragraphs,
+    liability_case_kind,
+    opinion_print_lines,
+    real_vehicle_rows,
+)
 from investigation_engine import (
     FILE_STATUS_APPROVED,
     INJURED_UNABLE,
@@ -366,6 +371,9 @@ def vehicle_inspection_clause(index: int, vehicle: dict[str, Any], case: dict[st
     model_bit = (" " + " ".join(extras)) if extras else ""
     plate_bit = f" ولوحتها {ltr(plate)}" if plate else ""
     serial_bit = f" ورقمها التسلسلي {ltr(serial)}" if serial else ""
+    real_count = len(_print_vehicle_rows(case)) if "_print_vehicle_rows" in globals() else 0
+    if real_count <= 1:
+        return f"المركبة نوعها {kind}{model_bit}{plate_bit}{serial_bit} وقد لحق بها {damage}"
     ordinal = _VEHICLE_ORDINALS[index - 1] if 1 <= index <= len(_VEHICLE_ORDINALS) else to_arabic_digits(index)
     return f"المركبة {ordinal} نوعها {kind}{model_bit}{plate_bit}{serial_bit} وقد لحق بها {damage}"
 
@@ -1260,7 +1268,35 @@ def _file_open_prose(case: dict[str, Any], settings: dict[str, Any]) -> str:
         opener = f"{opener} / {name}"
     date = meta.get("opened_date") or report.get("accident_date") or "............"
     time = format_print_time_phrase(meta.get("opened_time") or report.get("accident_time") or "")
-    if parties:
+    vehicles = [row for row in (case.get("vehicles") or []) if isinstance(row, dict)]
+    case_kind = liability_case_kind(parties, vehicles)
+    if parties and case_kind == "single":
+        driver = next((party for party in parties if isinstance(party, dict) and "سائق" in str(party.get("role") or party.get("المشاركة") or "")), None)
+        if driver is None:
+            driver = next((party for party in parties if isinstance(party, dict)), {})
+        companions = [
+            party for party in parties
+            if isinstance(party, dict) and any(token in str(party.get("role") or party.get("المشاركة") or "") for token in ("مرافق", "راكب"))
+        ]
+        vehicle = (real_vehicle_rows(vehicles) or vehicles or [{}])[0]
+        veh_label = " ".join(
+            bit for bit in (
+                str(vehicle.get("vehicle_type") or vehicle.get("نوع المركبة") or "").strip(),
+                str(vehicle.get("model") or vehicle.get("الموديل") or "").strip(),
+            ) if bit
+        ) or "المركبة"
+        plate = str(vehicle.get("plate") or vehicle.get("plate_no") or vehicle.get("رقم اللوحة") or "").strip()
+        plate_bit = f" لوحة ({plate})" if plate else ""
+        driver_name = str((driver or {}).get("name") or (driver or {}).get("الاسم") or "................")
+        companion_bits = []
+        for companion in companions:
+            c_name = str(companion.get("name") or companion.get("الاسم") or "................")
+            companion_bits.append(f"المرافق / {c_name}")
+        companion_text = (" وبرفقته " + "، و".join(companion_bits)) if companion_bits else ""
+        parties_text = (
+            f"والحادث لمركبة واحدة ({veh_label}{plate_bit}) بقيادة السائق / {driver_name}{companion_text}"
+        )
+    elif parties:
         party_bits = [
             f"الطرف ({to_arabic_digits(index)}) {party.get('role') or ''} / {party.get('name') or '................'}"
             for index, party in enumerate(parties, start=1)
@@ -1321,7 +1357,13 @@ def _inspection_section_html(title: str, body: str, force_page4: bool = False) -
 def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> str:
     report = case.get("report") or {}
     parties = case.get("parties") or []
-    vehicles = case.get("vehicles") or []
+    vehicles = [
+        row for row in (case.get("vehicles") or [])
+        if isinstance(row, dict) and any(
+            str(row.get(key) or "").strip()
+            for key in ("vehicle_type", "نوع المركبة", "plate", "plate_no", "رقم اللوحة", "serial_no", "الرقم التسلسلي")
+        )
+    ]
     opinion = case.get("technical_opinion") or {}
     sketch = case.get("sketch") or {}
     party_bits = [
@@ -1427,7 +1469,7 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
         casualty_arrival = f"{casualty_arrival} إلى {hospital_name}"
     dispatch_body = (
         f"وبعد تلقي البلاغ جرى الانتقال الفوري لموقع الحادث واستغرق الوقت للوصول حوالي ({to_arabic_digits(response_minutes)}) دقائق، "
-        f"وعند الوصول للموقع وُجد الحادث عبارة عن ({accident_kind}) وكانت المركبات ({vehicles_arrival})، "
+        f"وعند الوصول للموقع وُجد الحادث عبارة عن ({accident_kind}) وكانت {'المركبة' if len(vehicles) <= 1 else 'المركبات'} ({vehicles_arrival})، "
         f"كما تبيّن ({casualty_arrival})، "
         f"وعلى الفور جرى تأمين مسرح الحادث بوسائل السلامة التحذيرية وتنظيم حركة السير للمحافظة على معالم الموقع والآثار المادية."
     )
@@ -1446,7 +1488,7 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
             else "وجرى تتبع آثار الفرملة والاحتكاك وتناثر الأجزاء وتسرب السوائل في مسرح الحادث"
         )
         party_text = "، ".join(bit for bit in party_bits if bit) or "الأطراف المسجلة في الملف"
-        vehicle_text = "، ".join(bit for bit in vehicle_bits if bit) or "المركبات المشتركة في الحادث"
+        vehicle_text = "، ".join(bit for bit in vehicle_bits if bit) or ("المركبة محل الحادث" if len(vehicles) <= 1 else "المركبات المشتركة في الحادث")
         how_bit = how_occurred or narrative or (
             "ومن واقع المعاينة الميدانية وتتبع مسارات المركبات والقرائن المادية اتضحت كيفية وقوع الحادث"
         )
@@ -1456,7 +1498,7 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
                 f"وأن طبيعة وهندسة الموقع {geometry}، وأن حالة سطح الطريق {surface}"
             ),
             f"والأطراف هم {party_text}",
-            f"والمركبات هي {vehicle_text}",
+            f"{'والمركبة هي' if len(vehicles) <= 1 else 'والمركبات هي'} {vehicle_text}",
             clue_bit,
             (
                 f"وحُدد مركز نقطة الالتقاء"
@@ -1464,7 +1506,11 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
                 "استناداً إلى القرائن المادية المرصودة"
             ),
             how_bit,
-            "وقد استقرت المركبات في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)",
+            (
+                "وقد استقرت المركبة في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)"
+                if len(vehicles) <= 1
+                else "وقد استقرت المركبات في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)"
+            ),
         )
     inspection_body = notes_blob
     missing_party_bits = []
@@ -1484,7 +1530,10 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
     if missing_party_bits:
         inspection_body = join_prose(inspection_body, "والأطراف هم " + "، ".join(missing_party_bits))
     if missing_vehicle_bits:
-        inspection_body = join_prose(inspection_body, "والمركبات هي " + "، ".join(missing_vehicle_bits))
+        inspection_body = join_prose(
+            inspection_body,
+            ("والمركبة هي " if len(vehicles) <= 1 else "والمركبات هي ") + "، ".join(missing_vehicle_bits),
+        )
     legal_texts = " ".join(filter_legal_texts_for_cause(opinion.get("legal_texts") or [], case))
     causes_body = join_prose(
         causes or "تُحدد أسباب الحادث وفق المعاينة وأقوال الأطراف.",
@@ -1495,7 +1544,11 @@ def _inspection_source_html(case: dict[str, Any], settings: dict[str, Any]) -> s
         f"الإصابات {to_arabic_digits(injuries_n)}",
         f"والوفيات {to_arabic_digits(deaths_n)}",
         results_text,
-        "والتلفيات المادية وفق معاينة المركبات والموقع" if not results_text else "",
+        (
+            "والتلفيات المادية وفق معاينة المركبة والموقع"
+            if (not results_text and len(vehicles) <= 1)
+            else ("والتلفيات المادية وفق معاينة المركبات والموقع" if not results_text else "")
+        ),
     )
     speed_body = (
         "سرعة الطريق غير محددة بلوحة إرشادية بالموقع"
@@ -1619,22 +1672,58 @@ def _kroky_road_svg(kind: str) -> str:
     )
 
 
+def _print_vehicle_rows(case: dict[str, Any]) -> list[dict[str, Any]]:
+    rows = []
+    for vehicle in case.get("vehicles") or []:
+        if not isinstance(vehicle, dict):
+            continue
+        blob = " ".join(
+            str(vehicle.get(key) or "").strip()
+            for key in ("vehicle_type", "نوع المركبة", "plate", "plate_no", "رقم اللوحة", "serial_no", "الرقم التسلسلي")
+        )
+        if blob.strip():
+            rows.append(vehicle)
+    return rows
+
+
 def build_kroky_svg(case: dict[str, Any]) -> str:
     sketch = case.get("sketch") or {}
     report = case.get("report") or {}
-    vehicles = [row for row in (case.get("vehicles") or []) if isinstance(row, dict)]
+    vehicles = _print_vehicle_rows(case)
     road = esc(sketch.get("road_name") or report.get("road_name") or report.get("location") or "موقع الحادث")
     kind = _kroky_road_kind(case)
     first = vehicles[0] if vehicles else {}
     second = vehicles[1] if len(vehicles) > 1 else {}
     impact_x, impact_y = (460, 300) if kind != "single" else (470, 300)
+    accident_blob = " ".join(
+        str(part or "")
+        for part in (report.get("accident_class"), report.get("scenario_id"), report.get("cause"), sketch.get("notes"))
+    )
+    single_vehicle = len(vehicles) <= 1
+    if single_vehicle:
+        if "انقلاب" in accident_blob:
+            angle = 78
+        elif "جسم" in accident_blob or "ثابت" in accident_blob:
+            angle = 18
+        else:
+            angle = 32
+        vehicle_svg = _kroky_vehicle_svg(1, impact_x - 18, impact_y + 6, angle, first)
+        obstacle = ""
+        if "جسم" in accident_blob or "ثابت" in accident_blob:
+            obstacle = (
+                f'<rect x="{impact_x + 54}" y="{impact_y - 28}" width="18" height="56" rx="3" fill="#78716c" stroke="#44403c" stroke-width="1.4"/>'
+                f'<text x="{impact_x + 63}" y="{impact_y + 46}" text-anchor="middle" font-size="11">جسم ثابت</text>'
+            )
+    else:
+        vehicle_svg = _kroky_vehicle_svg(1, impact_x - 92, impact_y + 8, 8, first) + _kroky_vehicle_svg(2, impact_x + 96, impact_y - 10, 188, second)
+        obstacle = ""
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 620" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="الرسم الكروكي الهندسي" font-family="Noto Naskh Arabic, Traditional Arabic, Simplified Arabic, serif">'
         '<rect x="0" y="0" width="920" height="620" fill="#ffffff"/>'
         f'<text x="460" y="36" text-anchor="middle" font-size="20" font-weight="700">{road}</text>'
         + _kroky_road_svg(kind)
-        + _kroky_vehicle_svg(1, impact_x - 92, impact_y + 8, 8, first)
-        + _kroky_vehicle_svg(2, impact_x + 96, impact_y - 10, 188, second)
+        + vehicle_svg
+        + obstacle
         + f'<polygon points="{impact_x},{impact_y - 16} {impact_x + 5},{impact_y - 5} {impact_x + 16},{impact_y - 5} {impact_x + 7},{impact_y + 2} {impact_x + 11},{impact_y + 14} {impact_x},{impact_y + 7} {impact_x - 11},{impact_y + 14} {impact_x - 7},{impact_y + 2} {impact_x - 16},{impact_y - 5} {impact_x - 5},{impact_y - 5}" fill="#b45309" stroke="#7c2d12" stroke-width="1"/>'
         + '<text x="860" y="40" text-anchor="middle" font-size="15" font-weight="700">شمال ↑</text>'
         + "</svg>"
@@ -1692,12 +1781,20 @@ def _sketch_page_html(case: dict[str, Any], settings: dict[str, Any], page_no: i
         parts.append('<div class="sketch-missing">لا يوجد رسم كروكي أو تصوير جوي معتمد</div>')
     legend_items = [str(item).strip() for item in (sketch.get("legend_keys") or []) if str(item).strip()]
     if not legend_items:
-        legend_items = [
-            "المركبة الأولى (الطرف الأول)",
-            "المركبة الثانية (الطرف الثاني)",
-            "نقطة الاصطدام والالتقاء",
-            "اتجاه سير المركبات قبل الحادث",
-        ]
+        if len(_print_vehicle_rows(case)) <= 1:
+            legend_items = [
+                "المركبة (قائد المركبة)",
+                "موضع الانحراف أو الانقلاب أو الاصطدام",
+                "اتجاه سير المركبة قبل الحادث",
+                "موضع استقرار المركبة النهائي",
+            ]
+        else:
+            legend_items = [
+                "المركبة الأولى (الطرف الأول)",
+                "المركبة الثانية (الطرف الثاني)",
+                "نقطة الاصطدام والالتقاء",
+                "اتجاه سير المركبات قبل الحادث",
+            ]
     legend_html = " — ".join(
         f"({to_arabic_digits(index)}) {esc(text)}" for index, text in enumerate(legend_items, start=1)
     )
@@ -2115,13 +2212,28 @@ def _opinion_referral_prose(case: dict[str, Any], settings: dict[str, Any]) -> s
 def _structured_opinion_text(case: dict[str, Any]) -> str:
     opinion = case.get("technical_opinion") or {}
     review = case.get("chief_review") or {}
-    return str(
+    text = str(
         opinion.get("structured_opinion")
         or review.get("liability_text")
         or review.get("opinion_text")
         or opinion.get("opinion_text")
         or ""
     ).strip()
+    parties = [row for row in (case.get("parties") or []) if isinstance(row, dict)]
+    vehicles = [row for row in (case.get("vehicles") or []) if isinstance(row, dict)]
+    if liability_case_kind(parties, vehicles) != "single":
+        return text
+    kept = []
+    for line in text.splitlines():
+        if "قائد المركبة الثانية" in line or "الطرف الثاني بنسبة" in line:
+            continue
+        kept.append(line)
+    cleaned = "\n".join(kept).strip()
+    declarations = case.get("declarations") if isinstance(case.get("declarations"), dict) else {}
+    for paragraph in companion_opinion_paragraphs(parties, vehicles, declarations):
+        if paragraph and paragraph not in cleaned:
+            cleaned = (cleaned + "\n" + paragraph).strip()
+    return cleaned
 
 
 _OPINION_HEADING_PREFIXES = (
