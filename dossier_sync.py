@@ -27,6 +27,9 @@ __all__ = [
     "rerun_app",
     "flush_widgets_to_session_state",
     "sync_dependent_engines",
+    "parties_health_signature",
+    "sync_casualty_counts_if_health_changed",
+    "casualty_count_mismatch_note",
     "persist_dossier_to_sqlite",
     "commit_and_save_dossier",
     "load_dossier_into_session",
@@ -390,16 +393,80 @@ def flush_widgets_to_session_state() -> None:
         safe_set_ss(ss, "est_chief_review", review)
 
 
+def _party_health_text(party: dict[str, Any] | None) -> str:
+    row = party or {}
+    return as_text(row.get("health_status") or row.get("الحالة") or row.get("الحالة الصحية") or row.get("health"))
+
+
+def _party_role_text(party: dict[str, Any] | None) -> str:
+    row = party or {}
+    return as_text(row.get("role") or row.get("المشاركة") or row.get("نوع المشاركة"))
+
+
+def parties_health_signature(parties: list[dict[str, Any]] | None) -> tuple[tuple[str, str], ...]:
+    """بصمة توزيع الحالات الصحية وأدوار الأطراف."""
+    rows = []
+    for party in parties or []:
+        if not isinstance(party, dict):
+            continue
+        rows.append((_party_health_text(party), _party_role_text(party)))
+    return tuple(rows)
+
+
+def _as_nonneg_int(value: Any) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def sync_casualty_counts_if_health_changed(ss=None, *, force: bool = False) -> bool:
+    """حدّث عدادي الإصابات والوفيات فقط عند تغيّر بصمة الحالات الصحية."""
+    if ss is None:
+        ss = _session()
+    from investigation_engine import injured_count, deceased_count
+
+    parties = [row for row in (ss.get("parties") or ss.get("p1_parties_records") or []) if isinstance(row, dict)]
+    signature = parties_health_signature(parties)
+    previous = ss.get("_last_parties_health_sig")
+    if not force and previous == signature:
+        return False
+    safe_set_ss(ss, "p1_acc_injuries", int(injured_count(parties)))
+    safe_set_ss(ss, "p1_acc_deaths", int(deceased_count(parties)))
+    safe_set_ss(ss, "_last_parties_health_sig", signature)
+    safe_set_ss(ss, "_casualty_counts_manual", False)
+    return True
+
+
+def casualty_count_mismatch_note(ss=None) -> str:
+    """ملاحظة إرشادية إذا اختلف العدّاد اليدوي عن مجموع حالات الأطراف."""
+    if ss is None:
+        ss = _session()
+    from investigation_engine import injured_count, deceased_count
+
+    parties = [row for row in (ss.get("parties") or ss.get("p1_parties_records") or []) if isinstance(row, dict)]
+    if not parties:
+        return ""
+    manual_injuries = _as_nonneg_int(ss.get("p1_acc_injuries"))
+    manual_deaths = _as_nonneg_int(ss.get("p1_acc_deaths"))
+    party_injuries = int(injured_count(parties))
+    party_deaths = int(deceased_count(parties))
+    if manual_injuries == party_injuries and manual_deaths == party_deaths:
+        return ""
+    return (
+        f"ملاحظة: القيمة المدخلة يدوياً (إصابات {manual_injuries}، وفيات {manual_deaths}) "
+        f"تختلف عن مجموع الحالات الصحية للأطراف (إصابات {party_injuries}، وفيات {party_deaths}). "
+        "اعتُمدت القيمة اليدوية ولن تُعاد كتابتها ما لم تتغير الحالة الصحية لأحد الأطراف."
+    )
+
+
 def sync_dependent_engines() -> dict[str, Any]:
     """حدّث العدادات والجسر دون مسح إجابات التحقيق التي حرّرها المستخدم."""
     ss = _session()
-    from investigation_engine import sync_death_count, sync_injury_count
-
     parties = [party_session_to_bridge(row) for row in (ss.get("parties") or []) if isinstance(row, dict)]
-    synced_deaths = int(sync_death_count(parties, ss.get("p1_acc_deaths") or 0) or 0)
-    synced_injuries = int(sync_injury_count(parties, ss.get("p1_acc_injuries") or 0) or 0)
-    safe_set_ss(ss, "p1_acc_deaths", synced_deaths)
-    safe_set_ss(ss, "p1_acc_injuries", synced_injuries)
+    sync_casualty_counts_if_health_changed(ss)
+    synced_deaths = _as_nonneg_int(ss.get("p1_acc_deaths"))
+    synced_injuries = _as_nonneg_int(ss.get("p1_acc_injuries"))
     previous_interrogations = ss.get("est_interrogations")
     previous_declarations = ss.get("est_declarations")
     previous_deaths = ss.get("est_death_records")
@@ -550,6 +617,9 @@ def load_dossier_into_session(payload: dict[str, Any] | None) -> None:
         safe_set_ss(ss, "p1_acc_deaths", report.get("deaths_count") or 0)
     if "injuries_count" in report:
         safe_set_ss(ss, "p1_acc_injuries", report.get("injuries_count") or 0)
+    # ثبّت البصمة بعد التحميل حتى لا تُطمس القيم المحفوظة في أول دورة، ثم تُحدَّث العدادات فقط إذا تغيّرت الحالات لاحقاً
+    safe_set_ss(ss, "_last_parties_health_sig", parties_health_signature(parties))
+    safe_set_ss(ss, "_casualty_counts_manual", False)
     sketch = data.get("sketch") or {}
     sketch_uri = as_text(sketch.get("image_data_uri"))
     if sketch_uri.startswith("data:image"):

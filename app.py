@@ -39,6 +39,8 @@ from dossier_sync import (
     rerun_app,
     sync_dependent_engines,
     apply_deferred_session_updates,
+    sync_casualty_counts_if_health_changed,
+    casualty_count_mismatch_note,
 )
 
 _ESTIDLAL_BRAND = prepare_app_branding()
@@ -5514,21 +5516,254 @@ def _reset_touch_keys(prefix: str, rows, fields) -> None:
             st.session_state[f"{prefix}_{index}_{field}"] = str(row.get(field) or "")
 
 
+def _touch_keys_missing(prefix: str, rows, fields) -> bool:
+    for index, row in enumerate(rows or []):
+        if not isinstance(row, dict):
+            continue
+        for field in fields:
+            if f"{prefix}_{index}_{field}" not in st.session_state:
+                return True
+    return False
+
+
+def _mark_casualty_counts_manual() -> None:
+    st.session_state["_casualty_counts_manual"] = True
+
+
+def _party_view_is_cards() -> bool:
+    return str(st.session_state.get("p1_party_view_mode") or "📱 البطاقات") == "📱 البطاقات"
+
+
+def _next_party_label(parties) -> str:
+    used = {
+        _canonical_party_label(row.get("الطرف"))
+        for row in (parties or [])
+        if isinstance(row, dict) and _clean_party_text(row.get("الطرف"))
+    }
+    for index in range(1, 21):
+        label = _PARTY_LABELS.get(index, f"الطرف {index}")
+        if label not in used:
+            return label
+    return f"الطرف {len(used) + 1}"
+
+
+def _blank_party_row(label: str) -> dict:
+    return {
+        "الطرف": label,
+        "الاسم": "",
+        "الهوية": "",
+        "الجنسية": "",
+        "الجوال": "",
+        "العمر": "",
+        "المشاركة": "سائق",
+        "الحالة": "سليم",
+        "التأهيل": "مؤهل للقيادة",
+    }
+
+
+def _driver_labels(parties) -> list[str]:
+    labels = []
+    for row in parties or []:
+        if not isinstance(row, dict) or _is_non_driver_role(row.get("المشاركة")):
+            continue
+        label = _canonical_party_label(row.get("الطرف"))
+        if label and label not in labels:
+            labels.append(label)
+    return labels
+
+
+def _reindex_companion_links(parties, previous_driver_labels: list[str] | None = None) -> list[dict]:
+    current_drivers = _driver_labels(parties)
+    previous = list(previous_driver_labels or current_drivers)
+    saved = dict(st.session_state.get(COMPANION_VEHICLE_MAP_KEY) or {})
+    updated = []
+    for row in parties or []:
+        if not isinstance(row, dict):
+            continue
+        item = dict(row)
+        if _is_companion_role(item.get("المشاركة")):
+            try:
+                old_index = int(item.get("vehicle_index"))
+            except (TypeError, ValueError):
+                old_index = 0
+            old_label = previous[old_index] if 0 <= old_index < len(previous) else ""
+            if old_label and old_label in current_drivers:
+                new_index = current_drivers.index(old_label)
+            else:
+                new_index = 0
+            item["vehicle_index"] = new_index
+            item["المركبة التابع لها"] = new_index
+            ordinal = new_index + 1
+            label = _canonical_party_label(item.get("الطرف")) or str(item.get("الطرف") or "").strip()
+            name = str(item.get("الاسم") or "").strip()
+            if label:
+                saved[label] = ordinal
+            if name:
+                saved[name] = ordinal
+        updated.append(item)
+    st.session_state[COMPANION_VEHICLE_MAP_KEY] = saved
+    return updated
+
+
+def _commit_party_rows(rows, *, expand_index: int | None = None) -> None:
+    previous_drivers = _driver_labels(st.session_state.get("parties") or [])
+    normalized = _normalize_party_labels_list([dict(row) for row in (rows or []) if isinstance(row, dict)])
+    normalized = _reindex_companion_links(normalized, previous_drivers)
+    st.session_state.parties = normalized
+    st.session_state.p1_parties_records = _clone_page1_value(normalized)
+    st.session_state._live_parties_records = _clone_page1_value(normalized)
+    aligned = _align_vehicles_to_non_pedestrian_parties(
+        normalized,
+        st.session_state.get("vehicles") or [],
+        respect_deletions=True,
+    )
+    st.session_state.vehicles = aligned
+    st.session_state.p1_vehicles_records = _clone_page1_value(aligned)
+    st.session_state._live_vehicles_records = _clone_page1_value(aligned)
+    vault = st.session_state.get("_p1_vault")
+    if isinstance(vault, dict):
+        vault["p1_parties_records"] = _clone_page1_value(normalized)
+        vault["p1_vehicles_records"] = _clone_page1_value(aligned)
+        vault["parties"] = _clone_page1_value(normalized)
+        vault["vehicles"] = _clone_page1_value(aligned)
+        st.session_state["_p1_vault"] = vault
+    st.session_state.pop("p1_parties_editor", None)
+    st.session_state.pop("p1_vehicles_editor", None)
+    st.session_state.pop("_touch_party_sig", None)
+    st.session_state.pop("_touch_vehicle_sig", None)
+    if expand_index is not None:
+        st.session_state["_party_card_expand"] = int(expand_index)
+
+
+def _sync_touch_party_widgets_into_rows() -> None:
+    fields = ("الاسم", "الهوية", "الجنسية", "الجوال", "العمر", "المشاركة", "الحالة", "التأهيل")
+    rows = [dict(row) for row in (st.session_state.get("parties") or []) if isinstance(row, dict)]
+    if not rows:
+        return
+    changed = False
+    for index, row in enumerate(rows):
+        for field in fields:
+            key = f"touch_party_{index}_{field}"
+            if key in st.session_state and str(row.get(field) or "") != str(st.session_state.get(key) or ""):
+                row[field] = st.session_state.get(key)
+                changed = True
+    if changed:
+        _commit_party_rows(rows)
+
+
+def _add_party_row() -> None:
+    _sync_touch_party_widgets_into_rows()
+    rows = [dict(row) for row in (st.session_state.get("parties") or []) if isinstance(row, dict)]
+    rows.append(_blank_party_row(_next_party_label(rows)))
+    _commit_party_rows(rows, expand_index=len(rows) - 1)
+
+
+def _delete_party_row(index: int) -> bool:
+    _sync_touch_party_widgets_into_rows()
+    rows = [dict(row) for row in (st.session_state.get("parties") or []) if isinstance(row, dict)]
+    if len(rows) <= 1 or index < 0 or index >= len(rows):
+        return False
+    removed = rows.pop(index)
+    removed_label = _canonical_party_label(removed.get("الطرف"))
+    if removed_label and not _is_non_driver_role(removed.get("المشاركة")):
+        vehicles = [
+            dict(vehicle)
+            for vehicle in (st.session_state.get("vehicles") or [])
+            if isinstance(vehicle, dict) and _canonical_party_label(vehicle.get("الطرف")) != removed_label
+        ]
+        st.session_state.vehicles = vehicles
+    _commit_party_rows(rows, expand_index=0)
+    return True
+
+
+def _single_vehicle_accident_selected() -> bool:
+    accident_type = str(st.session_state.get("p1_acc_type_choice") or st.session_state.get("p1_acc_type") or "").strip()
+    return accident_type in {"انقلاب", "اصطدام بجسم ثابت"}
+
+
+def _extra_driver_indexes(parties) -> list[int]:
+    indexes = []
+    for index, row in enumerate(parties or []):
+        if isinstance(row, dict) and not _is_non_driver_role(row.get("المشاركة")):
+            indexes.append(index)
+    return indexes[1:]
+
+
+def _keep_first_driver_only() -> None:
+    rows = [dict(row) for row in (st.session_state.get("parties") or []) if isinstance(row, dict)]
+    extra = set(_extra_driver_indexes(rows))
+    if not extra:
+        return
+    kept = [row for index, row in enumerate(rows) if index not in extra]
+    removed_labels = {
+        _canonical_party_label(rows[index].get("الطرف"))
+        for index in extra
+    }
+    vehicles = [
+        dict(vehicle)
+        for vehicle in (st.session_state.get("vehicles") or [])
+        if isinstance(vehicle, dict) and _canonical_party_label(vehicle.get("الطرف")) not in removed_labels
+    ]
+    st.session_state.vehicles = vehicles
+    _commit_party_rows(kept or rows[:1], expand_index=0)
+
+
+def _render_party_management_bar() -> None:
+    with st.container(key="party_manage_bar"):
+        add_col, view_col = st.columns([1.15, 1], gap="small")
+        with add_col:
+            st.button("➕ إضافة طرف جديد", key="p1_add_party_btn", width="stretch", on_click=_add_party_row)
+        with view_col:
+            if "p1_party_view_mode" not in st.session_state:
+                st.session_state.p1_party_view_mode = "📱 البطاقات"
+            st.radio(
+                "طريقة العرض",
+                ["📱 البطاقات", "📋 الجدول"],
+                horizontal=True,
+                key="p1_party_view_mode",
+                label_visibility="collapsed",
+            )
+    parties = [row for row in (st.session_state.get("parties") or []) if isinstance(row, dict)]
+    if _single_vehicle_accident_selected() and len(_driver_labels(parties)) > 1:
+        st.caption("نوع الحادث يخص مركبة واحدة، ويوجد أكثر من سائق مسجّل.")
+        if st.button(
+            "ضبط الأطراف على مركبة واحدة (إبقاء السائق الأول وحذف السائقين الإضافيين)",
+            key="p1_keep_first_driver_btn",
+            width="stretch",
+        ):
+            _keep_first_driver_only()
+            st.rerun()
+
+
+def _party_card_title(index: int, row: dict) -> str:
+    name = str(row.get("الاسم") or "").strip() or "بدون اسم"
+    role = str(row.get("المشاركة") or "").strip() or "غير محدد"
+    health = str(row.get("الحالة") or "").strip() or "غير محددة"
+    return f"الطرف {index}: {name} — {role} | {health}"
+
+
+def _vehicle_card_title(index: int, row: dict) -> str:
+    kind = str(row.get("نوع المركبة") or "").strip() or "غير محدد"
+    plate = str(row.get("رقم اللوحة") or "").strip() or "—"
+    return f"المركبة {index}: {kind} — اللوحة ({plate})"
+
+
 def _render_touch_party_cards() -> None:
     fields = ("الاسم", "الهوية", "الجنسية", "الجوال", "العمر", "المشاركة", "الحالة", "التأهيل")
     rows = [dict(row) for row in (st.session_state.get("parties") or []) if isinstance(row, dict)]
     signature = _touch_row_signature(rows, ("الطرف",) + fields)
-    if st.session_state.get("_touch_party_sig") != signature:
+    if st.session_state.get("_touch_party_sig") != signature or _touch_keys_missing("touch_party", rows, fields):
         _reset_touch_keys("touch_party", rows, fields)
         st.session_state["_touch_party_sig"] = signature
+    expand_index = st.session_state.get("_party_card_expand", 0)
     with st.container(key="touch_party_cards"):
         st.markdown("##### بطاقات الأطراف")
         changed = False
         updated = []
         for index, row in enumerate(rows):
-            label = str(row.get("الطرف") or f"طرف {index + 1}")
-            with st.container(border=True):
-                st.markdown(f"**{label}**")
+            title = _party_card_title(index + 1, row)
+            expanded = index == 0 or index == expand_index
+            with st.expander(title, expanded=expanded):
                 row["الاسم"] = st.text_input("الاسم", key=f"touch_party_{index}_الاسم")
                 row["الهوية"] = st.text_input("الهوية / الإقامة", key=f"touch_party_{index}_الهوية")
                 row["الجنسية"] = st.text_input("الجنسية", key=f"touch_party_{index}_الجنسية")
@@ -5546,16 +5781,21 @@ def _render_touch_party_cards() -> None:
                 if row.get("التأهيل") not in qual_options:
                     qual_options.append(str(row.get("التأهيل")))
                 row["التأهيل"] = st.selectbox("تأهيل للقيادة", qual_options, key=f"touch_party_{index}_التأهيل")
+                st.button(
+                    "🗑️ حذف هذا الطرف",
+                    key=f"p1_delete_party_{index}",
+                    disabled=len(rows) <= 1,
+                    width="stretch",
+                    on_click=_delete_party_row,
+                    args=(index,),
+                )
             updated.append(row)
         new_sig = _touch_row_signature(updated, ("الطرف",) + fields)
         if new_sig != signature:
             changed = True
         if changed:
-            st.session_state.parties = updated
-            st.session_state.p1_parties_records = _clone_page1_value(updated)
-            st.session_state._live_parties_records = _clone_page1_value(updated)
-            st.session_state["_touch_party_sig"] = new_sig
-            st.session_state.pop("p1_parties_editor", None)
+            _commit_party_rows(updated)
+            st.session_state["_touch_party_sig"] = _touch_row_signature(updated, ("الطرف",) + fields)
             st.rerun()
 
 
@@ -5563,16 +5803,15 @@ def _render_touch_vehicle_cards() -> None:
     fields = ("نوع المركبة", "الموديل", "رقم اللوحة", "الرقم التسلسلي", "نوع الترخيص", "التأمين", "وثيقة التأمين", "ملكية المركبة")
     rows = [dict(row) for row in (st.session_state.get("vehicles") or []) if isinstance(row, dict)]
     signature = _touch_row_signature(rows, ("الطرف",) + fields)
-    if st.session_state.get("_touch_vehicle_sig") != signature:
+    if st.session_state.get("_touch_vehicle_sig") != signature or _touch_keys_missing("touch_vehicle", rows, fields):
         _reset_touch_keys("touch_vehicle", rows, fields)
         st.session_state["_touch_vehicle_sig"] = signature
     with st.container(key="touch_vehicle_cards"):
         st.markdown("##### بطاقات المركبات")
         updated = []
         for index, row in enumerate(rows):
-            label = str(row.get("الطرف") or f"مركبة {index + 1}")
-            with st.container(border=True):
-                st.markdown(f"**{label}**")
+            title = _vehicle_card_title(index + 1, row)
+            with st.expander(title, expanded=index == 0):
                 row["نوع المركبة"] = st.text_input("نوع المركبة", key=f"touch_vehicle_{index}_نوع المركبة")
                 row["الموديل"] = st.text_input("الموديل", key=f"touch_vehicle_{index}_الموديل")
                 row["رقم اللوحة"] = st.text_input("رقم اللوحة", key=f"touch_vehicle_{index}_رقم اللوحة")
@@ -10402,11 +10641,10 @@ st.components.v1.html("""
       function placeMenuButton() {
         var mobile = window.parent.innerWidth <= 768;
         if (mobile) {
-          btn.style.cssText = 'position:static;display:inline-flex;align-items:center;margin:0 0 8px 0;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#0F2537;color:#ffffff;border:1px solid #64748B;box-shadow:none;max-width:100%;';
-          var host = doc.querySelector('[data-testid="stMain"] .block-container') || doc.querySelector('[data-testid="stMain"]');
-          if (host && btn.parentElement !== host) host.insertBefore(btn, host.firstChild);
+          btn.style.cssText = 'position:fixed;top:8px;right:10px;z-index:9999999;display:inline-flex;align-items:center;margin:0;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#1E3A5F;color:#FFFFFF;border:1px solid rgba(255,255,255,0.35);box-shadow:0 4px 12px rgba(0,0,0,0.35);max-width:calc(100vw - 20px);';
+          if (btn.parentElement !== doc.body) doc.body.appendChild(btn);
         } else {
-          btn.style.cssText = 'position:fixed;top:8px;right:10px;z-index:9999999;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#0F2537;color:#ffffff;border:1px solid #64748B;box-shadow:0 4px 12px rgba(0,0,0,0.35);max-width:calc(100vw - 20px);';
+          btn.style.cssText = 'position:fixed;top:8px;right:10px;z-index:9999999;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#1E3A5F;color:#FFFFFF;border:1px solid rgba(255,255,255,0.35);box-shadow:0 4px 12px rgba(0,0,0,0.35);max-width:calc(100vw - 20px);';
           if (btn.parentElement !== doc.body) doc.body.appendChild(btn);
         }
       }
@@ -11160,7 +11398,8 @@ st.markdown(
 def _on_active_tab_change():
     # تفريغ في الذاكرة فقط — بلا كتابة قرص/شبكة حتى يفتح التبويب من أول ضغطة
     try:
-        _flush_page1_editors_to_session()
+        if str(st.session_state.get("p1_party_view_mode") or "📱 البطاقات") != "📱 البطاقات":
+            _flush_page1_editors_to_session()
     except Exception:
         pass
     try:
@@ -11254,25 +11493,35 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
             placeholder="اختر نوع الحادث",
             key="p1_acc_type_choice",
         ) or ""
-    with r1_c3:
+    if str(st.session_state.get("p1_party_view_mode") or "📱 البطاقات") != "📱 البطاقات":
         try:
-            from investigation_engine import sync_injury_count
-            _injury_parties = st.session_state.get("parties") or st.session_state.get("p1_parties_records") or []
-            _synced_injuries = sync_injury_count(_injury_parties, st.session_state.get("p1_acc_injuries") or 0)
-            if int(st.session_state.get("p1_acc_injuries") or 0) != int(_synced_injuries):
-                st.session_state.p1_acc_injuries = int(_synced_injuries)
+            _flush_page1_editors_to_session()
         except Exception:
             pass
-        acc_injuries = st.number_input("عدد الإصابات", min_value=0, key="p1_acc_injuries")
     try:
-        from investigation_engine import sync_death_count
-        _death_parties = st.session_state.get("parties") or st.session_state.get("p1_parties_records") or []
-        _synced_deaths = sync_death_count(_death_parties, st.session_state.get("p1_acc_deaths") or 0)
-        if int(st.session_state.get("p1_acc_deaths") or 0) != int(_synced_deaths):
-            st.session_state.p1_acc_deaths = int(_synced_deaths)
+        sync_casualty_counts_if_health_changed()
     except Exception:
         pass
-    acc_deaths = st.number_input("عدد الوفيات", min_value=0, key="p1_acc_deaths")
+    with r1_c3:
+        acc_injuries = st.number_input(
+            "عدد الإصابات",
+            min_value=0,
+            key="p1_acc_injuries",
+            on_change=_mark_casualty_counts_manual,
+        )
+    acc_deaths = st.number_input(
+        "عدد الوفيات",
+        min_value=0,
+        key="p1_acc_deaths",
+        on_change=_mark_casualty_counts_manual,
+    )
+    _casualty_note = ""
+    try:
+        _casualty_note = casualty_count_mismatch_note()
+    except Exception:
+        _casualty_note = ""
+    if _casualty_note:
+        st.caption(_casualty_note)
     acc_loc = st.session_state.get("p1_acc_location", "")
     acc_weather = st.session_state.get("p1_acc_weather_choice") or st.session_state.get("p1_acc_weather") or ""
     acc_cause = st.session_state.get("p1_acc_cause", "")
@@ -11352,35 +11601,39 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
         st.rerun()
 
     st.subheader("جدول معلومات أطراف الحادث")
-    edited_parties_df = st.data_editor(
-        parties_df_seed,
-        key="p1_parties_editor",
-        num_rows="dynamic",
-        width="stretch",
-        column_order=[key for key, _label in reversed(_party_columns)],
-        column_config={
-            "الطرف": st.column_config.TextColumn("الأطراف", default=""),
-            "الاسم": st.column_config.TextColumn("الاسم", default=""),
-            "الهوية": st.column_config.TextColumn("الهوية / الإقامة", default=""),
-            "الجنسية": st.column_config.TextColumn("الجنسية", default=""),
-            "الجوال": st.column_config.TextColumn("الجوال", default=""),
-            "العمر": st.column_config.TextColumn("العمر", default=""),
-            "المشاركة": st.column_config.SelectboxColumn(
-                "نوع المشاركة",
-                options=["", "سائق", "راكب", "مرافق", "مشاة"],
-            ),
-            "الحالة": st.column_config.SelectboxColumn("الحالة الصحية", options=HEALTH_OPTIONS),
-            "التأهيل": st.column_config.SelectboxColumn(
-                "تأهيل للقيادة",
-                options=QUALIFICATION_OPTIONS,
-                default="مؤهل للقيادة",
-                required=False,
-            ),
-        },
-    )
+    _render_party_management_bar()
+    if _party_view_is_cards():
+        _render_touch_party_cards()
+        edited_parties_df = pd.DataFrame(st.session_state.get("parties") or [])
+    else:
+        edited_parties_df = st.data_editor(
+            parties_df_seed,
+            key="p1_parties_editor",
+            num_rows="dynamic",
+            width="stretch",
+            column_order=[key for key, _label in reversed(_party_columns)],
+            column_config={
+                "الطرف": st.column_config.TextColumn("الأطراف", default=""),
+                "الاسم": st.column_config.TextColumn("الاسم", default=""),
+                "الهوية": st.column_config.TextColumn("الهوية / الإقامة", default=""),
+                "الجنسية": st.column_config.TextColumn("الجنسية", default=""),
+                "الجوال": st.column_config.TextColumn("الجوال", default=""),
+                "العمر": st.column_config.TextColumn("العمر", default=""),
+                "المشاركة": st.column_config.SelectboxColumn(
+                    "نوع المشاركة",
+                    options=["", "سائق", "راكب", "مرافق", "مشاة"],
+                ),
+                "الحالة": st.column_config.SelectboxColumn("الحالة الصحية", options=HEALTH_OPTIONS),
+                "التأهيل": st.column_config.SelectboxColumn(
+                    "تأهيل للقيادة",
+                    options=QUALIFICATION_OPTIONS,
+                    default="مؤهل للقيادة",
+                    required=False,
+                ),
+            },
+        )
+        _store_live_party_editor(edited_parties_df)
     parties_df = edited_parties_df
-    _store_live_party_editor(edited_parties_df)
-    _render_touch_party_cards()
     try:
         _live_party_rows = _frame_records(edited_parties_df) if isinstance(edited_parties_df, pd.DataFrame) else []
         _live_party_rows, _ = _normalize_party_qualification_rows(_live_party_rows)
@@ -11390,32 +11643,36 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
     st.divider()
     st.subheader("جدول معلومات المركبات")
     st.caption("أطراف المشاة والركاب لا يظهرون في جدول المركبات ولا في تلفيات المركبات بالتقرير.")
-    edited_vehicles_df = st.data_editor(
-        vehicles_source,
-        key="p1_vehicles_editor",
-        num_rows="dynamic",
-        width="stretch",
-        column_order=[key for key, _label in reversed(_vehicle_columns)],
-        column_config={
-            "الطرف": st.column_config.TextColumn("الأطراف", default=""),
-            "نوع المركبة": st.column_config.TextColumn("نوع المركبة", default=""),
-            "الموديل": st.column_config.TextColumn("الموديل", default=""),
-            "رقم اللوحة": st.column_config.TextColumn("رقم اللوحة", default=""),
-            "الرقم التسلسلي": st.column_config.TextColumn("الرقم التسلسلي", default=""),
-            "نوع الترخيص": st.column_config.SelectboxColumn("نوع الترخيص", options=VEHICLE_REG_OPTIONS),
-            "التأمين": st.column_config.SelectboxColumn("التأمين", options=VEHICLE_INS_OPTIONS),
-            "وثيقة التأمين": st.column_config.TextColumn("وثيقة التأمين", default=""),
-            "ملكية المركبة": st.column_config.SelectboxColumn(
-                "ملكية المركبة",
-                options=OWNERSHIP_OPTIONS,
-                default=OWNERSHIP_DRIVER_IS_OWNER,
-                required=False,
-            ),
-        },
-    )
-    vehicles_df = edited_vehicles_df
-    _store_live_vehicle_editor(edited_vehicles_df)
-    _render_touch_vehicle_cards()
+    if _party_view_is_cards():
+        _render_touch_vehicle_cards()
+        edited_vehicles_df = pd.DataFrame(st.session_state.get("vehicles") or [])
+        vehicles_df = edited_vehicles_df
+    else:
+        edited_vehicles_df = st.data_editor(
+            vehicles_source,
+            key="p1_vehicles_editor",
+            num_rows="dynamic",
+            width="stretch",
+            column_order=[key for key, _label in reversed(_vehicle_columns)],
+            column_config={
+                "الطرف": st.column_config.TextColumn("الأطراف", default=""),
+                "نوع المركبة": st.column_config.TextColumn("نوع المركبة", default=""),
+                "الموديل": st.column_config.TextColumn("الموديل", default=""),
+                "رقم اللوحة": st.column_config.TextColumn("رقم اللوحة", default=""),
+                "الرقم التسلسلي": st.column_config.TextColumn("الرقم التسلسلي", default=""),
+                "نوع الترخيص": st.column_config.SelectboxColumn("نوع الترخيص", options=VEHICLE_REG_OPTIONS),
+                "التأمين": st.column_config.SelectboxColumn("التأمين", options=VEHICLE_INS_OPTIONS),
+                "وثيقة التأمين": st.column_config.TextColumn("وثيقة التأمين", default=""),
+                "ملكية المركبة": st.column_config.SelectboxColumn(
+                    "ملكية المركبة",
+                    options=OWNERSHIP_OPTIONS,
+                    default=OWNERSHIP_DRIVER_IS_OWNER,
+                    required=False,
+                ),
+            },
+        )
+        vehicles_df = edited_vehicles_df
+        _store_live_vehicle_editor(edited_vehicles_df)
     _picker_rows = _frame_records(edited_parties_df) if isinstance(edited_parties_df, pd.DataFrame) else list(st.session_state.get("parties") or [])
     _render_companion_vehicle_pickers(_picker_rows)
     _owner_vehicle_rows = _frame_records(edited_vehicles_df) if isinstance(edited_vehicles_df, pd.DataFrame) else list(st.session_state.get("vehicles") or [])
@@ -14336,9 +14593,24 @@ div[data-testid="stElementContainer"]:has(iframe[height="0px"]) {
 st.markdown(
     """
 <style id="estidlal-mobile-layout">
+#bayanah-right-menu-toggle,
+#bayanah-right-menu-toggle:hover,
+#bayanah-right-menu-toggle:active,
+#bayanah-right-menu-toggle:focus {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  font-weight: 700 !important;
+  background: #1E3A5F !important;
+  background-color: #1E3A5F !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+}
+.st-key-party_manage_bar [data-testid="stHorizontalBlock"] {
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+}
 .st-key-touch_party_cards,
 .st-key-touch_vehicle_cards {
-  display: none !important;
+  display: block !important;
 }
 @media screen and (max-width: 768px) {
   header[data-testid="stHeader"] {
@@ -14391,13 +14663,8 @@ st.markdown(
     width: 100% !important;
     margin: 0 !important;
   }
-  .st-key-p1_parties_editor,
-  .st-key-p1_vehicles_editor {
-    display: none !important;
-  }
-  .st-key-touch_party_cards,
-  .st-key-touch_vehicle_cards {
-    display: block !important;
+  .st-key-party_manage_bar [data-testid="stHorizontalBlock"] {
+    flex-direction: column !important;
   }
   [class*="st-key-dt_box_"] [data-testid="stPopover"] button {
     width: 42px !important;
