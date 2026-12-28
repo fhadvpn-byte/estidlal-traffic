@@ -179,7 +179,7 @@ def _is_companion_role(role: str) -> bool:
 
 def _is_driver_role(role: str) -> bool:
     text = _clean(role)
-    if _is_companion_role(text) or "مشاة" in text or "عابر" in text or "مالك" in text:
+    if _is_companion_role(text) or "مشاة" in text or "عابر" in text or "مالك" in text or "شاهد" in text or "ممتلكات" in text:
         return False
     return (not text) or any(token in text for token in ("سائق", "قائد"))
 
@@ -213,9 +213,27 @@ def _vehicle_phrase(vehicle: dict[str, Any]) -> str:
     return kind
 
 
+def _party_active(row: dict[str, Any]) -> bool:
+    return any(_clean(row.get(key)) for key in ("الاسم", "name", "الهوية", "id_number", "المشاركة", "role"))
+
+
 def _driver_rows(parties: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    drivers = [row for row in parties if isinstance(row, dict) and _is_driver_role(row.get("المشاركة"))]
-    return drivers or [row for row in parties if isinstance(row, dict)][:1]
+    drivers = [
+        row for row in parties
+        if isinstance(row, dict) and _party_active(row) and _is_driver_role(row.get("المشاركة") or row.get("role"))
+    ]
+    active = [row for row in parties if isinstance(row, dict) and _party_active(row)]
+    return drivers or active[:1]
+
+
+def _single_vehicle_case(data: dict[str, Any]) -> bool:
+    drivers = _driver_rows(data.get("party_rows") or data.get("parties") or [])
+    vehicles = [row for row in (data.get("vehicles") or []) if isinstance(row, dict)]
+    pedestrians = [
+        row for row in (data.get("party_rows") or data.get("parties") or [])
+        if isinstance(row, dict) and any(token in _clean(row.get("المشاركة") or row.get("role")) for token in ("مشاة", "عابر"))
+    ]
+    return len(drivers) <= 1 and len(vehicles) <= 1 and not pedestrians
 
 
 def _vehicle_narrative_clause(slot: int, data: dict[str, Any]) -> str:
@@ -227,18 +245,23 @@ def _vehicle_narrative_clause(slot: int, data: dict[str, Any]) -> str:
     ordinal = _VEHICLE_ORDINALS.get(slot, str(slot))
     party_ord = _PARTY_ORDINALS.get(slot, str(slot))
     identity = _vehicle_phrase(vehicle) if vehicle else "مركبة"
-    driver_name = _clean(driver.get("الاسم"))
-    driver_bit = f"بقيادة الطرف {party_ord} السائق / {driver_name}" if driver_name else "بقيادة قائدها"
+    driver_name = _clean(driver.get("الاسم") or driver.get("name"))
+    single = len(drivers) <= 1
+    if single and driver_name:
+        driver_bit = f"بقيادة السائق / {driver_name}"
+    else:
+        driver_bit = f"بقيادة الطرف {party_ord} السائق / {driver_name}" if driver_name else "بقيادة قائدها"
     companions = []
     for party in parties:
-        if not isinstance(party, dict) or not _is_companion_role(party.get("المشاركة")):
+        if not isinstance(party, dict) or not _is_companion_role(party.get("المشاركة") or party.get("role")):
             continue
         if _companion_vehicle_ordinal(party, len(drivers)) != slot:
             continue
         companion_name = _clean(party.get("الاسم"))
         companions.append(f"المرافق / {companion_name}" if companion_name else "المرافق")
     companion_bit = (" وبرفقته " + "، و".join(companions)) if companions else ""
-    return f"المركبة {ordinal} {identity} {driver_bit}{companion_bit}"
+    vehicle_word = "المركبة" if single else f"المركبة {ordinal}"
+    return f"{vehicle_word} {identity} {driver_bit}{companion_bit}"
 
 
 def _physical_cause(data: dict[str, Any]) -> str:
@@ -268,7 +291,7 @@ def _scene_pillar(data: dict[str, Any]) -> str:
         f"بمعاينة مسرح الحادث على ({place}) تبيّن أن مستوى الإضاءة {data.get('lighting') or 'نهار'}، "
         f"وأن طبيعة وهندسة الموقع {data.get('geometry')}، "
         f"وأن حالة سطح الأسفلت {data.get('surface')}، "
-        f"وكان وضع المركبات عند المباشرة: {data.get('vehicles_position')}. "
+        f"وكان وضع {'المركبة' if _single_vehicle_case(data) else 'المركبات'} عند المباشرة: {data.get('vehicles_position')}. "
         f"{clue_bit}. "
         f"وحُدد مركز نقطة الالتقاء{impact_bit} استناداً إلى آثار الفرملة والاحتكاك وتناثر الأجزاء وتسرب السوائل المرصودة في المسرح"
     )
@@ -304,6 +327,10 @@ def _danger_clause(data: dict[str, Any]) -> str:
     cause = _physical_cause(data)
     ratio_1 = int(data.get("ratio_1") or 0)
     ratio_2 = int(data.get("ratio_2") or 0)
+    if _single_vehicle_case(data):
+        if ratio_1 <= 0:
+            return "ونشأ الحادث عن عارض مفاجئ أو سبب خارجي لا يد لقائد المركبة فيه"
+        return f"ونشأ الخطر في المسافة الحرجة بسبب {cause or 'انحراف المركبة أو فقد السيطرة عليها'} من قائد المركبة"
     if ratio_1 > 0 and ratio_2 <= 0:
         return (
             f"ونشأ الخطر في المسافة الحرجة بسبب {cause or 'اعتراض المركبة الأولى للمسار'} من قائد المركبة الأولى، "
@@ -334,7 +361,8 @@ def _damage_clause(data: dict[str, Any]) -> str:
     for index, vehicle in enumerate(vehicles, start=1):
         ordinal = _VEHICLE_ORDINALS.get(index, str(index))
         damage = _clean(vehicle.get("damages")) or "تلفيات مادية مشاهدة في مواضع الارتطام"
-        bits.append(f"المركبة {ordinal} {_vehicle_phrase(vehicle)} لحق بها {damage}")
+        vehicle_word = "المركبة" if len(vehicles) <= 1 else f"المركبة {ordinal}"
+        bits.append(f"{vehicle_word} {_vehicle_phrase(vehicle)} لحق بها {damage}")
     return "والتلفيات المادية المشاهدة جراء الارتطام: " + _join_ar(bits)
 
 
@@ -357,7 +385,11 @@ def compose_unified_inspection(context: dict[str, Any] | None = None) -> str:
     impact_bit = f" في {impact}" if impact else ""
     scene = _scene_pillar(data)
     how = (
-        "ومن واقع المعاينة الميدانية وتتبع مسارات المركبات والقرائن المادية اتضحت كيفية وقوع الحادث؛ "
+        (
+            "ومن واقع المعاينة الميدانية وتتبع مسار المركبة والقرائن المادية اتضحت كيفية وقوع الحادث؛ "
+            if _single_vehicle_case(data)
+            else "ومن واقع المعاينة الميدانية وتتبع مسارات المركبات والقرائن المادية اتضحت كيفية وقوع الحادث؛ "
+        )
         + _approach_clause(data)
         + "، "
         + _danger_clause(data)
@@ -365,8 +397,12 @@ def compose_unified_inspection(context: dict[str, Any] | None = None) -> str:
     settle = (
         f"ووقع الاصطدام في نقطة الالتقاء{(' بموضع ' + impact) if impact else ''}، "
         + _damage_clause(data)
-        + "، ثم استمرت حركة المركبات وفق محصلة الدفع الحركي وزاوية الاصطدام حتى استقرارها "
-        "في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)"
+        + (
+            "، ثم استقرت المركبة في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)"
+            if _single_vehicle_case(data)
+            else "، ثم استمرت حركة المركبات وفق محصلة الدفع الحركي وزاوية الاصطدام حتى استقرارها "
+            "في موضعها النهائي الموقّع بالأبعاد والاتجاهات في الرسم الكروكي المعتمد بالصفحة رقم (٢)"
+        )
         + _insurance_tail(data)
         + "."
     )
@@ -506,7 +542,7 @@ def _vehicle_sentence(vehicles: list[dict[str, Any]], results_text: str) -> str:
                 f"المركبة العائدة لـ {vehicle['party']} نوعها {vehicle['type']} "
                 f"ولوحتها {vehicle['plate']}{serial_bit} وقد لحق بها {damage}"
             )
-        base = "والمركبات المشتركة " + _join_ar(bits)
+        base = ("والمركبة " if len(vehicles) <= 1 else "والمركبات المشتركة ") + _join_ar(bits)
     if results_text:
         trimmed = results_text.rstrip(" .،")
         return base + f". وحصر النتائج المادية والبشرية المسجل في الملف: {trimmed}"

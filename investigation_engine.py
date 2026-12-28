@@ -819,8 +819,8 @@ def _role_kind(role: str) -> str:
 
 PASSENGER_QUESTIONS = (
     IDENTITY_QUESTION,
-    "اشرح كيف وقع الحادث بالتفصيل حسب مشاهدتك؟",
-    "في أي مركبة كنت راكباً وقت الحادث، وفي أي مقعد كنت تجلس، ومن كان يقودها، وما صلة علاقتك به؟",
+    "اشرح كيف وقع الحادث بالتفصيل أثناء مرافقتك لقائد المركبة؟",
+    "في أي مركبة كنت مرافقاً وقت الحادث، وفي أي مقعد كنت تجلس، ومن كان يقودها، وما صلة علاقتك به؟",
     "كيف كانت قيادة سائق المركبة التي كنت بداخلها وسرعته التقديرية ومدى التزامه بمساره قبل وقوع الحادث؟",
     "هل كنت رابطاً لحزام الأمان وقت الحادث، وما الإصابات التي لحقت بك وفي أي مستشفى تلقيت العلاج؟",
     "هل لاحظت انشغال السائق بالجوال أو وجود تسابق أو خلاف سابق قبل وقوع الحادث؟",
@@ -888,6 +888,8 @@ def align_interrogation_block(block: dict[str, Any], party: dict[str, Any] | Non
     current = [row for row in (item.get("qa") or []) if isinstance(row, dict)]
     current_questions = [str(row.get("q") or "") for row in current]
     if current_questions == list(bank) and not block_has_driver_questions(current):
+        return item
+    if role_kind == "passenger" and any("مرافقتك" in question for question in current_questions) and not block_has_driver_questions(current):
         return item
     previous = {str(row.get("q") or ""): str(row.get("a") or "") for row in current}
     rebuilt = questions_for_role(party or {"name": item.get("party_name"), "id_number": item.get("party_id")}, role_kind)
@@ -980,18 +982,38 @@ def _occurrence_questions(context: dict[str, Any], role_kind: str) -> list[dict[
             ]
         )
     elif role_kind in {"passenger", "witness"}:
-        items.extend(
-            [
-                _qa("ماذا شاهدت من حركة المركبات أو المشاة قبل الاصطدام مباشرة؟", ""),
-                _qa("هل سمعت تنبيهاً أو فرملة أو شاهدت انحرافاً قبل الوقوع؟", ""),
-            ]
-        )
+        if context.get("single_vehicle"):
+            items.extend(
+                [
+                    _qa("ماذا شاهدت من حركة المركبة التي كنت ترافق قائدها قبل وقوع الحادث مباشرة؟", ""),
+                    _qa("هل سمعت تنبيهاً أو فرملة أو شاهدت انحرافاً أو انقلاباً أو اصطداماً بجسم ثابت قبل الوقوع؟", ""),
+                ]
+            )
+        else:
+            items.extend(
+                [
+                    _qa("ماذا شاهدت من حركة المركبات أو المشاة قبل الاصطدام مباشرة؟", ""),
+                    _qa("هل سمعت تنبيهاً أو فرملة أو شاهدت انحرافاً قبل الوقوع؟", ""),
+                ]
+            )
     return items
 
 
 def _scenario_questions(scenario: str, role_kind: str, context: dict[str, Any]) -> list[dict[str, str]]:
     deaths = int(context.get("deaths") or 0)
     injuries = int(context.get("injuries") or 0)
+    if context.get("single_vehicle") and role_kind == "driver" and scenario not in {
+        "حادث انقلاب ذاتي",
+        "اصطدام بجسم ثابت وممتلكات عامة",
+        "اصطدام بحيوان سائب",
+        "حادث دهس مشاة",
+        "قيادة مركبة بدون رخصة — استجواب السائق ومالك المركبة",
+    }:
+        return [
+            _qa("ما سبب انحراف مركبتك أو انقلابها أو اصطدامها وفق إفادتك؟", ""),
+            _qa("هل كان في الطريق حفر أو زيت أو عائق أو جسم ثابت أثر في مسار المركبة؟", ""),
+            _qa("ما إجراء التلافي الذي اتخذته قبل فقدان السيطرة أو وقوع الاصطدام؟", ""),
+        ]
     if scenario == "تصادم مركبتين — انحراف وتغيير مسار":
         return [
             _qa("من أي مسار كنت تسير، وإلى أي مسار انتقلت قبل الاصطدام؟", ""),
@@ -1100,6 +1122,21 @@ def generate_party_interrogation(
         role = role or "شاهد"
     if role_question_bank(role_kind):
         qa = questions_for_role(party, role_kind)
+        if role_kind == "passenger" and context.get("single_vehicle"):
+            driver_name = str(context.get("driver_name") or "").strip()
+            companion_q = (
+                f"اشرح كيف وقع الحادث أثناء مرافقتك لقائد المركبة / {driver_name}؟"
+                if driver_name
+                else "اشرح كيف وقع الحادث أثناء مرافقتك لقائد المركبة؟"
+            )
+            rebuilt = []
+            for item in qa:
+                question = str(item.get("q") or "")
+                if question.startswith("اشرح كيف وقع الحادث"):
+                    item = dict(item)
+                    item["q"] = companion_q
+                rebuilt.append(item)
+            qa = rebuilt
     else:
         qa = []
         qa.extend(_foundation_questions(party, vehicle, role_kind))
@@ -1179,6 +1216,30 @@ def generate_interrogations(
     context = dict(context or {})
     context["deaths"] = sync_death_count(parties, context.get("deaths") or 0)
     context["injuries"] = sync_injury_count(parties, context.get("injuries") or 0)
+    driver_names = []
+    pedestrian_found = False
+    real_vehicles = []
+    for vehicle in vehicles or []:
+        if not isinstance(vehicle, dict):
+            continue
+        blob = " ".join(
+            str(vehicle.get(key) or "").strip()
+            for key in ("vehicle_type", "نوع المركبة", "plate", "plate_no", "رقم اللوحة", "serial_no", "الرقم التسلسلي")
+        )
+        if blob.strip():
+            real_vehicles.append(vehicle)
+    for party in parties or []:
+        if not isinstance(party, dict):
+            continue
+        role = str(party.get("role") or party.get("المشاركة") or "")
+        name = str(party.get("name") or party.get("الاسم") or "").strip()
+        if any(token in role for token in ("مشاة", "عابر", "ماش")):
+            pedestrian_found = True
+        elif role and not any(token in role for token in ("مرافق", "راكب", "شاهد", "ممتلكات", "مالك")):
+            if name:
+                driver_names.append(name)
+    context["single_vehicle"] = len(driver_names) <= 1 and not pedestrian_found and len(real_vehicles) <= 1
+    context["driver_name"] = driver_names[0] if driver_names else ""
     scenario = scenario if scenario in INVESTIGATION_SCENARIOS else infer_scenario(
         str(context.get("accident_type") or ""),
         int(context.get("injuries") or 0),

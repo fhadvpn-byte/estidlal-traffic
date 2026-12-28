@@ -101,8 +101,10 @@ LETTER_MARKS = (
     "ظ",
     "غ",
 )
-_NON_DRIVER_MARKERS = ("راكب", "مرافق", "مشاة", "عابر")
+_NON_DRIVER_MARKERS = ("راكب", "مرافق", "مشاة", "عابر", "شاهد", "ممتلكات")
 _ANIMAL_MARKERS = ("50/1/9", "حيوانات", "حيوان سائب", "الحيوانات السائبة")
+SINGLE_RATIO_FULL = "قائد المركبة (100%) — مسؤولية كاملة (حادث طرف واحد)"
+SINGLE_RATIO_NONE = "قائد المركبة (0%) — عارض مفاجئ / سبب خارجي لا يد للسائق فيه"
 
 
 def _text(value: Any) -> str:
@@ -118,11 +120,161 @@ def _int(value: Any) -> int:
         return 0
 
 
+def party_role_text(party: dict[str, Any] | None) -> str:
+    row = party or {}
+    return _text(row.get("المشاركة") or row.get("role"))
+
+
+def is_companion_party(party: dict[str, Any] | None) -> bool:
+    role = party_role_text(party)
+    return "مرافق" in role or "راكب" in role
+
+
+def is_pedestrian_party_row(party: dict[str, Any] | None) -> bool:
+    role = party_role_text(party)
+    return "مشاة" in role or "عابر" in role or "ماش" in role
+
+
+def is_witness_party(party: dict[str, Any] | None) -> bool:
+    return "شاهد" in party_role_text(party)
+
+
+def is_property_party(party: dict[str, Any] | None) -> bool:
+    role = party_role_text(party)
+    return "ممتلكات" in role or "صاحب ممتلكات" in role
+
+
 def is_driver_party(party: dict[str, Any]) -> bool:
-    role = _text(party.get("المشاركة") or party.get("role"))
+    role = party_role_text(party)
     if not role:
         return True
+    if is_companion_party(party) or is_pedestrian_party_row(party) or is_witness_party(party) or is_property_party(party):
+        return False
     return not any(marker in role for marker in _NON_DRIVER_MARKERS)
+
+
+def _named_party(party: dict[str, Any] | None) -> bool:
+    row = party or {}
+    return bool(_text(row.get("الاسم") or row.get("name")) or _text(row.get("الهوية") or row.get("id_number")))
+
+
+def _active_party(party: dict[str, Any] | None) -> bool:
+    row = party or {}
+    return isinstance(row, dict) and (_named_party(row) or bool(party_role_text(row)))
+
+
+def driver_party_rows(parties: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    return [row for row in parties or [] if _active_party(row) and is_driver_party(row)]
+
+
+def pedestrian_party_rows(parties: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    return [row for row in parties or [] if _active_party(row) and is_pedestrian_party_row(row)]
+
+
+def companion_party_rows(parties: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    return [row for row in parties or [] if _active_party(row) and is_companion_party(row)]
+
+
+def real_vehicle_rows(vehicles: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    rows = []
+    for vehicle in vehicles or []:
+        if not isinstance(vehicle, dict):
+            continue
+        blob = " ".join(
+            _text(vehicle.get(key))
+            for key in ("نوع المركبة", "vehicle_type", "رقم اللوحة", "plate", "plate_no", "الرقم التسلسلي", "serial_no")
+        )
+        if blob.strip():
+            rows.append(vehicle)
+    return rows
+
+
+def liability_case_kind(parties: list[dict[str, Any]] | None, vehicles: list[dict[str, Any]] | None = None) -> str:
+    """single: سائق واحد بلا مشاة. pedestrian: سائق ومركبة واحدة مع مشاة. multi: غير ذلك."""
+    drivers = driver_party_rows(parties)
+    pedestrians = pedestrian_party_rows(parties)
+    vehicles_n = len(real_vehicle_rows(vehicles))
+    if len(drivers) <= 1 and not pedestrians and vehicles_n <= 1:
+        return "single"
+    if len(drivers) == 1 and pedestrians and vehicles_n <= 1:
+        return "pedestrian"
+    return "multi"
+
+
+def _health_label(party: dict[str, Any] | None) -> str:
+    health = _text((party or {}).get("الحالة") or (party or {}).get("health_status") or (party or {}).get("health"))
+    if "متوف" in health or "وفاة" in health:
+        return "متوفى"
+    if "مصاب" in health:
+        return "مصاب"
+    return "سليم"
+
+
+def _waiver_recorded(party: dict[str, Any], declarations: dict[str, Any] | None) -> bool:
+    name = _text(party.get("الاسم") or party.get("name"))
+    ident = _text(party.get("الهوية") or party.get("id_number"))
+    data = declarations or {}
+    injured = data.get("injured") or data.get("injuries") or data.get("injured_waivers") or []
+    if isinstance(injured, dict):
+        injured = [injured]
+    for row in injured:
+        if not isinstance(row, dict):
+            continue
+        same = (name and _text(row.get("injured_name") or row.get("name")) == name) or (
+            ident and _text(row.get("injured_id") or row.get("id_number")) == ident
+        )
+        if same and (row.get("enabled") is not False) and _text(row.get("waiver_text") or row.get("waived_to") or "تنازل"):
+            if row.get("enabled") or _text(row.get("waiver_text")):
+                return True
+    heirs = data.get("heirs") or data.get("heirs_waiver") or {}
+    if isinstance(heirs, dict) and heirs.get("enabled"):
+        deceased = _text(heirs.get("deceased_name"))
+        if not deceased or deceased == name:
+            return True
+    blob = _text(party.get("الحق الخاص") or party.get("waiver") or party.get("تنازل"))
+    return "تنازل" in blob or "قناعة" in blob
+
+
+def companion_opinion_paragraph(
+    party: dict[str, Any],
+    vehicle: dict[str, Any] | None = None,
+    declarations: dict[str, Any] | None = None,
+) -> str:
+    name = _text(party.get("الاسم") or party.get("name")) or "غير مسمى"
+    ident = _text(party.get("الهوية") or party.get("id_number") or party.get("national_id"))
+    ident_bit = f" حامل الهوية رقم ({ident})" if ident else ""
+    veh = vehicle_label(vehicle)
+    plate = _text((vehicle or {}).get("رقم اللوحة") or (vehicle or {}).get("plate") or (vehicle or {}).get("plate_no"))
+    plate_bit = f" لوحة ({plate})" if plate else ""
+    health = _health_label(party)
+    rights = (
+        "وقد دُوّن في ملف الاستدلال تنازل أو قناعة ذوي الشأن في الحق الخاص."
+        if _waiver_recorded(party, declarations)
+        else "والحق الخاص قائم لم يُبت فيه."
+    )
+    role = "المرافق" if "مرافق" in party_role_text(party) else "الراكب"
+    return (
+        f"{role} / {name}{ident_bit} كان مرافقاً داخل المركبة ({veh}{plate_bit}) "
+        f"ولا تترتب عليه مسؤولية مرورية في وقوع الحادث، وحالته الصحية {health}. {rights}"
+    )
+
+
+def companion_opinion_paragraphs(
+    parties: list[dict[str, Any]] | None,
+    vehicles: list[dict[str, Any]] | None = None,
+    declarations: dict[str, Any] | None = None,
+) -> list[str]:
+    vehicles = real_vehicle_rows(vehicles) or [row for row in vehicles or [] if isinstance(row, dict)]
+    lines = []
+    for party in companion_party_rows(parties):
+        index = 0
+        try:
+            index = int(party.get("vehicle_index") or 0)
+        except (TypeError, ValueError):
+            index = 0
+        vehicle = vehicles[index] if 0 <= index < len(vehicles) else (vehicles[0] if vehicles else {})
+        lines.append(companion_opinion_paragraph(party, vehicle, declarations))
+    return lines
 
 
 def driver_is_owner(ownership: Any) -> bool:
@@ -262,7 +414,7 @@ def ownership_insurance_ruling(vehicle_ordinal: str, vehicle: dict[str, Any] | N
             owner_bit += f" وحالة التفويض ({auth_status})"
         owner_bit += "،"
     return (
-        f"حكم ملكية وتأمين المركبة {vehicle_ordinal}: حيث إن قائد المركبة ليس مالكاً لها{owner_bit} والمركبة غير مؤمنة وقت الحادث، "
+        f"حكم ملكية وتأمين المركبة{(' ' + vehicle_ordinal) if _text(vehicle_ordinal) else ''}: حيث إن قائد المركبة ليس مالكاً لها{owner_bit} والمركبة غير مؤمنة وقت الحادث، "
         "فتثبت مخالفة عدم وجود تأمين سارٍ للمركبة على مالك المركبة بموجب المادة (8/ج) من نظام المرور "
         "التي تنص على: ( يلزم كل مالك مركبة بالتأمين على مركبته، وتحدد اللائحة الأحكام المنظمة لذلك ) "
         "والفقرة (3) من جدول المخالفات رقم (1) الملحق بالنظام، مع قيام مسؤولية وتضامن مالك المركبة مع سائقها "
@@ -303,6 +455,8 @@ def build_structured_opinion(payload: dict[str, Any]) -> str:
     ]
     lines = [OPINION_PREAMBLE]
     slots = _driver_slots(parties, vehicles)
+    case_kind = liability_case_kind(parties, vehicles)
+    single_vehicle = case_kind == "single"
     speed_rows = []
     insurance_rulings = []
     for index, slot in enumerate(slots):
@@ -317,8 +471,9 @@ def build_structured_opinion(payload: dict[str, Any]) -> str:
             ownership != OWNERSHIP_NOT_OWNER and driver_is_owner(ownership or vehicle.get("ملكية المركبة"))
         )
         ordinal = PARTY_ORDS[index] if index < len(PARTY_ORDS) else str(index + 1)
-        veh_ord = VEHICLE_ORDS[index] if index < len(VEHICLE_ORDS) else str(index + 1)
+        veh_ord = "" if single_vehicle else (VEHICLE_ORDS[index] if index < len(VEHICLE_ORDS) else str(index + 1))
         veh_desc = vehicle_label(vehicle)
+        driver_label = f"قائد المركبة ({veh_desc})" if single_vehicle else f"قائد المركبة {veh_ord} ({veh_desc})"
         name = slot["name"]
         speed = _int(control.get("speed"))
         band = match_speed_band(road_speed, speed)
@@ -346,10 +501,15 @@ def build_structured_opinion(payload: dict[str, Any]) -> str:
             speed_rows.append(speed_row)
         deceased = party_deceased(party)
         owner_deceased = deceased and owner
+        qualification = _text(party.get("التأهيل") or party.get("license_status") or party.get("license_type"))
         if ratio <= 0:
+            if single_vehicle:
+                zero_reason = "لثبوت أن سبب الحادث عارض مفاجئ أو سبب خارجي لا يد لقائد المركبة فيه"
+            else:
+                zero_reason = "لثبوت التزامه بمساره النظامي وعدم ثبوت خطأ مروري مسبب للحادث من جانبه"
             lines.append(
-                f"{ordinal}: عدم تحميل قائد المركبة {veh_ord} ({veh_desc}) / {name} "
-                "أي نسبة من مسؤولية وقوع الحادث (0%)؛ لثبوت التزامه بمساره النظامي وعدم ثبوت خطأ مروري مسبب للحادث من جانبه."
+                f"{ordinal}: عدم تحميل {driver_label} / {name} "
+                f"أي نسبة من مسؤولية وقوع الحادث (0%)؛ {zero_reason}."
             )
             if speed_row and not deceased:
                 proof = "الرصد الفني" if "رصد" in _text(speed_row.get("proof")) else "إفادته"
@@ -363,7 +523,7 @@ def build_structured_opinion(payload: dict[str, Any]) -> str:
                 lines.append(DECEASED_ADMIN_LINE)
         else:
             lines.append(
-                f"{ordinal}: تحديد المسؤولية بنسبة ({ratio}%) على قائد المركبة {veh_ord} ({veh_desc}) / {name}؛ "
+                f"{ordinal}: تحديد المسؤولية بنسبة ({ratio}%) على {driver_label} / {name}؛ "
                 "وذلك للمخالفات النظامية الآتية:"
             )
             items: list[str] = []
@@ -393,8 +553,26 @@ def build_structured_opinion(payload: dict[str, Any]) -> str:
             for letter_index, item in enumerate(items):
                 mark = LETTER_MARKS[letter_index] if letter_index < len(LETTER_MARKS) else str(letter_index + 1)
                 lines.append(f"{mark}. {item}")
+        if qualification:
+            lines.append(f"وبفحص أهلية {driver_label} / {name} للقيادة تبيّن أن تأهيله المدون: {qualification}.")
+        if single_vehicle:
+            ins_status = _text(vehicle.get("التأمين") or vehicle.get("insurance_status") or vehicle.get("insurance")) or "غير مدون"
+            own_status = ownership or _text(vehicle.get("ملكية المركبة")) or "غير مدونة"
+            auth_status = _text(vehicle.get("auth_status") or vehicle.get("authorization") or vehicle.get("حالة التفويض"))
+            auth_bit = f"، وحالة التفويض ({auth_status})" if auth_status else ""
+            if speed > 0:
+                speed_bit = f"، والسرعة المدونة ({speed}) كلم/ساعة"
+                if road_speed > 0:
+                    speed_bit += f" مقابل سرعة طريق ({road_speed}) كلم/ساعة"
+            else:
+                speed_bit = "، ولم تُثبت سرعة فعلية مخالفة"
+            lines.append(
+                f"وبفحص مركبة {driver_label} تبيّن أن تأمينها ({ins_status}) وفق المادة (8/ج) من نظام المرور، "
+                f"وأن ملكيتها ({own_status}){auth_bit}{speed_bit}."
+            )
         if deceased and ratio > 0:
             lines.append(DECEASED_ADMIN_LINE)
+    lines.extend(companion_opinion_paragraphs(parties, vehicles, payload.get("declarations") if isinstance(payload.get("declarations"), dict) else {}))
     lines.extend(insurance_rulings)
     lines.append(_taaddi_paragraph(speed_rows, taaddi_selected, road_speed))
     lines.append(f"ويُحال هذا الملف إلى {target} لاستكمال ما يلزم نظاماً.")
@@ -411,8 +589,9 @@ def _taaddi_paragraph(speed_rows: list[dict[str, Any]], forms: list[str], road_s
     if established or forms:
         bits = []
         for row in established:
+            veh_bit = f" {row.get('veh_ord')}" if _text(row.get("veh_ord")) else ""
             bits.append(
-                f"تجاوز السرعة من قائد المركبة {row.get('veh_ord')} / {row.get('name')} "
+                f"تجاوز السرعة من قائد المركبة{veh_bit} / {row.get('name')} "
                 f"بواقع ({row.get('excess')}) كلم/ساعة فوق سرعة الطريق المحددة بـ ({row.get('limit')}) كلم/ساعة، "
                 f"وهو ما زاد على ({row.get('ceiling')}) كلم/ساعة في {row.get('road_phrase')}"
             )
@@ -424,8 +603,9 @@ def _taaddi_paragraph(speed_rows: list[dict[str, Any]], forms: list[str], road_s
         clauses = []
         for row in under:
             proof = "الرصد الفني" if "رصد" in _text(row.get("proof")) else "المقرّ به"
+            veh_bit = f" {row.get('veh_ord')}" if _text(row.get("veh_ord")) else ""
             clauses.append(
-                f"مقدار تجاوز السرعة {proof} من قائد المركبة {row.get('veh_ord')} / {row.get('name')} "
+                f"مقدار تجاوز السرعة {proof} من قائد المركبة{veh_bit} / {row.get('name')} "
                 f"(بواقع {row.get('excess')} كلم/ساعة فوق سرعة الطريق المحددة بـ {row.get('limit')} كلم/ساعة) "
                 f"لم يتجاوز الحد النظامي الموجب للتعدي والتفريط في {row.get('road_phrase')} "
                 f"وهو ما زاد على ({row.get('ceiling')}) كلم/ساعة"

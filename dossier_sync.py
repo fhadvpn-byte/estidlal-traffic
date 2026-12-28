@@ -309,6 +309,11 @@ def _apply_owner_widgets(vehicles: list[dict[str, Any]]) -> list[dict[str, Any]]
 def _apply_companion_links(parties: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ss = _session()
     saved = dict(ss.get("_persisted_companion_vehicles") or {})
+    driver_count = 0
+    for party in parties:
+        role = as_text((party or {}).get("المشاركة") or (party or {}).get("role"))
+        if role and not any(token in role for token in ("مرافق", "راكب", "مشاة", "عابر", "شاهد", "ممتلكات")):
+            driver_count += 1
     updated = []
     for party in parties:
         item = coerce_party_row(party)
@@ -334,6 +339,8 @@ def _apply_companion_links(parties: list[dict[str, Any]]) -> list[dict[str, Any]
                 ordinal = 1
             if ordinal <= 0:
                 ordinal = 1
+            if driver_count <= 1:
+                ordinal = 1
             # الخريطة تحفظ الترتيب بدءاً من 1، وvehicle_index يبدأ من 0
             if label and saved.get(label) is None and ordinal >= 1:
                 saved[label] = ordinal if ordinal >= 1 else 1
@@ -349,6 +356,12 @@ def _apply_companion_links(parties: list[dict[str, Any]]) -> list[dict[str, Any]
                     saved[label] = ordinal
                 if name:
                     saved[name] = ordinal
+            if driver_count <= 1:
+                item["vehicle_index"] = 0
+                if label:
+                    saved[label] = 1
+                if name:
+                    saved[name] = 1
             item["المركبة التابع لها"] = item["vehicle_index"]
         updated.append(item)
     safe_set_ss(ss, "_persisted_companion_vehicles", saved)

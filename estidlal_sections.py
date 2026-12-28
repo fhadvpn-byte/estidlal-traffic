@@ -1601,6 +1601,7 @@ def _render_structured_opinion_controls(review: dict) -> dict:
                 "destination": destination,
                 "destination_detail": review.get("destination_detail") or "",
                 "controls": {"drivers": drivers_payload, "taaddi_forms": list(taaddi or []), "road_speed": int(road_speed or 0)},
+                "declarations": st.session_state.get("est_declarations") or {},
             }
         )
         if slots:
