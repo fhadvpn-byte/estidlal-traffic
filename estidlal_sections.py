@@ -845,8 +845,14 @@ def render_estidlal_investigation_section() -> None:
     _ensure_est_state()
     _purge_deceased_statement_state()
     try:
-        from dossier_sync import sync_casualty_counts_if_health_changed
-        sync_casualty_counts_if_health_changed()
+        import importlib
+        import dossier_sync
+
+        if not hasattr(dossier_sync, "sync_casualty_counts_if_health_changed"):
+            dossier_sync = importlib.reload(dossier_sync)
+        sync_counts = getattr(dossier_sync, "sync_casualty_counts_if_health_changed", None)
+        if callable(sync_counts):
+            sync_counts()
     except Exception:
         pass
     workflow = dict(st.session_state.get("est_workflow") or {})
