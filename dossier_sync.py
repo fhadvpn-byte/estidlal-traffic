@@ -10,6 +10,28 @@ from typing import Any, Callable
 PARTY_TEXT_FIELDS = ("الهوية", "الجوال", "العمر", "الجنسية")
 VEHICLE_TEXT_FIELDS = ("رقم اللوحة", "الرقم التسلسلي", "وثيقة التأمين", "الموديل", "owner_id")
 
+__all__ = [
+    "PARTY_TEXT_FIELDS",
+    "VEHICLE_TEXT_FIELDS",
+    "as_text",
+    "register_flush_hook",
+    "register_load_hook",
+    "coerce_party_row",
+    "coerce_vehicle_row",
+    "party_session_to_bridge",
+    "party_bridge_to_session",
+    "vehicle_session_to_bridge",
+    "vehicle_bridge_to_session",
+    "safe_set_ss",
+    "apply_deferred_session_updates",
+    "rerun_app",
+    "flush_widgets_to_session_state",
+    "sync_dependent_engines",
+    "persist_dossier_to_sqlite",
+    "commit_and_save_dossier",
+    "load_dossier_into_session",
+]
+
 _FLUSH_HOOKS: list[Callable[[], None]] = []
 _LOAD_HOOKS: list[Callable[[dict[str, Any]], None]] = []
 
@@ -184,17 +206,12 @@ def _session():
     return st.session_state
 
 
-def safe_set_ss(ss, key: str, value) -> None:
+def safe_set_ss(ss, key: str, value):
     """اكتب مفتاح جلسة حتى لو كان الودجت المرسوم يمنع التعيين في هذه الدورة."""
-    from streamlit.errors import StreamlitAPIException
-
     try:
         ss[key] = value
-    except StreamlitAPIException:
+    except Exception:
         pending = ss.setdefault("_deferred_ss_updates", {})
-        if not isinstance(pending, dict):
-            pending = {}
-            ss["_deferred_ss_updates"] = pending
         pending[key] = value
 
 
