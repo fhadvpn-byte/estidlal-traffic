@@ -370,6 +370,10 @@ def render_referred_cases_filter(location: str = "main") -> None:
     count = count_cases_by_status(FILE_STATUS_REFERRED)
     title = f"📥 الملفات المحالة لرئيس الحوادث ({count})"
     rows = list_cases_by_status(FILE_STATUS_REFERRED)
+    if location != "sidebar" and not rows:
+        with st.expander("فلتر الملفات المحالة لرئيس الحوادث (0)", expanded=False):
+            st.caption("لا توجد ملفات بانتظار رأي رئيس الحوادث.")
+        return
     if location == "sidebar":
         st.subheader(title)
     else:
@@ -389,7 +393,7 @@ def render_referred_cases_filter(location: str = "main") -> None:
         key=f"est_referred_choice_{location}",
     )
     if st.button("فتح الملف المحال", key=f"est_open_referred_{location}", width="stretch"):
-        request_open_case(mapping[choice], "1️⃣ الغلاف وفتح الملف")
+        request_open_case(mapping[choice], "1 — الغلاف وفتح الملف")
         st.rerun()
 
 
@@ -632,6 +636,11 @@ def render_capture_panel(record: dict, key_prefix: str) -> dict:
 def render_estidlal_cover_section() -> None:
     _ensure_est_state()
     cover = dict(st.session_state.est_cover)
+    with st.expander("إعدادات الغلاف وجدول التكليف (الصفوف 1–5)", expanded=False):
+        _render_estidlal_cover_fields(cover)
+
+
+def _render_estidlal_cover_fields(cover: dict) -> None:
     st.subheader("بيانات الغلاف الرسمي")
     st.caption("خانات شرطة المنطقة فارغة افتراضياً وقابلة للتعبئة. سطر الإدارة العامة قابل للتعديل.")
     c1, c2, c3 = st.columns(3)

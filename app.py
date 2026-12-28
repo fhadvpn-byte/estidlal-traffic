@@ -206,10 +206,10 @@ html body .st-key-p1_casualty_arrival [data-baseweb="select"] * {
 [class*="st-key-dt_box_"] [data-testid="stPopover"] button,
 [class*="st-key-dt_box_"] [data-testid="stPopover"] > div > button,
 [class*="st-key-dt_box_"] [data-testid="stPopoverButton"] {
-    width: 38px !important;
-    min-width: 38px !important;
-    height: 36px !important;
-    min-height: 36px !important;
+    width: 42px !important;
+    min-width: 42px !important;
+    height: 42px !important;
+    min-height: 42px !important;
     padding: 0 !important;
     border-radius: 8px !important;
     background: #0F2537 !important;
@@ -2584,14 +2584,20 @@ _VEHICLE_TABLE_COLUMNS = [
     ("ملكية المركبة", "ملكية المركبة"),
 ]
 MAIN_TAB_OPTIONS = [
-    "1️⃣ الغلاف وفتح الملف",
-    "2️⃣ رسم الكروكي",
-    "3️⃣ البلاغ والانتقال والمعاينة",
-    "4️⃣ التحقيق والإقرارات",
-    "5️⃣ الرأي والمسؤولية والإحالة",
-    "6️⃣ طباعة ملف الاستدلال",
+    "1 — الغلاف وفتح الملف",
+    "2 — رسم الكروكي",
+    "3 — البلاغ والمعاينة",
+    "4 — التحقيق والإقرارات",
+    "5 — الرأي والمسؤولية",
+    "6 — طباعة الملف",
 ]
 _LEGACY_TAB_MAP = {
+    "1️⃣ الغلاف وفتح الملف": MAIN_TAB_OPTIONS[0],
+    "2️⃣ رسم الكروكي": MAIN_TAB_OPTIONS[1],
+    "3️⃣ البلاغ والانتقال والمعاينة": MAIN_TAB_OPTIONS[2],
+    "4️⃣ التحقيق والإقرارات": MAIN_TAB_OPTIONS[3],
+    "5️⃣ الرأي والمسؤولية والإحالة": MAIN_TAB_OPTIONS[4],
+    "6️⃣ طباعة ملف الاستدلال": MAIN_TAB_OPTIONS[5],
     "1️⃣ البيانات والأطراف": MAIN_TAB_OPTIONS[0],
     "2️⃣ الموقع واستوديو الكروكي": MAIN_TAB_OPTIONS[1],
     "3️⃣ الوصف والمسؤولية والإجراءات": MAIN_TAB_OPTIONS[4],
@@ -5488,6 +5494,120 @@ def _party_result_role_name(party_index: int, party_row: dict) -> str:
     return role
 
 
+def _touch_row_signature(rows, fields) -> str:
+    bits = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        bits.append("|".join(str(row.get(field) or "") for field in fields))
+    return "\n".join(bits)
+
+
+def _reset_touch_keys(prefix: str, rows, fields) -> None:
+    for index, row in enumerate(rows or []):
+        if not isinstance(row, dict):
+            continue
+        for field in fields:
+            st.session_state[f"{prefix}_{index}_{field}"] = str(row.get(field) or "")
+
+
+def _render_touch_party_cards() -> None:
+    fields = ("الاسم", "الهوية", "الجنسية", "الجوال", "العمر", "المشاركة", "الحالة", "التأهيل")
+    rows = [dict(row) for row in (st.session_state.get("parties") or []) if isinstance(row, dict)]
+    signature = _touch_row_signature(rows, ("الطرف",) + fields)
+    if st.session_state.get("_touch_party_sig") != signature:
+        _reset_touch_keys("touch_party", rows, fields)
+        st.session_state["_touch_party_sig"] = signature
+    with st.container(key="touch_party_cards"):
+        st.markdown("##### بطاقات الأطراف")
+        changed = False
+        updated = []
+        for index, row in enumerate(rows):
+            label = str(row.get("الطرف") or f"طرف {index + 1}")
+            with st.container(border=True):
+                st.markdown(f"**{label}**")
+                row["الاسم"] = st.text_input("الاسم", key=f"touch_party_{index}_الاسم")
+                row["الهوية"] = st.text_input("الهوية / الإقامة", key=f"touch_party_{index}_الهوية")
+                row["الجنسية"] = st.text_input("الجنسية", key=f"touch_party_{index}_الجنسية")
+                row["الجوال"] = st.text_input("الجوال", key=f"touch_party_{index}_الجوال")
+                row["العمر"] = st.text_input("العمر", key=f"touch_party_{index}_العمر")
+                role_options = ["", "سائق", "راكب", "مرافق", "مشاة"]
+                if row.get("المشاركة") not in role_options:
+                    role_options.append(str(row.get("المشاركة")))
+                row["المشاركة"] = st.selectbox("نوع المشاركة", role_options, key=f"touch_party_{index}_المشاركة")
+                health_options = list(HEALTH_OPTIONS)
+                if row.get("الحالة") not in health_options:
+                    health_options.append(str(row.get("الحالة")))
+                row["الحالة"] = st.selectbox("الحالة الصحية", health_options, key=f"touch_party_{index}_الحالة")
+                qual_options = list(QUALIFICATION_OPTIONS)
+                if row.get("التأهيل") not in qual_options:
+                    qual_options.append(str(row.get("التأهيل")))
+                row["التأهيل"] = st.selectbox("تأهيل للقيادة", qual_options, key=f"touch_party_{index}_التأهيل")
+            updated.append(row)
+        new_sig = _touch_row_signature(updated, ("الطرف",) + fields)
+        if new_sig != signature:
+            changed = True
+        if changed:
+            st.session_state.parties = updated
+            st.session_state.p1_parties_records = _clone_page1_value(updated)
+            st.session_state._live_parties_records = _clone_page1_value(updated)
+            st.session_state["_touch_party_sig"] = new_sig
+            st.session_state.pop("p1_parties_editor", None)
+            st.rerun()
+
+
+def _render_touch_vehicle_cards() -> None:
+    fields = ("نوع المركبة", "الموديل", "رقم اللوحة", "الرقم التسلسلي", "نوع الترخيص", "التأمين", "وثيقة التأمين", "ملكية المركبة")
+    rows = [dict(row) for row in (st.session_state.get("vehicles") or []) if isinstance(row, dict)]
+    signature = _touch_row_signature(rows, ("الطرف",) + fields)
+    if st.session_state.get("_touch_vehicle_sig") != signature:
+        _reset_touch_keys("touch_vehicle", rows, fields)
+        st.session_state["_touch_vehicle_sig"] = signature
+    with st.container(key="touch_vehicle_cards"):
+        st.markdown("##### بطاقات المركبات")
+        updated = []
+        for index, row in enumerate(rows):
+            label = str(row.get("الطرف") or f"مركبة {index + 1}")
+            with st.container(border=True):
+                st.markdown(f"**{label}**")
+                row["نوع المركبة"] = st.text_input("نوع المركبة", key=f"touch_vehicle_{index}_نوع المركبة")
+                row["الموديل"] = st.text_input("الموديل", key=f"touch_vehicle_{index}_الموديل")
+                row["رقم اللوحة"] = st.text_input("رقم اللوحة", key=f"touch_vehicle_{index}_رقم اللوحة")
+                row["الرقم التسلسلي"] = st.text_input("الرقم التسلسلي", key=f"touch_vehicle_{index}_الرقم التسلسلي")
+                reg_options = list(VEHICLE_REG_OPTIONS)
+                if row.get("نوع الترخيص") not in reg_options:
+                    reg_options.append(str(row.get("نوع الترخيص")))
+                row["نوع الترخيص"] = st.selectbox("نوع الترخيص", reg_options, key=f"touch_vehicle_{index}_نوع الترخيص")
+                ins_options = list(VEHICLE_INS_OPTIONS)
+                if row.get("التأمين") not in ins_options:
+                    ins_options.append(str(row.get("التأمين")))
+                row["التأمين"] = st.selectbox("التأمين", ins_options, key=f"touch_vehicle_{index}_التأمين")
+                row["وثيقة التأمين"] = st.text_input("وثيقة التأمين", key=f"touch_vehicle_{index}_وثيقة التأمين")
+                own_options = list(OWNERSHIP_OPTIONS)
+                if row.get("ملكية المركبة") not in own_options:
+                    own_options.append(str(row.get("ملكية المركبة")))
+                row["ملكية المركبة"] = st.selectbox("ملكية المركبة", own_options, key=f"touch_vehicle_{index}_ملكية المركبة")
+            updated.append(row)
+        new_sig = _touch_row_signature(updated, ("الطرف",) + fields)
+        if new_sig != signature:
+            previous = {
+                _canonical_party_label(item.get("الطرف")): item
+                for item in (st.session_state.get("vehicles") or [])
+                if isinstance(item, dict)
+            }
+            for row in updated:
+                old = previous.get(_canonical_party_label(row.get("الطرف"))) or {}
+                for key in ("owner_name", "owner_id", "auth_status", "اسم المالك", "هوية المالك", "حالة التفويض"):
+                    if not str(row.get(key) or "").strip() and str(old.get(key) or "").strip():
+                        row[key] = old.get(key)
+            st.session_state.vehicles = updated
+            st.session_state.p1_vehicles_records = _clone_page1_value(updated)
+            st.session_state._live_vehicles_records = _clone_page1_value(updated)
+            st.session_state["_touch_vehicle_sig"] = new_sig
+            st.session_state.pop("p1_vehicles_editor", None)
+            st.rerun()
+
+
 def _render_companion_vehicle_pickers(rows) -> None:
     """قائمة المركبة التابعة لكل مرافق/راكب. القيمة في مفتاح دائم خارج ودجت الصفحة."""
     companions = []
@@ -7290,24 +7410,25 @@ def render_compact_command_header(on_save_callback=None, on_reset_callback=None,
         """,
         unsafe_allow_html=True,
     )
-    col_save, col_print, col_new = st.columns(3)
-    with col_save:
-        if st.button("💾 حفظ ملف الاستدلال في الأرشيف", key="_top_cmd_save", width="stretch"):
-            if callable(on_save_callback):
-                on_save_callback()
-            else:
-                perform_manual_save(show_toast=True)
-    with col_print:
-        if st.button("🖨️ معاينة وطباعة الملف", key="_top_cmd_print_estidlal", width="stretch"):
-            commit_and_save_dossier("print_preview", persist_db=False)
-            st.session_state["_open_estidlal_print_tab"] = True
-            st.rerun()
-    with col_new:
-        if st.button("➕ فتح ملف جديد", key="_top_cmd_reset", width="stretch"):
-            _clear_estidlal_saved_state()
-            if callable(on_reset_callback):
-                on_reset_callback()
+    with st.container(key="top_cmd_row"):
+        col_save, col_print, col_new = st.columns(3)
+        with col_save:
+            if st.button("💾 حفظ", key="_top_cmd_save", width="stretch"):
+                if callable(on_save_callback):
+                    on_save_callback()
+                else:
+                    perform_manual_save(show_toast=True)
+        with col_print:
+            if st.button("🖨️ معاينة وطباعة", key="_top_cmd_print_estidlal", width="stretch"):
+                commit_and_save_dossier("print_preview", persist_db=False)
+                st.session_state["_open_estidlal_print_tab"] = True
                 st.rerun()
+        with col_new:
+            if st.button("➕ جديد", key="_top_cmd_reset", width="stretch"):
+                _clear_estidlal_saved_state()
+                if callable(on_reset_callback):
+                    on_reset_callback()
+                    st.rerun()
 
 
 
@@ -10263,7 +10384,19 @@ st.components.v1.html("""
         var closed = doc.body.classList.contains('bayanah-sb-closed');
         btn.innerHTML = closed ? '☰ بيانات القسم' : '✕ إخفاء القائمة';
       }
-      btn.style.cssText = 'position:fixed;top:8px;right:10px;z-index:9999999;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#0F2537;color:#ffffff;border:1px solid #64748B;box-shadow:0 4px 12px rgba(0,0,0,0.35);max-width:calc(100vw - 20px);';
+      function placeMenuButton() {
+        var mobile = window.parent.innerWidth <= 768;
+        if (mobile) {
+          btn.style.cssText = 'position:static;display:inline-flex;align-items:center;margin:0 0 8px 0;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#0F2537;color:#ffffff;border:1px solid #64748B;box-shadow:none;max-width:100%;';
+          var host = doc.querySelector('[data-testid="stMain"] .block-container') || doc.querySelector('[data-testid="stMain"]');
+          if (host && btn.parentElement !== host) host.insertBefore(btn, host.firstChild);
+        } else {
+          btn.style.cssText = 'position:fixed;top:8px;right:10px;z-index:9999999;padding:7px 14px;border-radius:10px;font-family:Tajawal,Arial,sans-serif;font-weight:700;font-size:13px;cursor:pointer;background:#0F2537;color:#ffffff;border:1px solid #64748B;box-shadow:0 4px 12px rgba(0,0,0,0.35);max-width:calc(100vw - 20px);';
+          if (btn.parentElement !== doc.body) doc.body.appendChild(btn);
+        }
+      }
+      placeMenuButton();
+      window.parent.addEventListener('resize', placeMenuButton);
       updateLabel();
       btn.onclick = function() {
         doc.body.classList.toggle('bayanah-sb-closed');
@@ -10274,7 +10407,7 @@ st.components.v1.html("""
           if (expBtn) expBtn.click();
         }
       };
-      doc.body.appendChild(btn);
+      if (!btn.parentElement) doc.body.appendChild(btn);
     }
     function collapseHiddenFrames() {
       doc.querySelectorAll('iframe[title="st.iframe"]').forEach(function(frame) {
@@ -11232,6 +11365,7 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
     )
     parties_df = edited_parties_df
     _store_live_party_editor(edited_parties_df)
+    _render_touch_party_cards()
     try:
         _live_party_rows = _frame_records(edited_parties_df) if isinstance(edited_parties_df, pd.DataFrame) else []
         _live_party_rows, _ = _normalize_party_qualification_rows(_live_party_rows)
@@ -11266,6 +11400,7 @@ if st.session_state.active_tab == MAIN_TAB_OPTIONS[0]:
     )
     vehicles_df = edited_vehicles_df
     _store_live_vehicle_editor(edited_vehicles_df)
+    _render_touch_vehicle_cards()
     _picker_rows = _frame_records(edited_parties_df) if isinstance(edited_parties_df, pd.DataFrame) else list(st.session_state.get("parties") or [])
     _render_companion_vehicle_pickers(_picker_rows)
     _owner_vehicle_rows = _frame_records(edited_vehicles_df) if isinstance(edited_vehicles_df, pd.DataFrame) else list(st.session_state.get("vehicles") or [])
@@ -14114,6 +14249,83 @@ div[data-testid="stElementContainer"]:has(iframe[height="0px"]) {
   [data-testid="stTable"] {
     max-width: 100% !important;
     overflow-x: auto !important;
+  }
+}
+</style>
+    """,
+    unsafe_allow_html=True,
+)
+st.markdown(
+    """
+<style id="estidlal-mobile-layout">
+.st-key-touch_party_cards,
+.st-key-touch_vehicle_cards {
+  display: none !important;
+}
+@media screen and (max-width: 768px) {
+  header[data-testid="stHeader"] {
+    height: 0 !important;
+    min-height: 0 !important;
+  }
+  [data-testid="stMain"] .block-container,
+  [data-testid="stMainBlockContainer"] {
+    padding-top: 0.4rem !important;
+  }
+  .estidlal-unified-header {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 8px 10px !important;
+  }
+  .estidlal-unified-header .estidlal-hero-logo {
+    width: 36px !important;
+    height: 36px !important;
+  }
+  .estidlal-hero-title { font-size: 0.92rem !important; }
+  .estidlal-hero-sub { display: none !important; }
+  .estidlal-status-pill {
+    font-size: 0.75rem !important;
+    padding: 3px 8px !important;
+  }
+  .st-key-top_cmd_row [data-testid="stHorizontalBlock"] {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    gap: 0.35rem !important;
+  }
+  .st-key-top_cmd_row [data-testid="stHorizontalBlock"] > div,
+  .st-key-top_cmd_row [data-testid="column"] {
+    width: auto !important;
+    min-width: 0 !important;
+    flex: 1 1 0 !important;
+  }
+  .st-key-top_cmd_row button {
+    min-height: 42px !important;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+    font-size: 12px !important;
+  }
+  .st-key-active_tab [role="radiogroup"] {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 6px !important;
+  }
+  .st-key-active_tab [role="radiogroup"] label {
+    width: 100% !important;
+    margin: 0 !important;
+  }
+  .st-key-p1_parties_editor,
+  .st-key-p1_vehicles_editor {
+    display: none !important;
+  }
+  .st-key-touch_party_cards,
+  .st-key-touch_vehicle_cards {
+    display: block !important;
+  }
+  [class*="st-key-dt_box_"] [data-testid="stPopover"] button {
+    width: 42px !important;
+    min-width: 42px !important;
+    height: 42px !important;
+    min-height: 42px !important;
   }
 }
 </style>
